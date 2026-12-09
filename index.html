@@ -2155,7 +2155,7 @@ function buscarArchivo(f) {
     const fc = (t.completada || t.archivada).slice(0, 10);
     if (fc < desde || fc > hasta) return false;
     if (!q) return true;
-    const txt = sinTildes((t.num && !t.padre ? 't-' + t.num + ' ' : '') + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' ') + ' ' + (adj[t.id] || []).map(a => a.nombre).join(' '));
+    const txt = sinTildes((t.num && !t.padre ? 't-' + t.num + ' t' + t.num + ' ' : '') + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' ') + ' ' + (adj[t.id] || []).map(a => a.nombre).join(' '));
     return q.split(/\s+/).every(p => txt.indexOf(p) >= 0);
   }).sort((a, b) => (b.completada || b.archivada).localeCompare(a.completada || a.archivada));
   return {
@@ -3369,7 +3369,7 @@ function visibles(vista, conFiltros) {
     if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
     if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
     if (q) {
-      var txt = norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + hijas(t.id).map(function (s) { return codigo(s) + ' ' + s.titulo; }).join(' ') + ' ' + adjDe(t.id).map(function (a) { return a.nombre; }).join(' '));
+      var txt = norm(codigo(t) + ' ' + codigo(t).replace('-', '') + ' ' + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + hijas(t.id).map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' ') + ' ' + adjDe(t.id).map(function (a) { return a.nombre; }).join(' '));
       var trozos = norm(vista === 'hechas' ? UI.hf.q : UI.q) ? String(vista === 'hechas' ? UI.hf.q : UI.q).trim().split(/\s+/).map(norm) : [];
       if (!trozos.every(function (p) { return txt.indexOf(p) >= 0; })) return false;
     }
