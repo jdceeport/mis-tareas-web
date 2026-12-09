@@ -748,8 +748,12 @@ var PropertiesService = { getScriptProperties: function () { return { getPropert
 var SpreadsheetApp = { getActive: function () { return { getUrl: function () { return ''; }, getSheetByName: function () { return null; }, getId: function () { return ''; } }; }, flush: function () {} };
 var ScriptApp = { getService: function () { return { getUrl: function () { return CONF.appUrl; } }; }, getProjectTriggers: function () { return []; } };
 var Session = { getEffectiveUser: function () { return { getEmail: function () { return ''; } }; } };
-// Drive: mandar un archivo a la papelera se le encarga al Ayudante
-var DriveApp = { getFileById: function (id) { return { setTrashed: function () { TRABAJOS_.push({ accion: 'papelera', file_id: String(id) }); } }; } };
+// Borrar el archivo de un adjunto: en Storage lo hace la web; los antiguos de Drive, el Ayudante
+var DriveApp = { getFileById: function (id) { return { setTrashed: function () {
+  id = String(id);
+  if (/^sb:/.test(id)) TRABAJOS_.push({ accion: 'storageBorrar', ruta: id.slice(3) });   // adjunto en Supabase Storage
+  else TRABAJOS_.push({ accion: 'papelera', file_id: id });                               // adjunto antiguo en Drive (lo hace el Ayudante)
+} }; } };
 var UrlFetchApp = { fetch: function () { throw new Error('Esto solo lo puede hacer la app de Apps Script'); } };
 var CalendarApp = {}, MailApp = {}, HtmlService = {};
 
@@ -2864,8 +2868,11 @@ function hacerTrabajos_(lista) {
     var a = lista[i], k = a.accion + '|' + (a.id || a.evento_id || a.file_id);
     if (vistos[k]) continue; vistos[k] = 1; acciones.unshift(a);
   }
-  if (!acciones.length) return Promise.resolve();
-  return ayudante_(acciones).then(function (res) {
+  var rutas = acciones.filter(function (x) { return x.accion === 'storageBorrar'; }).map(function (x) { return x.ruta; });
+  acciones = acciones.filter(function (x) { return x.accion !== 'storageBorrar'; });
+  var pS = rutas.length ? SB.storage.from(BUCKET_).remove(rutas).then(function (r) { if (r && r.error) aviso_('📎 ' + r.error.message); }) : Promise.resolve();
+  if (!acciones.length) return pS;
+  return pS.then(function () { return ayudante_(acciones); }).then(function (res) {
     var cambio = false;
     res.forEach(function (r) { if (r && r.accion === 'evento' && r.id && r.evento_id !== undefined) cambio = ponerYaGuardado_('Tareas', r.id, 'evento_id', r.evento_id) || cambio; });
     var errs = res.filter(function (r) { return r && r.error; });
@@ -2875,19 +2882,26 @@ function hacerTrabajos_(lista) {
 }
 function aviso_(t) { try { if (typeof toast === 'function') toast('⚠️ ' + t); } catch (e) {} }
 
-/* 📎 Subir un archivo: el Ayudante lo guarda en tu carpeta de Drive y aquí se apunta en Adjuntos */
+/* 📎 Subir un archivo: va directo a Supabase Storage (cajón privado «adjuntos») y se apunta en Adjuntos.
+   La dirección guardada es la de la web con ?adj=… : al abrirla (desde aquí, desde la app antigua o desde un enlace)
+   la web pide a Supabase un enlace temporal y abre el archivo. */
+var BUCKET_ = 'adjuntos';
+function nombreSeguro_(n) {
+  n = String(n || 'archivo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  return (n || 'archivo').slice(-80);
+}
 function subirAdjunto(tareaId, nombre, mime, base64) {
   if (!tareaId) return Promise.reject(new Error('Guarda antes la tarea'));
-  var bytes = Math.floor(String(base64).length * 3 / 4) - ((/==$/.test(base64)) ? 2 : (/=$/.test(base64)) ? 1 : 0);
-  if (bytes > MAX_MB * 1024 * 1024) return Promise.reject(new Error('El archivo pasa de ' + MAX_MB + ' MB'));
-  var tarea = leer_('Tareas').find(function (f) { return String(f.id) === String(tareaId); });
-  var pref = tarea ? String(tarea.titulo).slice(0, 40).replace(/[\\/:*?"<>|]/g, ' ').trim() + ' – ' : '';
-  return ayudante_([{ accion: 'subir', nombre: pref + nombre, mime: mime || 'application/octet-stream', b64: base64 }]).then(function (res) {
-    var r = res[0] || {};
-    if (r.error || !r.file_id) throw new Error(r.error || 'No se ha podido subir a Drive');
+  var bin = atob(String(base64 || '')), n = bin.length, u8 = new Uint8Array(n);
+  for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+  if (n > MAX_MB * 1024 * 1024) return Promise.reject(new Error('El archivo pasa de ' + MAX_MB + ' MB'));
+  mime = mime || 'application/octet-stream';
+  var ruta = String(tareaId).replace(/[^A-Za-z0-9_-]/g, '_') + '/' + Date.now().toString(36) + '-' + nombreSeguro_(nombre);
+  return SB.storage.from(BUCKET_).upload(ruta, new Blob([u8], { type: mime }), { contentType: mime, upsert: false }).then(function (r) {
+    if (r && r.error) throw new Error('No se ha podido subir: ' + r.error.message);
     var lock = tomaLock_();
     try {
-      hoja_('Adjuntos').appendRow([nuevoId_(), tareaId, 'archivo', nombre, r.url, r.file_id, mime || '', r.tamano || bytes, ahoraStr_()]);
+      hoja_('Adjuntos').appendRow([nuevoId_(), tareaId, 'archivo', nombre, CONF.appUrl + '?adj=' + encodeURIComponent(ruta), 'sb:' + ruta, mime, n, ahoraStr_()]);
       return datosLibre_();
     } finally { if (lock.hasLock()) lock.releaseLock(); }
   });
@@ -6532,7 +6546,7 @@ function pintaAdj() {
   var otros = lista.filter(function (a) { return fotos.indexOf(a) < 0; });
   var h = '';
   if (fotos.length) h += '<div class="fotos">' + fotos.map(function (a) {
-    return '<div class="foto"><a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300" alt="' + esc(a.nombre) + '" loading="lazy"></a><button class="fx" data-ax="' + a.id + '">✕</button></div>';
+    return '<div class="foto"><a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="' + miniSrc(a) + '" alt="' + esc(a.nombre) + '" loading="lazy"></a><button class="fx" data-ax="' + a.id + '">✕</button></div>';
   }).join('') + '</div>';
   var filas = otros.map(function (a) {
     return '<div class="subr"><span class="ai">' + icoArchivo(a) + '</span><a class="an" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.nombre) + '</a><span class="as">' + tamTxt(a.tamano) + '</span><button class="x" data-ax="' + a.id + '">✕</button></div>';
@@ -6796,7 +6810,7 @@ function pantallaEntrar() {
   e.innerHTML = '<div style="font-size:54px">✅</div><h1>Mis Tareas</h1><p>Entra con tu cuenta de Google para ver tus tareas.</p>' +
     '<button class="google" id="bG">' + ICONO_G + 'Entrar con Google</button>';
   $('bG').onclick = function () {
-    try { var t = new URLSearchParams(location.search).get('t'); if (t) localStorage.setItem('mt_enlace', t); } catch (x) {}
+    try { var q = new URLSearchParams(location.search); if (q.get('t')) localStorage.setItem('mt_enlace', q.get('t')); if (q.get('adj')) localStorage.setItem('mt_adj', q.get('adj')); } catch (x) {}
     SBC.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
   };
 }
@@ -6822,6 +6836,7 @@ function arrancar() {
     if (!s) { pantallaEntrar(); return; }
     var em = String(s.user && s.user.email || '').toLowerCase();
     if (em !== EMAIL_OK) { pantallaSinAcceso(em); return; }
+    if (abreAdjDeEnlace()) return;
     if (ARRANCADA) return; ARRANCADA = true;
     $('entrada').style.display = 'none';
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname);
@@ -6830,6 +6845,45 @@ function arrancar() {
   });
 }
 SBC.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') pantallaEntrar(); });
+/* ===================== 📎 Adjuntos en Supabase Storage =====================
+   Su dirección es la de esta web con ?adj=ruta. Al pulsarla, la web pide a Supabase un enlace temporal (1 h) y lo abre.
+   Las fotos se ven en miniatura igual que las de Drive. */
+function rutaAdj(u) { var m = String(u || '').match(/[?&]adj=([^&#]+)/); return m ? decodeURIComponent(m[1]) : ''; }
+function enlaceAdj(ruta) { return SBC.storage.from('adjuntos').createSignedUrl(ruta, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; }); }
+function miniSrc(a) {
+  var r = rutaAdj(a.url);
+  return r ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
+}
+document.addEventListener('click', function (ev) {
+  var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="adj="]') : null; if (!a) return;
+  var ruta = rutaAdj(a.getAttribute('href')); if (!ruta) return;
+  ev.preventDefault(); ev.stopPropagation();
+  var w = window.open('', '_blank');
+  enlaceAdj(ruta).then(function (u) { if (w) w.location.href = u; else location.href = u; })
+    .catch(function (e) { if (w) w.close(); toast('⚠️ No puedo abrir el archivo: ' + (e && e.message ? e.message : e)); });
+}, true);
+var MINI = {}, MINI_T = Date.now();
+function rellenaMinis() {
+  if (Date.now() - MINI_T > 50 * 60000) { MINI = {}; MINI_T = Date.now(); }
+  var imgs = document.querySelectorAll('img[data-adj]:not([data-ok])'); if (!imgs.length) return;
+  var rutas = [];
+  imgs.forEach(function (im) { im.setAttribute('data-ok', '1'); var r = im.getAttribute('data-adj'); if (MINI[r]) im.src = MINI[r]; else if (rutas.indexOf(r) < 0) rutas.push(r); });
+  if (!rutas.length) return;
+  SBC.storage.from('adjuntos').createSignedUrls(rutas, 3600).then(function (r) {
+    (r.data || []).forEach(function (x) { if (x.signedUrl) MINI[x.path] = x.signedUrl; });
+    document.querySelectorAll('img[data-adj]').forEach(function (im) { var u = MINI[im.getAttribute('data-adj')]; if (u && im.getAttribute('src') !== u) im.src = u; });
+  });
+}
+new MutationObserver(rellenaMinis).observe(document.body, { childList: true, subtree: true });
+/* Abrir un adjunto desde su enlace (…/mis-tareas-web/?adj=…), por ejemplo desde la app antigua */
+function abreAdjDeEnlace() {
+  var q = new URLSearchParams(location.search), r = q.get('adj');
+  try { if (!r) { r = localStorage.getItem('mt_adj') || ''; localStorage.removeItem('mt_adj'); } } catch (e) {}
+  if (!r) return false;
+  $('entrada').style.display = ''; $('entrada').innerHTML = '<div style="font-size:54px">📎</div><h1>Abriendo el archivo…</h1>';
+  enlaceAdj(r).then(function (u) { location.replace(u); }).catch(function (e) { $('entrada').innerHTML = '<h1>No puedo abrir el archivo</h1><p>' + esc(e && e.message ? e.message : e) + '</p>'; });
+  return true;
+}
 
 // ===================== Arranque =====================
 cargaUI();
