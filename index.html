@@ -4052,7 +4052,7 @@ function enlazaArbol() {
       if (Date.now() - DD_FIN < 300) return;   // el clic que llega al soltar un arrastre
       if (UI.arbEdit) { if (el.dataset.nd && el.dataset.nd !== '__sin') { UI.arbAct = UI.arbAct === el.dataset.nd ? '' : el.dataset.nd; UI.arbSure = null; pintaArbol(); } return; }
       if (el.dataset.nd && el.dataset.nd !== '__sin' && (UI.arbMulti || e.ctrlKey || e.metaKey || e.shiftKey)) { alternaNodo(el.dataset.nd); return; }
-      eligeNodo(el.dataset.nd);
+      eligeNodo(el.dataset.nd, true);
     };
   });
   if ($('nfI')) {
@@ -4231,8 +4231,8 @@ document.addEventListener('drop', function (ev) {
 });
 document.addEventListener('dragend', function () { limpiaDD(); DD = null; DD_FIN = Date.now(); document.querySelectorAll('#lista .row.dragging').forEach(function (x) { x.classList.remove('dragging'); }); });
 
-function eligeNodo(id) {
-  UI.nodo = id || ''; UI.nodos = []; UI.arbMovil = false;
+function eligeNodo(id, sigueAbierto) {
+  UI.nodo = id || ''; UI.nodos = []; if (!sigueAbierto) UI.arbMovil = false;
   if (id && id !== '__sin') { var n = nodoDe(id); if (n && n.tipo !== 'lista') UI.arbAb[id] = 1; }
   // 📂 al pinchar una rama del árbol, sus grupos se abren siempre desplegados
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
