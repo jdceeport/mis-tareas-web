@@ -3981,7 +3981,10 @@ function pintaArbol() {
     '</div>' +
     (UI.arbEdit ? '<div class="arbpie"><button class="mini" id="arbNE">＋ Espacio</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
   var foco = document.activeElement && document.activeElement.id === 'nfI' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  // al repintar, el árbol se queda donde estaba (antes volvía a saltar al pulsar una rama)
+  var cu0 = arb.querySelector('.arbcuerpo'), scr = cu0 ? cu0.scrollTop : 0, scrA = arb.scrollTop;
   arb.innerHTML = h;
+  arb.scrollTop = scrA; if (arb.querySelector('.arbcuerpo')) arb.querySelector('.arbcuerpo').scrollTop = scr;
   arb.className = 'arbol' + (UI.arbMovil ? ' on' : '') + (UI.arbEdit ? ' edit' : '');
   if (foco && $('nfI')) { try { $('nfI').focus(); $('nfI').setSelectionRange(foco[0], foco[1]); } catch (e) {} }
   $('arbF').className = 'arbolfondo' + (UI.arbMovil ? ' on' : '');
