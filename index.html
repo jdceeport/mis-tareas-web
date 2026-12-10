@@ -6707,7 +6707,7 @@ $('bCfg').onclick = function () {
   var MA = [[1, '1 mes'], [3, '3 meses'], [6, '6 meses'], [12, '1 año'], [0, 'Nunca (solo a mano)']];
   h += '<div class="fl"><label>Archivar solas las hechas de hace más de…</label><div class="seg" id="oMA">' + MA.map(function (m) { return '<button data-v="' + m[0] + '" class="' + (S.mesesArchivo === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</div>' +
     '<div class="seg" style="margin-top:8px"><button id="oAr">🗄️ Archivar ahora</button></div><div class="note">Se hace cada noche. Lo archivado lo ves en 🗄️ Archivadas, y también puedes archivar a mano desde ✅ Hechas. Así la app sigue rápida aunque pasen los años.</div></div>';
-  h += '<div class="fl"><label>Cuenta</label><div class="seg"><button id="oSalir">🚪 Cerrar sesión</button></div></div>';
+  h += '<div class="fl"><label>Cuenta</label><div class="seg"><button id="oSalir">🚪 Cerrar sesión</button><button id="oPin">🔢 Poner PIN aquí</button></div></div>';
   h += '<div class="fl"><label>🔗 Historial de ClickUp</label><div id="oCU" class="note">Cargando…</div></div>';
   h += '<div class="fl"><label>Escribir rápido</label><div class="note" style="line-height:1.6">' +
     '<b>#europea</b> pone etiqueta · <b>!urgente</b> <b>!alta</b> <b>!normal</b> (o !3 !2 !1) · <b>hoy</b>, <b>mañana</b>, <b>pasado mañana</b>, <b>el viernes</b>, <b>20/11</b>, <b>en 3 días</b> · <b>a las 10</b> o <b>10:30</b> · <b>cada semana</b>, <b>cada mes</b>, <b>cada lunes</b>…<br>' +
@@ -6829,6 +6829,123 @@ function refrescoDeFuera() {
   if (ED || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
   run('getData').then(setData);
 }
+/* ===================== 🔢 PIN de bloqueo (solo en los dispositivos donde lo actives, p. ej. el PC) =====================
+   El PIN se guarda cifrado en Supabase (tabla «seguridad», que la web no puede leer). En cada dispositivo se elige si se pide:
+   marca «mt_pin_aqui» en este navegador. Se pide al abrir la app y tras PIN_MIN minutos sin usarla.
+   5 fallos seguidos = hay que volver a entrar con Google. Recién entrado con Google no se pide. */
+var PIN_MIN = 10, PIN_DEF = false, PIN_ULT = Date.now(), PIN_VISTO = false;
+function pinAqui() { try { return localStorage.getItem('mt_pin_aqui') === '1'; } catch (e) { return false; } }
+function pinAquiPon(v) { try { if (v) localStorage.setItem('mt_pin_aqui', '1'); else localStorage.removeItem('mt_pin_aqui'); } catch (e) {} }
+function marcaDesbloq() { PIN_ULT = Date.now(); try { sessionStorage.setItem('mt_desbloq', String(PIN_ULT)); } catch (e) {} }
+function desbloqHace() { try { return Date.now() - Number(sessionStorage.getItem('mt_desbloq') || 0); } catch (e) { return Infinity; } }
+function compruebaPin(sigue) {
+  if (!pinAqui()) { sigue(); return; }
+  SBC.rpc('mt_pin_estado').then(function (r) {
+    if (r.error) { console.warn('PIN', r.error); sigue(); return; }
+    var e = r.data || {}; PIN_DEF = !!e.definido;
+    if (!PIN_DEF || e.reciente || desbloqHace() < PIN_MIN * 60000) { marcaDesbloq(); sigue(); return; }
+    pantallaPin(sigue, e.bloqueado);
+  });
+}
+function pantallaPin(sigue, bloqueado) {
+  var b = $('bloqueoPin');
+  if (!b) { b = document.createElement('div'); b.id = 'bloqueoPin'; b.className = 'entrada'; b.style.zIndex = 1000; document.body.appendChild(b); }
+  b.style.display = '';
+  if (bloqueado) {
+    b.innerHTML = '<div style="font-size:54px">🔒</div><h1>Demasiados intentos</h1><p>Por seguridad, vuelve a entrar con tu cuenta de Google.</p><button class="google" id="pinG">' + ICONO_G + 'Entrar con Google</button>';
+    $('pinG').onclick = salir; return;
+  }
+  b.innerHTML = '<div style="font-size:54px">🔒</div><h1>Mis Tareas</h1><p>Introduce tu PIN</p>' +
+    '<input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" ' +
+    'style="font-size:26px;letter-spacing:10px;text-align:center;width:190px;padding:10px;border:1px solid #E4E7EE;border-radius:12px">' +
+    '<button class="google" id="pinOk" style="justify-content:center;min-width:190px">Entrar</button><p id="pinMsg" style="color:#DC2626;min-height:20px"></p>' +
+    '<button class="sec" id="pinOlv">¿Olvidaste el PIN? Entrar con Google</button>';
+  var inp = $('pinIn'); setTimeout(function () { inp.focus(); }, 50);
+  function prueba() {
+    var v = inp.value.trim(); if (!v) return;
+    $('pinOk').disabled = true;
+    SBC.rpc('mt_pin_comprobar', { p_pin: v }).then(function (r) {
+      $('pinOk').disabled = false;
+      var res = r.error ? 'error' : String(r.data);
+      if (res === 'ok') { b.style.display = 'none'; b.innerHTML = ''; marcaDesbloq(); sigue(); return; }
+      if (res === 'bloqueado') { pantallaPin(sigue, true); return; }
+      inp.value = ''; inp.focus();
+      $('pinMsg').textContent = res.indexOf('mal:') === 0 ? 'PIN incorrecto. Te quedan ' + res.slice(4) + ' intentos.' : 'No he podido comprobarlo: ' + (r.error && r.error.message || res);
+    });
+  }
+  $('pinOk').onclick = prueba;
+  inp.onkeydown = function (ev) { if (ev.key === 'Enter') prueba(); };
+  $('pinOlv').onclick = salir;
+}
+function bloqueaPin() {
+  if (!pinAqui() || !PIN_DEF || !ARRANCADA) return;
+  var b = $('bloqueoPin'); if (b && b.style.display !== 'none') return;
+  try { sessionStorage.removeItem('mt_desbloq'); } catch (e) {}
+  pantallaPin(function () {}, false);
+}
+['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (t) {
+  document.addEventListener(t, function () { var b = $('bloqueoPin'); if (b && b.style.display !== 'none') return; if (Date.now() - PIN_ULT > 30000) marcaDesbloq(); else PIN_ULT = Date.now(); }, true);
+});
+setInterval(function () { if (Date.now() - PIN_ULT > PIN_MIN * 60000) bloqueaPin(); }, 30000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - PIN_ULT > PIN_MIN * 60000) bloqueaPin(); });
+/* Opciones › Cuenta: activar / quitar el PIN en este dispositivo y cambiarlo */
+function pidePinNuevo() {
+  var n = prompt('Elige un PIN de 4 a 8 números:'); if (n === null) return null; n = n.trim();
+  if (!/^\d{4,8}$/.test(n)) { toast('⚠️ El PIN tiene que tener de 4 a 8 números'); return null; }
+  var n2 = prompt('Repite el PIN:'); if (n2 === null) return null;
+  if (n2.trim() !== n) { toast('⚠️ Los dos PIN no coinciden'); return null; }
+  return n;
+}
+function gestionaPin() {
+  SBC.rpc('mt_pin_estado').then(function (r) {
+    var e = (r && r.data) || {}; PIN_DEF = !!e.definido;
+    if (pinAqui()) {
+      if (!confirm('El PIN está ACTIVADO en este dispositivo.\n\nAceptar = desactivarlo aquí (seguirá activo en los otros dispositivos donde lo tengas)\nCancelar = dejarlo como está')) {
+        if (confirm('¿Quieres CAMBIAR el PIN?')) cambiaPin(); return;
+      }
+      var a = prompt('Escribe tu PIN para desactivarlo en este dispositivo:'); if (a === null) return;
+      SBC.rpc('mt_pin_comprobar', { p_pin: a.trim() }).then(function (x) {
+        if (String(x.data) === 'ok') { pinAquiPon(false); pintaBotonPin(); toast('🔓 PIN desactivado en este dispositivo'); }
+        else if (String(x.data) === 'bloqueado') { pantallaPin(function () {}, true); }
+        else toast('⚠️ PIN incorrecto');
+      });
+      return;
+    }
+    if (PIN_DEF) {
+      if (!confirm('Ya tienes un PIN (el mismo para todos tus dispositivos).\n¿Lo activo en este dispositivo?')) return;
+      var a2 = prompt('Escribe tu PIN:'); if (a2 === null) return;
+      SBC.rpc('mt_pin_comprobar', { p_pin: a2.trim() }).then(function (x) {
+        if (String(x.data) === 'ok') { pinAquiPon(true); marcaDesbloq(); pintaBotonPin(); toast('🔒 PIN activado: se pedirá al abrir la app y tras ' + PIN_MIN + ' min sin usarla'); }
+        else if (String(x.data) === 'bloqueado') { pantallaPin(function () {}, true); }
+        else toast('⚠️ PIN incorrecto');
+      });
+      return;
+    }
+    var n = pidePinNuevo(); if (!n) return;
+    SBC.rpc('mt_pin_poner', { p_nuevo: n }).then(function (x) {
+      if (x.error || String(x.data) !== 'ok') { toast('⚠️ No he podido guardar el PIN' + (x.error ? ': ' + x.error.message : '')); return; }
+      PIN_DEF = true; pinAquiPon(true); marcaDesbloq(); pintaBotonPin(); toast('🔒 PIN activado: se pedirá al abrir la app y tras ' + PIN_MIN + ' min sin usarla');
+    });
+  });
+}
+function cambiaPin() {
+  var a = prompt('PIN actual:'); if (a === null) return;
+  var n = pidePinNuevo(); if (!n) return;
+  SBC.rpc('mt_pin_poner', { p_nuevo: n, p_actual: a.trim() }).then(function (x) {
+    if (!x.error && String(x.data) === 'ok') { marcaDesbloq(); toast('🔢 PIN cambiado'); }
+    else toast('⚠️ ' + (x.error ? x.error.message : 'El PIN actual no es correcto'));
+  });
+}
+function pintaBotonPin() { var b = $('oPin'); if (b) b.textContent = pinAqui() ? '🔒 PIN: activado aquí' : '🔢 Poner PIN aquí'; }
+document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'oPin') gestionaPin(); });
+new MutationObserver(function () { var b = $('oPin'); if (b && !b.dataset.ok) { b.dataset.ok = '1'; pintaBotonPin(); } }).observe(document.body, { childList: true, subtree: true });
+/* la primera vez en un PC (ratón), ofrece poner el PIN */
+function ofrecerPin() {
+  if (pinAqui()) return;
+  try { if (localStorage.getItem('mt_pin_ofrecido')) return; localStorage.setItem('mt_pin_ofrecido', '1'); } catch (e) { return; }
+  if (!window.matchMedia || !matchMedia('(pointer: fine)').matches) return;
+  setTimeout(function () { if (confirm('🔒 ¿Quieres proteger Mis Tareas con un PIN en este ordenador?\n\nSe pedirá al abrir la app y tras ' + PIN_MIN + ' minutos sin usarla. En el móvil no se pide.\n(Luego lo puedes cambiar en Opciones › Cuenta.)')) gestionaPin(); }, 1200);
+}
 var ARRANCADA = false;
 function arrancar() {
   SBC.auth.getSession().then(function (r) {
@@ -6836,12 +6953,15 @@ function arrancar() {
     if (!s) { pantallaEntrar(); return; }
     var em = String(s.user && s.user.email || '').toLowerCase();
     if (em !== EMAIL_OK) { pantallaSinAcceso(em); return; }
+    compruebaPin(function () {
     if (abreAdjDeEnlace()) return;
     if (ARRANCADA) return; ARRANCADA = true;
     $('entrada').style.display = 'none';
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname);
     SERVIDOR.iniciar({ url: SB_URL, key: SB_KEY, ayudante: AYUDANTE_URL, appUrl: location.origin + location.pathname }, SBC, refrescoDeFuera);
     run('getData').then(function (d) { setData(d); abreDeEnlace(); });
+    ofrecerPin();
+    });
   });
 }
 SBC.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') pantallaEntrar(); });
