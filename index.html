@@ -533,6 +533,7 @@ body.selon .quick{display:none}
 .nod .nic{flex:none;width:18px;text-align:center;font-size:13px}
 .nod .nnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nod .ncn{font-size:11.5px;color:var(--tx2);font-weight:600;flex:none}
+.nod .ncn .ncnn{color:#7C3AED;font-weight:600}
 .nod .nac{display:none;gap:2px;flex:none}
 .arbol.edit .nod.nact{background:#F3F4F8;flex-wrap:wrap}
 .arbol.edit .nod.nact .nac{display:flex;width:100%;justify-content:flex-end;gap:4px;padding-top:4px}
@@ -3920,6 +3921,8 @@ function enNodo(t) {
   return !!(l && CACHE_NODO.set[l]);
 }
 // pendientes por nodo (tareas principales sin hacer), sumadas hacia arriba
+// número de la rama: tareas pendientes y, aparte, las notas («3 · 📝1»)
+function txtCnt(c, k) { var a = c[k] || 0, b = c['n:' + k] || 0; return (a ? a : '') + (a && b ? ' · ' : '') + (b ? '<span class="ncnn">📝' + b + '</span>' : ''); }
 function titCnt(c, k) { var a = c[k] || 0, b = c['n:' + k] || 0; return a + (a === 1 ? ' tarea pendiente' : ' tareas pendientes') + (b ? ' · ' + b + (b === 1 ? ' nota' : ' notas') : ''); }
 function cuentasNodo() {
   var c = { __todas: 0, __sin: 0 };
@@ -3953,7 +3956,7 @@ function pintaArbol() {
     if (F && F.modo === 'renombrar' && F.id === n.id) h += formNodo(nivel, n.nombre);
     else h += '<div class="nod' + (n.tipo === 'espacio' ? ' nesp' : '') + (UI.nodo === n.id || UI.nodos.indexOf(n.id) >= 0 ? ' on' : '') + (UI.arbEdit && UI.arbAct === n.id ? ' nact' : '') + '" data-nd="' + n.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="padding-left:' + (6 + nivel * 14) + 'px">' +
       '<span class="car" data-nca="' + n.id + '">' + (hs.length || tn.length ? (ab ? '▾' : '▸') : '') + '</span>' + (UI.arbMulti && !UI.arbEdit ? '<span class="nck">' + (UI.nodos.indexOf(n.id) >= 0 ? '☑' : '☐') + '</span>' : '') + '<span class="nic">' + ICO_NODO[n.tipo] + '</span><span class="nnm">' + esc(n.nombre) + '</span>' +
-      (tn.length && !hs.length ? '<span class="ncn avn" title="' + tnH + ' de ' + tn.length + ' tareas hechas">' + tnH + '/' + tn.length + '</span>' : '<span class="ncn" title="' + titCnt(c, n.id) + '">' + (c[n.id] || '') + '</span>') +
+      (tn.length && !hs.length ? '<span class="ncn avn" title="' + tnH + ' de ' + tn.length + ' tareas hechas">' + tnH + '/' + tn.length + (c['n:' + n.id] ? ' · <span class="ncnn">📝' + c['n:' + n.id] + '</span>' : '') + '</span>' : '<span class="ncn" title="' + titCnt(c, n.id) + '">' + txtCnt(c, n.id) + '</span>') +
       '<span class="nac">' + (n.tipo !== 'lista' ? '<button data-nadd="' + n.id + '" data-l="Añadir" title="' + (n.tipo === 'espacio' ? 'Añadir una carpeta o una lista' : 'Añadir una lista') + '">＋</button>' : '') +
       '<button data-nup="' + n.id + '" data-l="Subir" title="Subir">↑</button><button data-ndn="' + n.id + '" data-l="Bajar" title="Bajar">↓</button>' + (n.tipo !== 'espacio' ? '<button data-nmv="' + n.id + '" data-l="Mover" title="Mover a otro sitio">⇄</button>' : '') +
       '<button data-ndup="' + n.id + '" data-l="Duplicar" title="Duplicar con todo lo que tiene dentro"' + (arbSure('dup', n.id) ? ' class="sure">¿Duplicar?' : '>⧉') + '</button><button data-nren="' + n.id + '" data-l="Renombrar" title="Renombrar">✎</button><button data-ndel="' + n.id + '" data-l="Borrar" title="Borrar"' + (arbSure('del', n.id) ? ' class="sure">¿Borrar?' : '>🗑') + '</button></span></div>';
@@ -3970,8 +3973,8 @@ function pintaArbol() {
     '<input class="arbq" id="arbQ" placeholder="🔍 Buscar lista…" value="' + esc(UI.arbQ) + '" autocomplete="off">' +
     '<div class="arbtools"><button class="mini" id="arbDes" title="Abrir todas las ramas">⊕ Desplegar todo</button><button class="mini" id="arbPle" title="Cerrar todas las ramas">⊖ Plegar todo</button></div>' +
     '<div class="arbcuerpo">' +
-    '<div class="nod fijo' + (!hayNodo() ? ' on' : '') + '" data-nd=""><span class="car"></span><span class="nic">📋</span><span class="nnm">Todas las tareas</span><span class="ncn" title="' + titCnt(c, '__todas') + '">' + c.__todas + '</span></div>' +
-    '<div class="nod fijo' + (UI.nodo === '__sin' && !UI.nodos.length ? ' on' : '') + '" data-nd="__sin"><span class="car"></span><span class="nic">📭</span><span class="nnm">Sin lista</span><span class="ncn" title="' + titCnt(c, '__sin') + '">' + (c.__sin || '') + '</span></div>' +
+    '<div class="nod fijo' + (!hayNodo() ? ' on' : '') + '" data-nd=""><span class="car"></span><span class="nic">📋</span><span class="nnm">Todas las tareas</span><span class="ncn" title="' + titCnt(c, '__todas') + '">' + (txtCnt(c, '__todas') || 0) + '</span></div>' +
+    '<div class="nod fijo' + (UI.nodo === '__sin' && !UI.nodos.length ? ' on' : '') + '" data-nd="__sin"><span class="car"></span><span class="nic">📭</span><span class="nnm">Sin lista</span><span class="ncn" title="' + titCnt(c, '__sin') + '">' + txtCnt(c, '__sin') + '</span></div>' +
     '<div class="nodsep"></div>' +
     hijosNodo('').map(function (n) { return fila(n, 0); }).join('') +
     (F && F.modo === 'nuevo' && !F.padre ? formNodo(0, '', 'espacio') : '') +
