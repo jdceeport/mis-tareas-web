@@ -6777,7 +6777,10 @@ function pintaAdj() {
   var lista = adjDe(tid), fotos = lista.filter(function (a) { return a.tipo === 'archivo' && /^image\//.test(a.mime); });
   var otros = lista.filter(function (a) { return fotos.indexOf(a) < 0; });
   var h = '';
-  if (fotos.length) h += '<div class="fotos">' + fotos.map(function (a) {
+  // 📇 portada que no es un adjunto (la traída de Mi Casa): se ve la primera, con ★, y se puede quitar
+  var porExt = ED.tipo === 'ficha' && ED.portada && esLink(ED.portada);
+  var tilePor = porExt ? '<div class="foto por" title="Portada actual (imagen de tu Drive traída de Mi Casa). Pulsa la ☆ de otra foto para cambiarla"><a href="' + esc(ED.portada) + '" target="_blank" rel="noopener"><img src="' + esc(ED.portada) + '" alt="Portada" loading="lazy"></a><button class="fx" data-porx="1" title="Quitar esta portada">✕</button><span class="fpb" style="cursor:default" title="Es la portada">★</span></div>' : '';
+  if (fotos.length || porExt) h += '<div class="fotos">' + tilePor + fotos.map(function (a) {
     var esPor = ED.tipo === 'ficha' && (portadaAdj(ED) || {}).id === a.id && !(ED.portada && esLink(ED.portada));
     return '<div class="foto' + (esPor ? ' por' : '') + '"><a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="' + miniSrc(a) + '" alt="' + esc(a.nombre) + '" loading="lazy"></a><button class="fx" data-ax="' + a.id + '">✕</button>' +
       (ED.tipo === 'ficha' ? '<button class="fpb" data-apor="' + a.id + '" title="' + (esPor ? 'Es la portada' : 'Usar como portada') + '">' + (esPor ? '★' : '☆') + '</button>' : '') + '</div>';
@@ -6801,6 +6804,13 @@ function pintaAdj() {
       run('borrarAdjunto', id).then(function (d) { S = d; pintaAdj(); pinta(); toast('Adjunto borrado'); });
     };
   });
+  var bpx = $('eA').querySelector('[data-porx]');
+  if (bpx) bpx.onclick = function (e) {
+    e.preventDefault(); e.stopPropagation(); if (!ED.id) return;
+    if (!bpx.dataset.sure) { bpx.dataset.sure = 1; bpx.textContent = '¿Quitar?'; bpx.classList.add('sure'); return; }
+    ED.portada = ''; var t = porId(ED.id); if (t) t.portada = ''; pintaAdj(); pinta();
+    run('cambiarCampo', ED.id, 'portada', '').then(setData); toast('Portada quitada');
+  };
   $('eA').querySelectorAll('[data-apor]').forEach(function (b) {
     b.onclick = function (e) {
       e.preventDefault(); e.stopPropagation(); if (!ED.id) return;
