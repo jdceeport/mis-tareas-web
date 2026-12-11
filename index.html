@@ -2942,14 +2942,24 @@ function rest_(metodo, ruta, cuerpo, extra) {
   });
 }
 function bajarTabla_(nombre) {
-  var def = DB_DEF_[nombre], filas = [];
+  // ⚡ los trozos de 1000 filas se piden a la vez (antes, uno detrás de otro): se calcula cuántos hacen falta con lo que había la última vez
+  var def = DB_DEF_[nombre], kc = 'mt_filas_' + def.tabla, prev = 0;
+  try { prev = Number(localStorage.getItem(kc)) || 0; } catch (e) {}
   function trozo(desde) {
-    return rest_('GET', def.tabla + '?select=*&order=pos.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) }).then(function (t) {
-      var L = JSON.parse(t || '[]'); filas = filas.concat(L);
-      return L.length === 1000 ? trozo(desde + 1000) : filas;
-    });
+    return rest_('GET', def.tabla + '?select=*&order=pos.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) }).then(function (t) { return JSON.parse(t || '[]'); });
   }
-  return trozo(0).then(function (L) { RAW_[nombre] = L; delete DB_[nombre]; });
+  function resto(desde, acum) {   // si la tabla ha crecido, se siguen pidiendo trozos hasta el final
+    return trozo(desde).then(function (L) { acum = acum.concat(L); return L.length === 1000 ? resto(desde + 1000, acum) : acum; });
+  }
+  var n = Math.max(1, Math.ceil((prev + 1) / 1000)), ps = [];
+  for (var i = 0; i < n; i++) ps.push(trozo(i * 1000));
+  return Promise.all(ps).then(function (partes) {
+    var filas = [].concat.apply([], partes), ult = partes[partes.length - 1];
+    return ult.length === 1000 ? resto(n * 1000, filas) : filas;
+  }).then(function (L) {
+    try { localStorage.setItem(kc, String(L.length)); } catch (e) {}
+    RAW_[nombre] = L; delete DB_[nombre];
+  });
 }
 var NECESITA_ = { buscarArchivo: ['Archivo'], reabrirArchivada: ['Archivo'], borrarArchivada: ['Archivo'], archivarAhora: ['Archivo'], archivarTareas: ['Archivo'], archivarAntiguas: ['Archivo'] };
 function cargar_(nombres, fresco) {
