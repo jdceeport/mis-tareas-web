@@ -4238,7 +4238,7 @@ function enlazaArbol() {
         if (UI.arbAct === id) UI.arbAct = '';
         pinta(); toast('🗑 Borrando «' + dnom + '»…'); run('borrarNodo', id).then(function (d) { setData(d); toast('🗑 Borrado: «' + dnom + '»'); }).catch(function () { run('getData').then(setData); }); return;
       }
-      if (e.target.closest('[data-nca]') && el.querySelector('[data-nca]').textContent) { var k = el.dataset.nd; if (UI.arbAb[k]) delete UI.arbAb[k]; else UI.arbAb[k] = 1; guardaUI(); pintaArbol(); return; }
+      if (e.target.closest('[data-nca]') && el.querySelector('[data-nca]').textContent) { var k = el.dataset.nd; if (UI.arbAb[k]) delete UI.arbAb[k]; else UI.arbAb[k] = 1; guardaUI(); pintaArbol(); if (UI.arbAb[k]) revelaRama(k); return; }
       if (Date.now() - DD_FIN < 300) return;   // el clic que llega al soltar un arrastre
       if (UI.arbEdit) { if (el.dataset.nd && el.dataset.nd !== '__sin') { UI.arbAct = UI.arbAct === el.dataset.nd ? '' : el.dataset.nd; UI.arbSure = null; pintaArbol(); } return; }
       if (el.dataset.nd && el.dataset.nd !== '__sin' && (UI.arbMulti || e.ctrlKey || e.metaKey || e.shiftKey)) { alternaNodo(el.dataset.nd); return; }
@@ -4429,6 +4429,26 @@ function eligeNodo(id, sigueAbierto) {
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   if (id) { UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
   guardaUI(); pinta(); window.scrollTo(0, 0);
+  if (id && UI.arbAb[id]) revelaRama(id);
+}
+/* 🌳 al desplegar una rama, el árbol sube solo lo justo para que se vea lo que tiene dentro (sin que la rama se salga por arriba) */
+function revelaRama(id) {
+  requestAnimationFrame(function () {
+    var arb = $('arb'); if (!arb) return;
+    var cu = arb.querySelector('.arbcuerpo') || arb;
+    var el = cu.querySelector('.nod[data-nd="' + String(id).replace(/"/g, '') + '"]'); if (!el) return;
+    var pl = parseFloat(el.style.paddingLeft) || 0, last = el, x = el.nextElementSibling;
+    while (x && (parseFloat(x.style.paddingLeft) || 0) > pl) { last = x; x = x.nextElementSibling; }
+    if (last === el) return;
+    var cont = cu.scrollHeight > cu.clientHeight + 1 ? cu : arb;
+    var cr = cont.getBoundingClientRect(), er = el.getBoundingClientRect(), lr = last.getBoundingClientRect();
+    var bajo = Math.min(cr.bottom, window.innerHeight);
+    var falta = lr.bottom - bajo + 10; if (falta <= 0) return;
+    var tope = er.top - Math.max(cr.top, 0) - 6; if (tope <= 0) return;
+    var d = Math.min(falta, tope);
+    if (cont.scrollHeight > cont.clientHeight + 1) cont.scrollBy({ top: d, behavior: 'smooth' });
+    else el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
 }
 function pintaMigas() {
   var m = $('migas'); if (!m) return;
