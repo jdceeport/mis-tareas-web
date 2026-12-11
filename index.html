@@ -7261,7 +7261,7 @@ function habCuenta() {
 function habPintaFranja() {
   var L = $('lista'); if (!L) return;
   var vieja = $('habFr'); if (vieja) vieja.remove();
-  if (typeof UI === 'undefined' || UI.vista !== 'hoy' || (typeof hayNodo === 'function' && hayNodo())) return;
+  if (typeof UI === 'undefined' || UI.vista !== 'hoy') return;
   if (!HABMT.lista) { habCarga(); if (!HABMT.error) return; }
   var c = habCuenta() || { hechos: 0, total: 0 };
   var d = document.createElement('div'); d.className = 'habfr'; d.id = 'habFr';
