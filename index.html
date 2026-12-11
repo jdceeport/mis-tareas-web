@@ -3146,8 +3146,8 @@ var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El 
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: !!UI.arbAZ, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = true; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -3957,7 +3957,8 @@ function hijosNodo(id) { return (S.listas || []).filter(function (n) { return id
 function hijosVista(id) {
   var h = hijosNodo(id);
   if (!UI.arbAZ || UI.arbEdit) return h;
-  return h.slice().sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }); });
+  var sg = UI.arbAZ === 'za' ? -1 : 1;
+  return h.slice().sort(function (a, b) { return sg * String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }); });
 }
 function rutaNodo(id) { var r = [], n = nodoDe(id), k = 0; while (n && k++ < 5) { r.unshift(n.nombre); n = nodoDe(n.padre); } return r.join(' › '); }
 // ids de listas que cuelgan de un nodo (él incluido)
@@ -4040,7 +4041,7 @@ function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     if (ab) h += hs.map(function (x) { return fila(x, nivel + 1); }).join('');
     return h;
   };
-  var h = '<div class="arbtop"><b>🗂️ Espacios</b>' + (UI.arbEdit ? '' : '<button class="mini' + (UI.arbAZ ? ' pri' : '') + '" id="arbAZ" style="margin-left:4px;margin-right:auto" title="' + (UI.arbAZ ? 'Ahora: orden alfabético. Pulsa para volver a tu orden' : 'Ahora: tu orden. Pulsa para ordenar alfabéticamente') + '">' + (UI.arbAZ ? '🔤 A-Z' : '↕ Mi orden') + '</button>') + '<button class="ib" id="arbX" title="Cerrar" style="width:32px;height:32px">✕</button><div class="arbbtns">' + '<button class="mini' + (UI.arbMulti ? ' pri' : '') + '" id="arbMu" title="Elegir varias listas a la vez (en el ordenador también: Ctrl o ⌘ + clic)">' + (UI.arbMulti ? '☑ Varios' : '☐ Varios') + '</button>' + '<button class="mini' + (UI.arbTar ? ' pri' : '') + '" id="arbTa" title="Ver las tareas colgando de cada lista">' + (UI.arbTar ? '🌿 Tareas ✓' : '🌿 Tareas') + '</button>' + '<button class="mini" id="arbEd">' + (UI.arbEdit ? '✓ Listo' : '✏️ Editar') + '</button></div></div>' +
+  var h = '<div class="arbtop"><b>🗂️ Espacios</b>' + (UI.arbEdit ? '' : '<button class="mini' + (UI.arbAZ ? ' pri' : '') + '" id="arbAZ" style="margin-left:4px;margin-right:auto" title="' + (!UI.arbAZ ? 'Ahora: tu orden. Pulsa para A → Z' : UI.arbAZ === 'za' ? 'Ahora: de la Z a la A. Pulsa para volver a tu orden' : 'Ahora: de la A a la Z. Pulsa para Z → A') + '">' + (!UI.arbAZ ? '↕ Mi orden' : UI.arbAZ === 'za' ? '🔤 Z-A' : '🔤 A-Z') + '</button>') + '<button class="ib" id="arbX" title="Cerrar" style="width:32px;height:32px">✕</button><div class="arbbtns">' + '<button class="mini' + (UI.arbMulti ? ' pri' : '') + '" id="arbMu" title="Elegir varias listas a la vez (en el ordenador también: Ctrl o ⌘ + clic)">' + (UI.arbMulti ? '☑ Varios' : '☐ Varios') + '</button>' + '<button class="mini' + (UI.arbTar ? ' pri' : '') + '" id="arbTa" title="Ver las tareas colgando de cada lista">' + (UI.arbTar ? '🌿 Tareas ✓' : '🌿 Tareas') + '</button>' + '<button class="mini" id="arbEd">' + (UI.arbEdit ? '✓ Listo' : '✏️ Editar') + '</button></div></div>' +
     '<input class="arbq" id="arbQ" placeholder="🔍 Buscar lista…" value="' + esc(UI.arbQ) + '" autocomplete="off">' +
     '<div class="arbtools"><button class="mini" id="arbDes" title="Abrir todas las ramas">⊕ Desplegar todo</button><button class="mini" id="arbPle" title="Cerrar todas las ramas">⊖ Plegar todo</button></div>' +
     '<div class="arbcuerpo">' +
@@ -4082,7 +4083,7 @@ function enlazaArbol() {
     if (!confirm('🔤 ¿Ordenar todo el árbol de la A a la Z?\n\nTu orden actual se sustituye en todos los niveles (espacios, carpetas y listas). Después puedes recolocar a mano lo que quieras.')) return;
     run('ordenarNodosAZ').then(setData);
   };
-  if ($('arbAZ')) $('arbAZ').onclick = function () { UI.arbAZ = !UI.arbAZ; guardaUI(); pintaArbol(); };
+  if ($('arbAZ')) $('arbAZ').onclick = function () { UI.arbAZ = !UI.arbAZ ? 'az' : UI.arbAZ === 'za' ? false : 'za'; guardaUI(); pintaArbol(); };   // Mi orden → A-Z → Z-A → Mi orden
   $('arbEd').onclick = function () { UI.arbEdit = !UI.arbEdit; UI.arbForm = null; if (UI.arbEdit) UI.arbMulti = false; pintaArbol(); };
   $('arbMu').onclick = function () { UI.arbMulti = !UI.arbMulti; if (UI.arbMulti) UI.arbEdit = false; if (!UI.arbMulti && UI.nodos.length) { UI.nodos = []; guardaUI(); pinta(); return; } pintaArbol(); };
   $('arbTa').onclick = function () { UI.arbTar = !UI.arbTar; guardaUI(); pintaArbol(); };
