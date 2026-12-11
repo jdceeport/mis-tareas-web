@@ -7218,6 +7218,7 @@ document.addEventListener('visibilitychange', function () {
 .hch .hcn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .habfr-top .hfpeso{color:var(--tx2);font-weight:600;border:1px solid var(--bd);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .habfr-top .hfpeso.hoy{color:var(--ok);border-color:#BBF7D0;background:#F0FDF4}
+.habfr-top .hfpeso.pasa{color:#C2410C;border-color:#FED7AA;background:#FFF7ED}
 .habfr .hferr{font-size:12.5px;color:var(--tx2);margin-top:6px}
 .habpanel{position:fixed;inset:0;z-index:46;background:var(--bg);display:none}
 .habpanel.on{display:block}
@@ -7227,7 +7228,7 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '9aa26764';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HAB_VER = '2f9f19b3';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
@@ -7246,12 +7247,16 @@ function habCarga(forzar) {
   Promise.all([
     SBC.from('habitos_habitos').select('id,nombre,color,archivado,tipos,medida,posicion').order('posicion'),
     SBC.from('habitos_registros').select('habito,valor,tipo,cantidad').eq('fecha', hoy),
-    SBC.from('habitos_peso').select('fecha,hora,peso').order('fecha', { ascending: false }).order('hora', { ascending: false }).limit(1)
+    SBC.from('habitos_peso').select('fecha,hora,peso').order('fecha', { ascending: false }).order('hora', { ascending: false }).limit(1),
+    SBC.from('habitos_comidas').select('kcal').eq('fecha', hoy),
+    SBC.from('habitos_ajustes').select('valor').eq('clave', 'nut_kcal')
   ]).then(function (r) {
     if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
     HABMT.lista = (r[0].data || []).filter(function (h) { return String(h.archivado || '').toLowerCase() !== 'si' && String(h.nombre || '').trim(); });
     HABMT.regs = {}; (r[1].data || []).forEach(function (x) { HABMT.regs[x.habito] = x; });
     HABMT.peso = (r[2] && !r[2].error && r[2].data && r[2].data[0]) || null;
+    HABMT.kcal = (r[3] && !r[3].error && r[3].data) ? r[3].data.reduce(function (a, x) { return a + (Number(x.kcal) || 0); }, 0) : null;
+    HABMT.kcalObj = (r[4] && !r[4].error && r[4].data && r[4].data[0] && Number(String(r[4].data[0].valor).replace(',', '.'))) || 0;
     HABMT.hoy = hoy; HABMT.cuando = Date.now(); HABMT.error = '';
   }).catch(function (e) { HABMT.error = (e && e.message) || String(e); HABMT.cuando = Date.now(); })
     .then(function () { HABMT.cargando = false; habPintaFranja(); habPintaNodo(); });
@@ -7273,6 +7278,7 @@ function habPintaFranja() {
   var h = '<div class="habfr-top"><button class="hfpl" id="habFrPl" title="' + (HABMT.plegada ? 'Desplegar' : 'Plegar') + '">' + (HABMT.plegada ? '▸' : '▾') + '</button><b>🔁 Hábitos de hoy</b>' +
     '<span class="hfn">' + c.hechos + ' / ' + c.total + '</span><span class="hfbar"><i style="width:' + (c.total ? Math.round(c.hechos / c.total * 100) : 0) + '%"></i></span>' +
     (HABMT.peso ? '<button id="habFrPeso" class="hfpeso' + (HABMT.peso.fecha === HABMT.hoy ? ' hoy' : '') + '" title="' + (HABMT.peso.fecha === HABMT.hoy ? 'Pesado hoy' : 'Último pesaje: ' + HABMT.peso.fecha.split('-').reverse().join('/')) + ' · toca para apuntar o ver la gráfica">⚖️ ' + String(Math.round(HABMT.peso.peso * 10) / 10).replace('.', ',') + '</button>' : '<button id="habFrPeso" class="hfpeso" title="Apuntar peso">⚖️ Peso</button>') +
+    (HABMT.kcal !== null && HABMT.kcal !== undefined ? '<button id="habFrCom" class="hfpeso' + (HABMT.kcalObj && HABMT.kcal > HABMT.kcalObj * 1.05 ? ' pasa' : '') + '" title="Comidas de hoy' + (HABMT.kcalObj ? ' (objetivo ' + Math.round(HABMT.kcalObj) + ' kcal)' : '') + ' · toca para apuntar o ver el día">🍽️ ' + Math.round(HABMT.kcal) + (HABMT.kcalObj ? '/' + Math.round(HABMT.kcalObj) : '') + '</button>' : '') +
     '<button id="habFrTodo" title="Abrir Hábitos: historial, gráficas, rachas…">Ver todo ›</button></div>';
   if (HABMT.error) h += '<div class="hferr">⚠️ No se han podido leer los hábitos: ' + esc(HABMT.error) + '</div>';
   else if (!HABMT.plegada) {
@@ -7290,6 +7296,7 @@ function habPintaFranja() {
   $('habFrPl').onclick = function () { HABMT.plegada = !HABMT.plegada; try { localStorage.setItem('habFranja', HABMT.plegada ? 'plegada' : ''); } catch (e) {} habPintaFranja(); };
   $('habFrTodo').onclick = function () { habAbre(); };
   $('habFrPeso').onclick = function () { habAbre('', '', 'peso'); };
+  if ($('habFrCom')) $('habFrCom').onclick = function () { habAbre('', '', 'comida'); };
   d.querySelectorAll('[data-hab]').forEach(function (b) {
     var t = null, largo = false;
     var empieza = function () { largo = false; t = setTimeout(function () { largo = true; habAbre(b.dataset.hab, HABMT.hoy); }, 550); };

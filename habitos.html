@@ -919,6 +919,206 @@ const BD={
     return null;   // lo que se ve ya está al día en la página; cada minuto se vuelve a leer todo de Supabase
   }
 };
+/* =====================================================================
+ *  🍽️ Comidas (fase 3, 11/12/2026): lo que en la app Hábitos hacía el servidor de Google
+ *  (ComidasMotor.gs y ComidasFotoMotor.gs), aquí lo hace la página directamente:
+ *   · comidas y alimentos  → Supabase (habitos_comidas, habitos_alimentos)
+ *   · Open Food Facts      → directo desde la página
+ *   · fotos                → Supabase Storage (cubo «habitos-fotos»); las antiguas de Drive se siguen viendo
+ *   · IA de las fotos      → Gemini directo, con la clave guardada en Supabase (la misma de Conocimientos)
+ *   · recetas de Cooking   → el Ayudante de Mis Tareas (lee la hoja «Recetas»)
+ *  Comidas.html y ComidasFoto.html se usan tal cual: llaman a «google.script.run.X()» y aquí se atiende.
+ * ===================================================================== */
+const AYUDANTE_URL = 'https://script.google.com/macros/s/AKfycbw6D4mV8vEdDrk0fQ-eXNYZI6L3NQK7J9AOu1WuokNaFKn3iK-tBJIEaVlGOSfoo-nhqA/exec';
+const COLS_COM_ = 'id,fecha,momento,nombre,cantidad,unidad,kcal,prot,hc,grasa,alimento,origen,nota,foto';
+const COLS_ALI_ = 'id,nombre,marca,codigo,base,racion_g,racion_txt,kcal,prot,hc,grasa,origen,usos,ultimo';
+const n1_ = v => { const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : Math.round(n * 10) / 10; };
+const diaTxt_ = v => v ? String(v).slice(0, 10) : '';
+const nuevoId_ = p => p + crypto.randomUUID().replace(/-/g, '').slice(0, 7);
+function limpiaCom_(o) {
+  return { id: String(o.id), fecha: diaTxt_(o.fecha), momento: String(o.momento || ''), nombre: String(o.nombre || ''), cantidad: n1_(o.cantidad), unidad: String(o.unidad || ''),
+    kcal: Math.round(n1_(o.kcal)), prot: n1_(o.prot), hc: n1_(o.hc), grasa: n1_(o.grasa), alimento: String(o.alimento || ''), origen: String(o.origen || ''), nota: String(o.nota || ''), foto: String(o.foto || '') };
+}
+function limpiaAli_(o) {
+  return { id: String(o.id), nombre: String(o.nombre || ''), marca: String(o.marca || ''), codigo: String(o.codigo || ''), base: String(o.base || '100'),
+    racion_g: n1_(o.racion_g), racion_txt: String(o.racion_txt || ''), kcal: n1_(o.kcal), prot: n1_(o.prot), hc: n1_(o.hc), grasa: n1_(o.grasa),
+    origen: String(o.origen || ''), usos: Number(o.usos) || 0, ultimo: diaTxt_(o.ultimo) };
+}
+async function paginas_(hacer) {   // lee de 1000 en 1000
+  let out = [], desde = 0;
+  for (;;) { const d = chk(await hacer().range(desde, desde + 999)); out = out.concat(d || []); if (!d || d.length < 1000) break; desde += 1000; }
+  return out;
+}
+const numOnull_ = (v, ent) => { if (v === undefined) return undefined; if (v === '' || v === null) return null; const n = n1_(v); return ent ? Math.round(n) : n; };
+function filaCom_(c) {   // campos de la app → columnas de Supabase (solo lo que viene)
+  const f = {};
+  ['fecha', 'momento', 'nombre', 'unidad', 'alimento', 'origen', 'nota', 'foto'].forEach(k => { if (c[k] !== undefined) f[k] = c[k] === '' && k !== 'nombre' ? null : String(c[k]); });
+  ['cantidad', 'prot', 'hc', 'grasa'].forEach(k => { const v = numOnull_(c[k]); if (v !== undefined) f[k] = v; });
+  if (c.kcal !== undefined) f.kcal = numOnull_(c.kcal, true);
+  return f;
+}
+function filaAli_(c) {
+  const f = {};
+  ['nombre', 'marca', 'codigo', 'base', 'racion_txt', 'origen'].forEach(k => { if (c[k] !== undefined) f[k] = c[k] === '' && k !== 'nombre' ? null : String(c[k]); });
+  ['racion_g', 'kcal', 'prot', 'hc', 'grasa'].forEach(k => { const v = numOnull_(c[k]); if (v !== undefined) f[k] = v; });
+  return f;
+}
+
+/* ---------- Open Food Facts ---------- */
+function offProducto_(p) {
+  const n = p.nutriments || {}, v = k => { const x = n[k + '_100g']; return x === undefined || x === '' || x === null ? null : Number(x); };
+  let kcal = v('energy-kcal'); if (kcal === null && v('energy') !== null) kcal = v('energy') / 4.184;
+  const marca = Array.isArray(p.brands) ? p.brands.join(', ') : String(p.brands || '');
+  const nombre = String(p.product_name_es || p.product_name || '').trim();
+  if (!nombre || kcal === null || isNaN(kcal)) return null;
+  return { codigo: String(p.code || ''), nombre, marca: marca.split(',')[0].trim(), base: '100', kcal: Math.round(kcal), prot: n1_(v('proteins')), hc: n1_(v('carbohydrates')), grasa: n1_(v('fat')),
+    racion_g: n1_(p.serving_quantity), racion_txt: String(p.serving_size || ''), origen: 'off' };
+}
+async function offGet_(url) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) return null; return await r.json(); } catch (e) { return null; } finally { clearTimeout(t); }
+}
+const OFF_CAMPOS_ = 'code,product_name,product_name_es,brands,nutriments,serving_quantity,serving_size';
+
+/* ---------- Gemini (clave guardada en Supabase, la misma de Conocimientos) ---------- */
+let ACCESO_G_ = null;
+async function accesoGemini_() {
+  if (ACCESO_G_) return ACCESO_G_;
+  const r = await SBH.functions.invoke('conocimientos', { body: { accion: 'acceso_gemini' } });
+  if (r.error) { let m = r.error.message; try { const j = await r.error.context.json(); m = (j && j.error) || m; } catch (e) {} throw new Error(m); }
+  if (r.data && r.data.error) throw new Error(r.data.error);
+  ACCESO_G_ = r.data.resultado; return ACCESO_G_;
+}
+async function subirFoto_(base64, mime) {
+  const bin = atob(base64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit' }).format(new Date());
+  const ruta = d + '/comida-' + Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8) + '.jpg';
+  chk(await SBH.storage.from('habitos-fotos').upload(ruta, new Blob([u], { type: mime || 'image/jpeg' }), { contentType: mime || 'image/jpeg', upsert: false }));
+  return SBH.storage.from('habitos-fotos').getPublicUrl(ruta).data.publicUrl;
+}
+
+const GS = {
+  async comData() {
+    const desde = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - 120 * 864e5));
+    const [cs, as] = await Promise.all([
+      paginas_(() => SBH.from('habitos_comidas').select(COLS_COM_).gte('fecha', desde).order('fecha').order('pos')),
+      paginas_(() => SBH.from('habitos_alimentos').select(COLS_ALI_).order('pos'))]);
+    return { comidas: cs.map(limpiaCom_), alimentos: as.map(limpiaAli_) };
+  },
+  async comApply(ops) {
+    const ahora = Date.now();
+    for (const o of ops || []) {
+      if (o.op === 'borrar') { chk(await SBH.from('habitos_comidas').delete().eq('id', String(o.id))); continue; }
+      if (o.op === 'borrarAlimento') { chk(await SBH.from('habitos_alimentos').delete().eq('id', String(o.id))); continue; }
+      if (o.op === 'alimento') {
+        const c = o.campos || {}; let id = o.id ? String(o.id) : '';
+        if (!id && c.codigo) { const ya = chk(await SBH.from('habitos_alimentos').select('id').eq('codigo', String(c.codigo)).limit(1)); if (ya && ya[0]) id = ya[0].id; }
+        const f = filaAli_(c);
+        if (id) { const ex = chk(await SBH.from('habitos_alimentos').select('id').eq('id', id).limit(1)); if (ex && ex.length) { chk(await SBH.from('habitos_alimentos').update(f).eq('id', id)); continue; } }
+        chk(await SBH.from('habitos_alimentos').insert(Object.assign({ id: id || nuevoId_('a'), usos: 0 }, f)));
+        continue;
+      }
+      if (o.op === 'guardar') {
+        const c = o.campos || {}, id = String(o.id || nuevoId_('c')), f = filaCom_(c);
+        f.por = YO; f.actualizado = ahora;
+        const ex = chk(await SBH.from('habitos_comidas').select('id').eq('id', id).limit(1));
+        if (ex && ex.length) { chk(await SBH.from('habitos_comidas').update(f).eq('id', id)); continue; }
+        if (!f.fecha) f.fecha = hoyMadrid();
+        chk(await SBH.from('habitos_comidas').insert(Object.assign({ id }, f)));
+        if (f.alimento) {   // cuenta cuántas veces usas cada alimento, para ponerlos los primeros
+          const a = chk(await SBH.from('habitos_alimentos').select('usos').eq('id', f.alimento).limit(1));
+          if (a && a[0]) chk(await SBH.from('habitos_alimentos').update({ usos: (Number(a[0].usos) || 0) + 1, ultimo: f.fecha }).eq('id', f.alimento));
+        }
+      }
+    }
+    return GS.comData();
+  },
+  async offBuscar(q) {
+    q = String(q || '').trim(); if (q.length < 2) return [];
+    let lista = [];
+    const j = await offGet_('https://search.openfoodfacts.org/search?q=' + encodeURIComponent(q) + '&langs=es&page_size=30&fields=' + OFF_CAMPOS_);
+    if (j && j.hits) lista = j.hits;
+    if (!lista.length) {
+      const k = await offGet_('https://es.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(q) + '&search_simple=1&action=process&json=1&page_size=30&fields=' + OFF_CAMPOS_);
+      if (k && k.products) lista = k.products;
+    }
+    return lista.map(offProducto_).filter(Boolean).slice(0, 25);
+  },
+  async offCodigo(codigo) {
+    codigo = String(codigo || '').replace(/\D/g, ''); if (!codigo) return null;
+    const j = await offGet_('https://world.openfoodfacts.org/api/v2/product/' + codigo + '.json?fields=' + OFF_CAMPOS_);
+    if (!j || !j.product) return null;
+    j.product.code = j.product.code || codigo;
+    return offProducto_(j.product);
+  },
+  async comRecetas() {
+    if (GS._rec && Date.now() - GS._rec.t < 600000) return GS._rec.L;
+    const s = chk(await SBH.auth.getSession()), tk = s && s.session && s.session.access_token;
+    if (!tk) throw new Error('Sin sesión');
+    const r = await fetch(AYUDANTE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tk, acciones: [{ accion: 'recetas' }] }), redirect: 'follow' });
+    let j; try { j = JSON.parse(await r.text()); } catch (e) { throw new Error('El Ayudante de Mis Tareas no responde bien'); }
+    if (j.error) throw new Error(j.error);
+    const x = (j.resultados || [])[0] || {};
+    if (x.error) throw new Error(/No sé hacer/.test(x.error) ? 'Falta poner al día el Ayudante de Mis Tareas para que lea tus recetas de Cooking' : x.error);
+    const L = (x.recetas || []).map(o => ({ id: String(o.id), nombre: String(o.nombre || ''), raciones: n1_(o.raciones), kcal: n1_(o.kcal), prot: n1_(o.prot), hc: n1_(o.hc), grasa: n1_(o.grasa) }));
+    GS._rec = { t: Date.now(), L }; return L;
+  },
+  async comFotoSubir(base64, mime) { return subirFoto_(base64, mime); },
+  async comIAEstado() { try { await accesoGemini_(); return true; } catch (e) { return false; } },
+  async comIAClave() { throw new Error('En Mis Tareas la clave de Gemini está guardada en Supabase (Funciones de borde › Secretos › GEMINI_KEY), la misma que usa Conocimientos. Para cambiarla, cámbiala allí.'); },
+  async comFotoAnalizar(base64, mime, pista, fotoUrl) {
+    mime = mime || 'image/jpeg';
+    const foto = fotoUrl || await subirFoto_(base64, mime);
+    let acc; try { acc = await accesoGemini_(); } catch (e) { return { foto, plato: '', items: [], error: 'No puedo usar la IA: ' + (e.message || e) }; }
+    const prompt =
+      'Eres un nutricionista español. Mira la foto de lo que ha comido una persona en España y estima qué alimentos hay y cuánto.\n' +
+      'Devuelve SOLO un JSON así: {"plato":"nombre corto de la comida","items":[{"nombre":"Alimento en español","gramos":150,"kcal":250,"prot":20,"hc":10,"grasa":12}]}\n' +
+      'Reglas:\n' +
+      '- Un item por cada alimento o bebida distinto que se vea (p. ej. el filete, las patatas, la ensalada, el pan, la cerveza). Si es un plato único (paella, lentejas, pizza) basta un item.\n' +
+      '- "gramos" es la cantidad que se ve en la foto (ml en bebidas) y kcal, prot, hc y grasa son los TOTALES de esa cantidad, no por 100 g.\n' +
+      '- Calcula las raciones por el tamaño del plato, los cubiertos y el envase. Ten en cuenta el aceite de cocinar y las salsas visibles.\n' +
+      '- Si la foto es la etiqueta nutricional o el envase de un producto, devuelve ese producto con gramos 100 y los valores por 100 g de la etiqueta.\n' +
+      '- Si no hay comida en la foto, devuelve {"plato":"","items":[]}.\n' +
+      '- Números sin unidades, con punto decimal.' +
+      (pista ? '\nLa persona aclara: "' + String(pista).slice(0, 400) + '". Tenlo en cuenta por encima de lo que ves.' : '');
+    const cuerpo = { contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: base64 } }] }], generationConfig: { responseMimeType: 'application/json' } };
+    const modelos = (acc.modelos && acc.modelos.length ? acc.modelos : ['gemini-2.5-flash']).concat(['gemini-flash-latest']).filter((m, i, a) => a.indexOf(m) === i);
+    let txt = '', fallo = '';
+    for (let i = 0, intento = 0; i < modelos.length && !txt; ) {
+      let st = 0, t = '';
+      try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modelos[i] + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': acc.clave }, body: JSON.stringify(cuerpo) }); st = r.status; t = await r.text(); }
+      catch (e) { t = String(e && e.message || e); }
+      if (st === 200) {
+        try { const d = JSON.parse(t); txt = ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.thought ? '' : (p.text || '')).join(''); } catch (e) {}
+        if (!txt) { fallo = modelos[i] + ': sin respuesta'; i++; }
+        continue;
+      }
+      let m = t; try { m = JSON.parse(t).error.message; } catch (e) {}
+      fallo = modelos[i] + ' (' + st + '): ' + String(m).slice(0, 200);
+      if (st === 400 && /api key/i.test(m)) return { foto, plato: '', items: [], error: 'La clave de Gemini guardada en Supabase no es válida' };
+      if ([0, 500, 503, 504].indexOf(st) >= 0 && intento < 1) { intento++; await new Promise(ok => setTimeout(ok, 2500)); continue; }
+      intento = 0; i++;
+    }
+    if (!txt) return { foto, plato: '', items: [], error: /429/.test(fallo) ? 'La IA ha llegado a su límite gratuito por ahora. Prueba en un rato.' : 'La IA no ha respondido' + (fallo ? ': ' + fallo : '') };
+    let d; try { d = JSON.parse(txt.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { return { foto, plato: '', items: [], error: 'No he entendido la respuesta de la IA' }; }
+    const n = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(x) || x < 0 ? 0 : Math.round(x * 10) / 10; };
+    const items = (d.items || []).filter(x => x && x.nombre).slice(0, 12).map(x => ({ nombre: String(x.nombre).trim().slice(0, 80), gramos: Math.round(n(x.gramos)), kcal: Math.round(n(x.kcal)), prot: n(x.prot), hc: n(x.hc), grasa: n(x.grasa) }));
+    return { foto, plato: String(d.plato || '').slice(0, 80), items };
+  }
+};
+/* «google.script.run.withSuccessHandler(ok).withFailureHandler(ko).funcion(...)» → GS.funcion(...) */
+window.google = { script: {} };
+Object.defineProperty(window.google.script, 'run', { get() {
+  const mk = (ok, ko) => new Proxy({}, { get(_, k) {
+    if (k === 'withSuccessHandler') return f => mk(f, ko);
+    if (k === 'withFailureHandler') return f => mk(ok, f);
+    if (k === 'withUserObject') return () => mk(ok, ko);
+    return (...a) => { Promise.resolve().then(() => { if (!GS[k]) throw new Error('Función desconocida: ' + String(k)); return GS[k](...a); })
+      .then(r => { if (ok) ok(r); }, e => { console.error(k, e); if (ko) ko(e instanceof Error ? e : new Error(String(e && e.message || e))); }); };
+  } });
+  return mk(null, null);
+} });
+
 /* avisar a Mis Tareas (si vamos dentro de su panel) de que algo ha cambiado */
 function avisaMT(){if(DENTRO)try{parent.postMessage({hab:'cambio'},location.origin)}catch(e){}}
 async function arrancaBD(){
@@ -931,7 +1131,7 @@ async function arrancaBD(){
     YO=String(ses.user&&ses.user.email||'');
     setSnap(await BD.getData());
     const q=new URLSearchParams(location.search),hid=q.get('h'),dia=q.get('dia');
-    if(q.get('v')==='peso'){view='peso';render()}
+    if(q.get('v')==='peso'||q.get('v')==='comida'){view=q.get('v');render()}
     if(hid&&hab(hid)){if(dia)openDay(hid,/^\d{4}-\d{2}-\d{2}$/.test(dia)?dia:HOY);else openDetail(hid)}
     // abierto desde la franja de Mis Tareas para apuntar un día: al guardar o cancelar, se guarda y se vuelve a Mis Tareas
     if(DENTRO&&hid&&dia){const vuelve=()=>setTimeout(function espera(){if(pending||sending||queue.length)return setTimeout(espera,150);parent.postMessage({hab:'cerrar'},location.origin)},50);
@@ -947,6 +1147,624 @@ addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(re
 arrancaBD();
 setInterval(refresh,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+</script>
+<style>
+/* ---------- comidas ---------- */
+.cdate{display:flex;align-items:center;gap:6px;margin:0 -6px 2px;padding:8px 6px 6px;position:sticky;top:var(--hh,100px);z-index:4;background:var(--bg);box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}   /* el día se queda fijo al bajar */
+.cdate b{flex:1;text-align:center;font-size:17px;text-transform:capitalize}
+.cdate .ib{font-size:18px}
+.kc{display:flex;align-items:center;gap:14px}
+.kc .num{font-size:34px;font-weight:600;line-height:1}
+.kc small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.mac{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.mac div{font-size:12px;color:var(--muted)}.mac div b{display:block;font-size:15px;color:var(--ink);font-weight:600}
+.pbar{height:7px;border-radius:4px;background:var(--track);overflow:hidden;margin:4px 0 2px}.pbar i{display:block;height:100%;border-radius:4px}
+.mom h2{font-size:17px;margin-bottom:6px}.mom h2 small{color:var(--muted);font-size:14px;font-weight:400;margin-left:auto;margin-right:8px}
+.mom h2 .ib{flex:none;width:52px;height:52px;padding:0;border-radius:50%;background:var(--accent);color:#fff;font-size:34px;font-weight:300;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.mom h2 .ib:active{transform:scale(.93);background:var(--accent)}
+.mom h2{min-height:56px}
+.it{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 2px;cursor:pointer}
+.it:first-of-type{border-top:0}.it .f{flex:1;min-width:0;font-size:15px}.it .f small{display:block;color:var(--muted);font-size:12px}
+.it .k{font-weight:600;font-size:15px;white-space:nowrap}
+.cvac{color:var(--muted);font-size:13px;padding:2px 2px 4px}
+.lnk{border:0;background:transparent;color:var(--accent);font-size:13px;padding:4px 0;cursor:pointer}
+.chipsm{display:flex;flex-wrap:wrap;gap:6px}
+.chipsm button{border:1px solid var(--line);background:var(--bg);border-radius:16px;padding:6px 11px;font-size:14px;cursor:pointer}
+.chipsm button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+.fres{display:flex;flex-direction:column}
+.fres button{display:flex;gap:10px;align-items:center;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;padding:10px 2px;cursor:pointer;font-size:15px}
+.fres button:first-child{border-top:0}.fres .n{flex:1;min-width:0}.fres .n small{display:block;color:var(--muted);font-size:12px}
+.fres .k{color:var(--muted);font-size:13px;white-space:nowrap}
+.ftit{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}
+.qrow{display:flex;gap:8px}.qrow input{flex:1;font-size:22px!important}.qrow select{width:auto!important;flex:1}
+.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;background:var(--bg);border-radius:12px;padding:10px 4px}
+.tot div{font-size:12px;color:var(--muted)}.tot b{display:block;font-size:18px;color:var(--ink)}
+.n4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.n4 input{padding:10px 6px!important;text-align:center}
+.bars14{display:flex;align-items:flex-end;gap:3px;height:130px;position:relative;margin-top:6px}
+.bars14 div{flex:1;background:var(--accent);opacity:.85;border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.bars14 div.over{background:var(--danger)}.bars14 div.none{background:var(--track);opacity:1}
+.bars14 .tl{position:absolute;left:0;right:0;border-top:2px dashed var(--ok);z-index:1}
+.lab14{display:flex;gap:3px}.lab14 span{flex:1;text-align:center;font-size:10px;color:var(--muted)}
+.qbx{position:relative}.qbx input{padding-right:40px!important}.qbx button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:var(--card2);border-radius:50%;width:28px;height:28px;cursor:pointer;color:var(--muted)}
+.msug{max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:0 10px;margin-top:4px}
+#fsheet .qbx{position:sticky;top:0;z-index:3;background:var(--card);padding:6px 0;margin:-6px 0}
+mark.bq{background:#ffeb3b;color:#000;border-radius:3px;padding:0 1px}
+.fres button.kact{background:var(--sel);border-radius:8px;box-shadow:inset 3px 0 0 var(--accent)}
+</style>
+
+<!-- añadir / editar comida -->
+<div class="mask" id="fmask"><div class="sheet" id="fsheet"></div></div>
+<input type="file" id="fScan" accept="image/*" capture="environment" hidden>
+
+<script>
+/* ===================== DIARIO DE COMIDAS ===================== */
+const MOMS=[['desayuno','☕ Desayuno'],['media','🍎 Media mañana'],['comida','🍽️ Comida'],['merienda','🧁 Merienda'],['cena','🌙 Cena'],['picoteo','🍿 Picoteo']];
+const momTxt=m=>(MOMS.find(x=>x[0]===m)||['',m])[1];
+let CM={data:null,fecha:'',cargando:false,recetas:null},FM=null;
+const r0=n=>Math.round(+n||0),r1=n=>Math.round((+n||0)*10)/10;
+const nfmt=n=>String(r1(n)).replace('.',',');
+const nid=p=>p+Math.random().toString(36).slice(2,9);
+function momPorHora(){const h=new Date().getHours();return h<11?'desayuno':h<13?'media':h<16?'comida':h<19?'merienda':h<23?'cena':'picoteo'}
+function cmLoad(){if(CM.cargando)return;CM.cargando=true;
+  google.script.run.withSuccessHandler(d=>{CM.cargando=false;CM.data=d;if(view==='comida')renderCom()})
+   .withFailureHandler(e=>{CM.cargando=false;$('comView').innerHTML='<div class="sec"><div class="empty">No se han podido cargar las comidas.<br><small>'+esc(e.message||e)+'</small></div><button class="btn wide" onclick="cmLoad()">Reintentar</button></div>'}).comData()}
+let cmQ=[],cmSending=false;
+function cmSend(ops){cmQ.push(...ops);cmFlush()}
+function cmFlush(){if(cmSending||!cmQ.length)return;cmSending=true;const ops=cmQ;cmQ=[];$('sync').textContent='⟳';
+  google.script.run.withSuccessHandler(d=>{cmSending=false;$('sync').textContent='';if(!cmQ.length){CM.data=d;if(view==='comida')renderCom()}cmFlush()})
+   .withFailureHandler(()=>{cmSending=false;cmQ=ops.concat(cmQ);toast('No se pudo guardar. Reintentando…');setTimeout(cmFlush,3000)}).comApply(ops)}
+
+/* ---------- objetivos ---------- */
+function objetivo(){const k=pnum(AJ.nut_kcal);return k?{kcal:k,prot:pnum(AJ.nut_prot)||0,hc:pnum(AJ.nut_hc)||0,grasa:pnum(AJ.nut_grasa)||0}:null}
+function delDia(f){return (CM.data.comidas||[]).filter(e=>e.fecha===f)}
+function suma(L){return L.reduce((a,e)=>({kcal:a.kcal+(+e.kcal||0),prot:a.prot+(+e.prot||0),hc:a.hc+(+e.hc||0),grasa:a.grasa+(+e.grasa||0)}),{kcal:0,prot:0,hc:0,grasa:0})}
+function cantTxtE(e){return e.unidad==='ración'?(nfmt(e.cantidad)+' '+(+e.cantidad===1?'ración':'raciones')):nfmt(e.cantidad)+' g'}
+
+/* ---------- vista del día ---------- */
+function renderCom(){
+  $('listView').hidden=true;$('detailView').hidden=true;$('pesoView').hidden=true;$('comView').hidden=false;
+  $('back').hidden=true;$('editBtn').hidden=true;$('addBtn').hidden=false;$('menuBtn').hidden=false;$('title').textContent='Comidas';
+  const box=$('comView');
+  if(!CM.data){box.innerHTML='<div class="status">Cargando comidas…</div>';cmLoad();return}
+  if(!CM.fecha)CM.fecha=HOY;
+  const f=CM.fecha,L=delDia(f),t=suma(L),o=objetivo();
+  const bar=(v,m,c)=>'<div class="pbar"><i style="width:'+(m?Math.min(100,v/m*100):0)+'%;background:'+(m&&v>m*1.05?'var(--danger)':c)+'"></i></div>';
+  const resta=o?o.kcal-t.kcal:null;
+  let h='<div class="cdate"><button class="ib" onclick="cmDia(-1)">◀</button><b>'+(f===HOY?'Hoy':f===add(HOY,-1)?'Ayer':DIA[wd(f)])+', '+fmt(f)+'</b>'+(f!==HOY?'<button class="ib" onclick="CM.fecha=HOY;renderCom()" title="Hoy">⟲</button>':'')+'<button class="ib" onclick="cmDia(1)">▶</button></div>';
+  h+='<div class="sec"><div class="kc"><div style="flex:1"><div class="num">'+r0(t.kcal)+'<span style="font-size:16px;color:var(--muted);font-weight:400"> kcal</span></div>'+
+     (o?'<small>de '+r0(o.kcal)+' · '+(resta>=0?'te quedan <b style="color:var(--ok)">'+r0(resta)+'</b>':'te has pasado <b style="color:var(--danger)">'+r0(-resta)+'</b>')+'</small>':'<small>Sin objetivo todavía</small>')+'</div>'+
+     '<button class="btn ghost" style="min-height:38px;font-size:14px" onclick="cmObjetivo()">🎯 '+(o?'Objetivo':'Poner objetivo')+'</button></div>'+
+     (o?bar(t.kcal,o.kcal,'var(--ok)'):'')+
+     '<div class="mac">'+[['Proteínas','prot','#5E35B1'],['Hidratos','hc','#F9A825'],['Grasas','grasa','#E64A19']].map(([n,k,c])=>'<div><b>'+r0(t[k])+(o&&o[k]?' <span style="font-weight:400;color:var(--muted);font-size:12px">/ '+r0(o[k])+' g</span>':' g')+'</b>'+(o&&o[k]?bar(t[k],o[k],c):'')+n+'</div>').join('')+'</div></div>';
+  MOMS.forEach(([m,txt])=>{const E=L.filter(e=>e.momento===m),s=suma(E);
+    const ayer=E.length?[]:(CM.data.comidas||[]).filter(e=>e.fecha===add(f,-1)&&e.momento===m);
+    h+='<div class="sec mom"><h2>'+txt+(E.length?'<small>'+r0(s.kcal)+' kcal</small>':'<small></small>')+'<button class="ib" onclick="cmAbrir(\''+m+'\')" aria-label="Añadir">＋</button></h2>'+
+      (E.length?E.map(e=>'<div class="it" onclick="cmEditar(\''+e.id+'\')"><span class="f">'+esc(e.nombre)+'<small>'+cantTxtE(e)+' · P '+r0(e.prot)+' · HC '+r0(e.hc)+' · G '+r0(e.grasa)+'</small></span><span class="k">'+r0(e.kcal)+'</span></div>').join('')
+        :'<div class="cvac">Nada apuntado'+(ayer.length?' · <button class="lnk" onclick="cmCopiarAyer(\''+m+'\')">↻ Lo mismo que ayer ('+r0(suma(ayer).kcal)+' kcal)</button>':'')+'</div>')+'</div>'});
+  h+=cmResumen();
+  box.innerHTML=h;
+}
+function cmDia(n){CM.fecha=add(CM.fecha||HOY,n);if(CM.fecha>HOY)CM.fecha=HOY;renderCom()}
+function cmCopiarAyer(m){const f=CM.fecha,ay=(CM.data.comidas||[]).filter(e=>e.fecha===add(f,-1)&&e.momento===m);
+  const ops=ay.map(e=>{const c=Object.assign({},e);delete c.id;c.fecha=f;const id=nid('c');CM.data.comidas.push(Object.assign({id},c));return{op:'guardar',id,campos:c}});
+  cmSend(ops);renderCom();toast('Copiado de ayer')}
+
+/* ---------- resumen de los últimos 14 días ---------- */
+function cmResumen(){
+  const o=objetivo(),dias=[...Array(14)].map((_,i)=>add(HOY,i-13));
+  const T=dias.map(f=>{const L=delDia(f);return{f,n:L.length,t:suma(L)}});
+  const con=T.filter(x=>x.n),u7=T.slice(7).filter(x=>x.n);
+  if(!con.length)return '';
+  const media=L=>{const s=L.reduce((a,x)=>({kcal:a.kcal+x.t.kcal,prot:a.prot+x.t.prot,hc:a.hc+x.t.hc,grasa:a.grasa+x.t.grasa}),{kcal:0,prot:0,hc:0,grasa:0});const n=L.length||1;return{kcal:s.kcal/n,prot:s.prot/n,hc:s.hc/n,grasa:s.grasa/n}};
+  const m7=media(u7),mx=Math.max(o?o.kcal*1.25:0,...T.map(x=>x.t.kcal),1);
+  let pe='';
+  if(P.length>1){const tr=trend(P),ult=tr[tr.length-1];let ref=null;for(let i=P.length-1;i>=0;i--)if(P[i].fecha<=add(HOY,-14)){ref=tr[i];break}
+    if(ref!==null)pe='<div><b>'+sgn(ult-ref)+' kg</b>Peso (tendencia, 14 días)</div>'}
+  return '<div class="sec"><h2>Últimos 14 días</h2><div class="grid">'+
+    '<div><b>'+(u7.length?r0(m7.kcal):'—')+'</b>Media kcal (7 días'+(u7.length<7?', '+u7.length+' con datos':'')+')</div>'+
+    (o?'<div><b style="color:'+(m7.kcal>o.kcal*1.05?'var(--danger)':'var(--ok)')+'">'+(u7.length?(m7.kcal>o.kcal?'+':'−')+r0(Math.abs(m7.kcal-o.kcal)):'—')+'</b>Frente al objetivo</div>':'')+
+    '<div><b>'+(u7.length?r0(m7.prot)+' g':'—')+'</b>Media proteínas</div>'+pe+'</div>'+
+    '<div class="bars14">'+(o?'<span class="tl" style="bottom:'+(o.kcal/mx*100)+'%"></span>':'')+T.map(x=>'<div class="'+(!x.n?'none':o&&x.t.kcal>o.kcal*1.05?'over':'')+'" style="height:'+(x.n?x.t.kcal/mx*100:2)+'%" title="'+fmt(x.f)+': '+r0(x.t.kcal)+' kcal" onclick="CM.fecha=\''+x.f+'\';renderCom();scrollTo(0,0)"></div>').join('')+'</div>'+
+    '<div class="lab14">'+T.map(x=>'<span>'+DIA[wd(x.f)].slice(0,1).toUpperCase()+'<br>'+(+x.f.slice(8))+'</span>').join('')+'</div>'+
+    (o?'<div class="status" style="text-align:left;margin:8px 0 0">La línea verde es tu objetivo. En rojo, los días que te pasaste más de un 5 %. Toca una barra para ver ese día.</div>':'')+'</div>';
+}
+
+/* ---------- añadir: buscar ---------- */
+function cmAbrir(m){FM={paso:'buscar',momento:m||momPorHora(),fecha:CM.fecha||HOY,q:'',off:null,offQ:'',tab:'ali'};pintaFM();$('fmask').classList.add('on');setTimeout(()=>{const q=$('fQ');if(q)q.focus()},150)}
+function cerrarFM(){$('fmask').classList.remove('on');FM=null}
+$('fmask').onclick=e=>{if(e.target===$('fmask'))cerrarFM()};
+function chipsMom(){return '<div class="chipsm">'+MOMS.map(([m,t])=>'<button class="'+(FM.momento===m?'sel':'')+'" onclick="FM.momento=\''+m+'\';pintaFM()">'+t+'</button>').join('')+'</div>'}
+function pintaFM(){
+  const s=$('fsheet');
+  if(FM.paso==='buscar'){
+    s.innerHTML='<h3>Añadir · '+(FM.fecha===HOY?'hoy':fmt(FM.fecha))+'</h3>'+chipsMom()+
+     '<div class="chipsm"><button onclick="FM.tab=\'ali\';pintaFM();cmFocoQ()" class="'+(FM.tab==='ali'?'sel':'')+'">🔍 Alimentos</button><button onclick="FM.tab=\'rec\';pintaFM();cmFocoQ()" class="'+(FM.tab==='rec'?'sel':'')+'">🍲 Mis Recetas</button><button onclick="cmEscanear()">📷 Código de barras</button><button onclick="cmManual()">✍️ A mano</button></div>'+
+     '<div class="qbx"><input id="fQ" placeholder="'+(FM.tab==='rec'?'Busca una receta…':'Busca: pan, yogur griego, pechuga…')+'" value="'+esc(FM.q)+'" oninput="FM.q=this.value;cmBusca()" autocomplete="off"><button onclick="FM.q=\'\';$(\'fQ\').value=\'\';cmBusca();$(\'fQ\').focus()">✕</button></div>'+
+     '<div id="fRes"></div><button class="btn ghost" onclick="cerrarFM()">Cerrar</button>';
+    $('fQ').onkeydown=e=>cmTecla(e,'fRes');
+    cmBusca();return}
+  if(FM.paso==='cantidad')return pintaCantidad();
+  if(FM.paso==='manual')return pintaManual();
+}
+let cmT=null;
+// comidas ya apuntadas que no están en "mis alimentos" (con foto, a mano sin guardar…): la última de cada nombre
+function cmSueltas(){
+  const A=CM.data.alimentos||[],ids={},noms={};A.forEach(a=>{ids[a.id]=1;noms[norm_(a.nombre)]=1;if(a.marca)noms[norm_(a.nombre+' ('+a.marca+')')]=1});
+  const out=[],vistas={};
+  [...(CM.data.comidas||[])].reverse().sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))).forEach(e=>{
+    const k=norm_(e.nombre);if(!k||vistas[k]||noms[k]||(e.alimento&&ids[e.alimento]))return;vistas[k]=1;out.push(e)});
+  return out}
+function btnCom(e){return '<button onclick="cmRepetir(\''+e.id+'\')"><span class="n">'+esc(e.nombre)+'<small>'+cantTxtE(e)+' · '+(e.origen==='foto'?'📸 apuntado con foto':'apuntado antes')+'</small></span><span class="k">'+r0(e.kcal)+' kcal</span></button>'}
+function cmBusca(){
+  const r=$('fRes');if(!r)return;const q=norm_(FM.q);
+  if(FM.tab==='rec'){
+    if(!CM.recetas){r.innerHTML='<div class="status">Cargando tus recetas…</div>';google.script.run.withSuccessHandler(L=>{CM.recetas=L;if(FM&&FM.tab==='rec')cmBusca()}).withFailureHandler(e=>{r.innerHTML='<div class="status err">No se pudieron leer tus recetas: '+esc(e.message||e)+'</div>'}).comRecetas();return}
+    const L=CM.recetas.filter(x=>coincide(x.nombre,q)).sort((a,b)=>(b.kcal>0)-(a.kcal>0)||a.nombre.localeCompare(b.nombre)).slice(0,40);
+    cmNav=-1;r.innerHTML='<div class="fres">'+L.map(x=>'<button onclick="cmElegirReceta(\''+x.id+'\')"><span class="n">'+esc(x.nombre)+'<small>'+(x.kcal?'por ración · P '+r0(x.prot)+' · HC '+r0(x.hc)+' · G '+r0(x.grasa):'sin calorías apuntadas (las pones tú)')+'</small></span><span class="k">'+(x.kcal?r0(x.kcal)+' kcal':'')+'</span></button>').join('')+'</div>'+(L.length?'':'<div class="status">No hay recetas con ese nombre</div>');
+    cmMarcar(r,FM.q);return}
+  const A=(CM.data.alimentos||[]);
+  const sueltas=cmSueltas();
+  const porUso=(a,b)=>(b.usos-a.usos)||(b.ultimo>a.ultimo?1:b.ultimo<a.ultimo?-1:0)||a.nombre.localeCompare(b.nombre,'es');
+  const nuevo='<button class="btn ghost" style="margin-top:8px" onclick="cmManual()">＋ '+(q?'Añadir «'+esc(FM.q.trim())+'» como nuevo':'Añadir un alimento nuevo')+'</button>';
+  let h='';
+  if(!q){
+    const vistos={},rec=[];[...(CM.data.comidas||[])].reverse().forEach(e=>{const k=norm_(e.nombre);if(!vistos[k]&&rec.length<8){vistos[k]=1;rec.push(e)}});
+    if(rec.length)h+='<div class="ftit">Recientes</div><div class="fres">'+rec.map(e=>'<button onclick="cmRepetir(\''+e.id+'\')"><span class="n">'+esc(e.nombre)+'<small>'+cantTxtE(e)+'</small></span><span class="k">'+r0(e.kcal)+' kcal</span></button>').join('')+'</div>';
+    const top=A.filter(a=>a.usos>0).sort(porUso).slice(0,10);
+    if(top.length)h+='<div class="ftit">Los que más usas</div><div class="fres">'+top.map(a=>btnAli(a,'cmElegir(\''+a.id+'\')')).join('')+'</div>';
+    // todo lo que hay: los alimentos de siempre, los que has ido guardando y lo que has apuntado
+    const todos=A.map(a=>({n:a.nombre,a})).concat(sueltas.map(e=>({n:e.nombre,e}))).sort((x,y)=>String(x.n).localeCompare(String(y.n),'es'));
+    h+='<div class="ftit">Todos · de la A a la Z ('+todos.length+')</div><div class="fres">'+todos.map(x=>x.a?btnAli(x.a,'cmElegir(\''+x.a.id+'\')'):btnCom(x.e)).join('')+'</div>'+nuevo;
+  }else{
+    const mis=A.filter(a=>coincide(a.nombre+' '+a.marca,q)).sort(porUso),sm=sueltas.filter(e=>coincide(e.nombre,q)),n=mis.length+sm.length;
+    h+='<div class="ftit">Mis alimentos'+(n?' ('+n+')':'')+'</div><div class="fres">'+mis.map(a=>btnAli(a,'cmElegir(\''+a.id+'\')')).join('')+sm.map(btnCom).join('')+'</div>';
+    if(!n)h+='<div class="cvac">No está en tus alimentos.</div>';
+    h+=nuevo;
+    if(q.length>=3){h+='<div class="ftit">Open Food Facts (productos de supermercado)</div><div id="fOff">'+(FM.offQ===q&&FM.off?offLista():'<div class="status">Buscando…</div>')+'</div>';
+      if(FM.offQ!==q){clearTimeout(cmT);cmT=setTimeout(()=>{if(!FM||FM.paso!=='buscar')return;const qq=q;FM.offQ=qq;FM.off=null;
+        google.script.run.withSuccessHandler(L=>{if(!FM||FM.offQ!==qq)return;FM.off=L;const b=$('fOff');if(b){b.innerHTML=offLista();cmMarcar(b,FM.q)}})
+         .withFailureHandler(()=>{if(!FM)return;FM.off=[];const b=$('fOff');if(b)b.innerHTML='<div class="status err">Open Food Facts no responde ahora</div>'}).offBuscar(FM.q)},600)}}
+  }
+  cmNav=-1;r.innerHTML=h;cmMarcar(r,FM.q);
+}
+function btnAli(a,on){return '<button onclick="'+on+'"><span class="n">'+esc(a.nombre)+(a.marca?' <span style="color:var(--muted)">· '+esc(a.marca)+'</span>':'')+'<small>'+(a.base==='racion'?'por ración'+(a.racion_txt?' ('+esc(a.racion_txt)+')':''):'por 100 g'+(a.racion_g?' · ración '+(a.racion_txt?esc(a.racion_txt)+', ':'')+nfmt(a.racion_g)+' g':''))+'</small></span><span class="k">'+r0(a.kcal)+' kcal</span></button>'}
+function offLista(){if(!FM.off.length)return '<div class="cvac">Sin resultados.</div>';
+  return '<div class="fres">'+FM.off.map((a,i)=>btnAli(a,'cmElegirOff('+i+')')).join('')+'</div>'}
+const norm_=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const VACIAS_={de:1,del:1,con:1,y:1,la:1,el:1,al:1,a:1,en:1,los:1,las:1,un:1,una:1};
+function coincide(texto,q){const t=norm_(texto);if(!q)return true;if(t.indexOf(q)>=0)return true;
+  const ws=q.split(/\s+/).filter(w=>w&&!VACIAS_[w]);return ws.length>0&&ws.every(w=>t.indexOf(w)>=0||(w.length>3&&t.indexOf(w.replace(/e?s$/,''))>=0))}
+
+/* ---------- buscar: resaltar en amarillo lo que escribes y moverse con las flechas ---------- */
+function cmPalabras(q){return norm_(q).split(/\s+/).filter(w=>w.length>=2&&!VACIAS_[w])}
+function cmMarcar(cont,q){
+  if(!cont)return;const ws=cmPalabras(q);if(!ws.length)return;
+  const pals=[];ws.forEach(w=>{pals.push(w);if(w.length>3){const r=w.replace(/e?s$/,'');if(r!==w&&r.length>=2)pals.push(r)}});
+  cont.querySelectorAll('.fres .n').forEach(n=>{
+    const tw=document.createTreeWalker(n,NodeFilter.SHOW_TEXT,{acceptNode:x=>x.parentNode.closest('small,mark')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+    const nodos=[];while(tw.nextNode())nodos.push(tw.currentNode);
+    nodos.forEach(t=>{
+      const o=t.nodeValue;let nm='';for(const ch of o){const c=ch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();nm+=c.length===ch.length?c:ch.toLowerCase()}
+      if(nm.length!==o.length)return;
+      const marca=new Array(o.length).fill(false);
+      pals.forEach(w=>{let k=nm.indexOf(w);while(k>=0){for(let j=k;j<k+w.length;j++)marca[j]=true;k=nm.indexOf(w,k+1)}});
+      if(!marca.some(Boolean))return;
+      const fr=document.createDocumentFragment();let i=0;
+      while(i<o.length){let j=i;while(j<o.length&&marca[j]===marca[i])j++;const trozo=o.slice(i,j);
+        if(marca[i]){const m=document.createElement('mark');m.className='bq';m.textContent=trozo;fr.appendChild(m)}else fr.appendChild(document.createTextNode(trozo));i=j}
+      t.parentNode.replaceChild(fr,t)})})}
+let cmNav=-1;
+function cmTecla(e,contId){
+  const c=$(contId);if(!c)return;const L=[...c.querySelectorAll('.fres button')];
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    if(!L.length)return;e.preventDefault();
+    cmNav=e.key==='ArrowDown'?Math.min(L.length-1,cmNav+1):Math.max(-1,cmNav-1);
+    L.forEach((b,i)=>b.classList.toggle('kact',i===cmNav));
+    if(cmNav>=0)L[cmNav].scrollIntoView({block:'center'});else e.target.scrollIntoView({block:'nearest'});
+  }else if(e.key==='Enter'){
+    if(cmNav>=0&&L[cmNav]){e.preventDefault();const b=L[cmNav];cmNav=-1;b.click()}
+    else if(L.length===1){e.preventDefault();L[0].click()}
+  }
+}
+
+/* ---------- elegir y poner la cantidad ---------- */
+function cmElegir(id){const a=CM.data.alimentos.find(x=>x.id===id);if(!a)return;abrirCantidad(Object.assign({},a),null)}
+function cmElegirOff(i){const a=Object.assign({},FM.off[i]);const ya=CM.data.alimentos.find(x=>a.codigo&&x.codigo===a.codigo);abrirCantidad(ya?Object.assign({},ya):a,null)}
+function cmElegirReceta(id){const x=CM.recetas.find(r=>r.id===id);
+  abrirCantidad({id:'',nombre:x.nombre,base:'racion',racion_txt:'ración',kcal:x.kcal,prot:x.prot,hc:x.hc,grasa:x.grasa,origen:'receta',receta:x.id,editable:!x.kcal},null)}
+function cmRepetir(eid){const e=CM.data.comidas.find(x=>x.id===eid);if(!e)return;const a=aliDeEntrada(e);FM.cant=e.cantidad;FM.unidad=e.unidad;abrirCantidad(a,null,true)}
+function aliDeEntrada(e){
+  const a=e.alimento&&CM.data.alimentos.find(x=>x.id===e.alimento);if(a)return Object.assign({},a);
+  const c=+e.cantidad||1;
+  if(e.unidad==='ración')return{id:'',nombre:e.nombre,base:'racion',racion_txt:'ración',kcal:e.kcal/c,prot:e.prot/c,hc:e.hc/c,grasa:e.grasa/c,origen:e.origen||'manual'};
+  return{id:'',nombre:e.nombre,base:'100',kcal:e.kcal/c*100,prot:e.prot/c*100,hc:e.hc/c*100,grasa:e.grasa/c*100,origen:e.origen||'manual'}}
+function abrirCantidad(a,entrada,mantener){
+  FM.paso='cantidad';FM.ali=a;FM.entrada=entrada||null;
+  if(entrada){FM.cant=entrada.cantidad;FM.unidad=entrada.unidad;FM.momento=entrada.momento;FM.fecha=entrada.fecha}
+  else if(!mantener){if(a.base==='racion'){FM.unidad='ración';FM.cant=1}else if(a.racion_g){FM.unidad='ración';FM.cant=1}else{FM.unidad='g';FM.cant=100}}
+  pintaFM();
+}
+function valores(){const a=FM.ali,c=pnum(String(FM.cant))||0;
+  let g;if(a.base==='racion')return{kcal:a.kcal*c,prot:a.prot*c,hc:a.hc*c,grasa:a.grasa*c};
+  g=FM.unidad==='ración'?c*(a.racion_g||100):c;const f=g/100;return{kcal:a.kcal*f,prot:a.prot*f,hc:a.hc*f,grasa:a.grasa*f,g}}
+function pintaCantidad(){
+  const a=FM.ali,v=valores();
+  const ops=a.base==='racion'?'<option value="ración">'+(a.racion_txt&&a.racion_txt!=='ración'?'raciones ('+esc(a.racion_txt)+')':'raciones')+'</option>'
+    :'<option value="g"'+(FM.unidad==='g'?' selected':'')+'>gramos / ml</option>'+(a.racion_g?'<option value="ración"'+(FM.unidad==='ración'?' selected':'')+'>raciones ('+(a.racion_txt?esc(a.racion_txt)+' = ':'')+nfmt(a.racion_g)+' g)</option>':'');
+  $('fsheet').innerHTML='<h3>'+esc(a.nombre)+(a.marca?' <span style="color:var(--muted);font-weight:400;font-size:15px">· '+esc(a.marca)+'</span>':'')+'</h3>'+
+   '<div class="status" style="text-align:left;margin:-6px 0 0">'+(a.base==='racion'?'Valores por ración':'Valores por 100 g: '+r0(a.kcal)+' kcal · P '+nfmt(a.prot)+' · HC '+nfmt(a.hc)+' · G '+nfmt(a.grasa))+(a.origen==='off'?' · Open Food Facts':a.origen==='receta'?' · Mis Recetas':'')+'</div>'+
+   (a.editable?'<div><label>Esta receta no tiene calorías apuntadas: escribe las de 1 ración (kcal · proteínas · hidratos · grasas)</label><div class="n4">'+['kcal','prot','hc','grasa'].map(k=>'<input inputmode="decimal" placeholder="'+({kcal:'kcal',prot:'P g',hc:'HC g',grasa:'G g'})[k]+'" value="'+(a[k]?nfmt(a[k]):'')+'" oninput="FM.ali.'+k+'=pnum(this.value)||0;pintaTot()">').join('')+'</div></div>':'')+
+   '<div><label>¿Cuánto?</label><div class="qrow"><input id="fCant" inputmode="decimal" value="'+nfmt(FM.cant)+'" oninput="FM.cant=this.value;pintaTot()" onfocus="this.select()"><select onchange="cmUnidad(this.value)">'+ops+'</select></div></div>'+
+   '<div class="tot" id="fTot"></div>'+chipsMom()+
+   '<div><label>Fecha</label><input type="date" value="'+FM.fecha+'" max="'+HOY+'" onchange="FM.fecha=this.value||HOY"></div>'+
+   '<div class="rowb"><button class="btn ghost" onclick="'+(FM.entrada?'cerrarFM()':'FM.paso=\'buscar\';pintaFM()')+'">'+(FM.entrada?'Cancelar':'← Volver')+'</button><button class="btn" onclick="cmGuardar()">'+(FM.entrada?'Guardar':'Añadir')+'</button></div>'+
+   (FM.entrada?'<button class="btn ghost" id="fDel" style="color:var(--danger)" onclick="cmBorrar()">Borrar</button>':'');
+  pintaTot();
+}
+function cmUnidad(u){const v=valores();FM.unidad=u;const a=FM.ali;
+  if(u==='g')FM.cant=r0(v.g||100);else FM.cant=a.racion_g?r1((v.g||a.racion_g)/a.racion_g)||1:1;pintaFM()}
+function pintaTot(){const v=valores(),t=$('fTot');if(t)t.innerHTML=[['kcal','kcal'],['prot','Proteínas'],['hc','Hidratos'],['grasa','Grasas']].map(([k,n])=>'<div><b>'+(k==='kcal'?r0(v[k]):nfmt(v[k]))+'</b>'+n+'</div>').join('')}
+function cmGuardar(){
+  const a=FM.ali,c=pnum(String(FM.cant));if(!c||c<=0)return toast('Escribe la cantidad');
+  if(a.editable&&!a.kcal)return toast('Escribe las calorías de la ración');
+  const v=valores(),ops=[];
+  if(!a.id&&(a.origen==='off'||a.guardar)){a.id=nid('a');const ca={};['nombre','marca','codigo','base','racion_g','racion_txt','kcal','prot','hc','grasa','origen'].forEach(k=>ca[k]=a[k]===undefined?'':a[k]);
+    ops.push({op:'alimento',id:a.id,campos:ca});CM.data.alimentos.push(Object.assign({usos:0,ultimo:''},ca,{id:a.id}))}
+  const campos={fecha:FM.fecha,momento:FM.momento,nombre:a.nombre+(a.marca?' ('+a.marca+')':''),cantidad:c,unidad:a.base==='racion'?'ración':FM.unidad,
+    kcal:r0(v.kcal),prot:r1(v.prot),hc:r1(v.hc),grasa:r1(v.grasa),alimento:a.id||'',origen:a.origen||'',nota:''};
+  if(FM.entrada){Object.assign(FM.entrada,campos);ops.push({op:'guardar',id:FM.entrada.id,campos})}
+  else{const id=nid('c');CM.data.comidas.push(Object.assign({id},campos));ops.push({op:'guardar',id,campos});
+    if(a.id){const x=CM.data.alimentos.find(y=>y.id===a.id);if(x){x.usos=(+x.usos||0)+1;x.ultimo=FM.fecha}}}
+  cmSend(ops);CM.fecha=FM.fecha;cerrarFM();renderCom();toast(r0(v.kcal)+' kcal · '+momTxt(campos.momento))}
+function cmEditar(id){const e=CM.data.comidas.find(x=>x.id===id);if(!e)return;FM={paso:'cantidad',momento:e.momento,fecha:e.fecha,q:'',tab:'ali'};abrirCantidad(aliDeEntrada(e),e);$('fmask').classList.add('on')}
+function cmBorrar(){const b=$('fDel');if(!b.dataset.c){b.dataset.c='1';b.textContent='¿Seguro? Toca otra vez';return}
+  const id=FM.entrada.id;CM.data.comidas=CM.data.comidas.filter(x=>x.id!==id);cmSend([{op:'borrar',id}]);cerrarFM();renderCom();toast('Borrado')}
+
+/* ---------- a mano ---------- */
+function cmManual(codigo){FM.paso='manual';FM.man={nombre:FM.q||'',codigo:codigo||'',base:'racion',kcal:'',prot:'',hc:'',grasa:'',racion_g:'',guardar:true};pintaFM();cmFocoN()}
+function cmFocoQ(){const q=$('fQ');if(q){q.focus();const n=q.value.length;try{q.setSelectionRange(n,n)}catch(e){}}}
+function cmFocoN(){const q=$('mN');if(q){q.focus();const n=q.value.length;try{q.setSelectionRange(n,n)}catch(e){}}}
+function pintaManual(){const m=FM.man;
+  $('fsheet').innerHTML='<h3>✍️ Apuntar a mano</h3>'+(m.codigo?'<div class="status" style="text-align:left;margin:-6px 0 0">Código '+esc(m.codigo)+': no está en Open Food Facts. Copia los valores de la etiqueta y la próxima vez lo reconocerá.</div>':'')+
+   '<div><label>¿Qué es?</label><input id="mN" value="'+esc(m.nombre)+'" placeholder="p. ej. Bocadillo de lomo, menú del día…" oninput="FM.man.nombre=this.value;cmSugMan()" onkeydown="cmTecla(event,\'mSug\')" autocomplete="off"><div id="mSug"></div></div>'+
+   '<div class="chipsm"><button class="'+(m.base==='racion'?'sel':'')+'" onclick="leeMan();FM.man.base=\'racion\';pintaManual()">Valores de lo que me he comido</button><button class="'+(m.base==='100'?'sel':'')+'" onclick="leeMan();FM.man.base=\'100\';pintaManual()">Valores por 100 g (etiqueta)</button></div>'+
+   '<div><label>kcal · proteínas · hidratos · grasas (g)</label><div class="n4">'+['kcal','prot','hc','grasa'].map(k=>'<input id="m_'+k+'" inputmode="decimal" placeholder="'+({kcal:'kcal',prot:'P',hc:'HC',grasa:'G'})[k]+'" value="'+esc(m[k])+'">').join('')+'</div></div>'+
+   (m.base==='100'?'<div><label>Peso de una ración (g, opcional)</label><input id="mR" inputmode="decimal" value="'+esc(m.racion_g)+'"></div>':'')+
+   '<label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink)"><input type="checkbox" id="mG" style="width:auto"'+(m.guardar?' checked':'')+'> Guardarlo en mis alimentos</label>'+
+   '<div class="status" style="text-align:left;margin:0">¿No sabes las calorías? Cuéntamelo a mí en el chat ("he comido un bocadillo de lomo") y lo apunto yo.</div>'+
+   '<div class="rowb"><button class="btn ghost" onclick="FM.paso=\'buscar\';pintaFM()">← Volver</button><button class="btn" onclick="cmManualSig()">Siguiente</button></div>';
+  cmSugMan()}
+/* mientras escribes el nombre, te enseña lo que ya tienes para no repetirlo */
+function cmSugMan(){
+  const b=$('mSug');if(!b||!FM||!FM.man)return;const q=norm_(FM.man.nombre);
+  const A=(CM.data.alimentos||[]).filter(a=>coincide(a.nombre+' '+a.marca,q)),S=cmSueltas().filter(e=>coincide(e.nombre,q));
+  const L=A.map(a=>({n:a.nombre,u:+a.usos||0,a})).concat(S.map(e=>({n:e.nombre,u:0,e})))
+    .sort((x,y)=>q?(y.u-x.u)||String(x.n).localeCompare(String(y.n),'es'):String(x.n).localeCompare(String(y.n),'es'));
+  if(!L.length){b.innerHTML=q?'<div class="cvac" style="margin-top:6px">No está en tus alimentos: rellena los valores y se guardará como nuevo.</div>':'';return}
+  cmNav=-1;b.innerHTML='<div class="ftit" style="margin-top:8px">'+(q?'¿Es alguno de estos? ('+L.length+')':'Ya tienes '+L.length+' · tócalo para usarlo')+'</div>'+
+    '<div class="fres msug">'+L.map(x=>x.a?btnAli(x.a,'cmElegir(\''+x.a.id+'\')'):btnCom(x.e)).join('')+'</div>';cmMarcar(b,FM.man.nombre)}
+function leeMan(){const m=FM.man;m.nombre=$('mN').value;['kcal','prot','hc','grasa'].forEach(k=>m[k]=$('m_'+k).value);if($('mR'))m.racion_g=$('mR').value;m.guardar=$('mG').checked}
+function cmManualSig(){leeMan();const m=FM.man;if(!m.nombre.trim())return toast('Escribe qué es');if(pnum(m.kcal)===''||pnum(m.kcal)<0)return toast('Escribe las kcal');
+  const nm=m.nombre.trim(),a={id:'',nombre:nm.charAt(0).toUpperCase()+nm.slice(1),marca:'',codigo:m.codigo,base:m.base,racion_g:m.base==='100'?(pnum(m.racion_g)||0):0,racion_txt:'',kcal:pnum(m.kcal)||0,prot:pnum(m.prot)||0,hc:pnum(m.hc)||0,grasa:pnum(m.grasa)||0,origen:'manual',guardar:m.guardar};
+  abrirCantidad(a,null)}
+
+/* ---------- código de barras (foto con el móvil) ---------- */
+function cmEscanear(){const i=$('fScan');i.value='';i.click()}
+$('fScan').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Leyendo el código…');
+  let code='';
+  try{
+    if('BarcodeDetector' in window){const bd=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});const bmp=await createImageBitmap(f);const r=await bd.detect(bmp);if(r.length)code=r[0].rawValue}
+    if(!code){await zxing();const url=URL.createObjectURL(f);try{const r=await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url);code=r.getText()}catch(_){}URL.revokeObjectURL(url)}
+  }catch(err){}
+  if(!code){code=(prompt('No he podido leer el código en la foto. Escribe los números que hay debajo de las barras:')||'').replace(/\D/g,'')}
+  if(!code)return;
+  buscarCodigo(code)};
+function zxing(){return window.ZXing?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https:\/\/unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+function buscarCodigo(code){
+  const mio=CM.data.alimentos.find(x=>String(x.codigo)===code);if(mio)return abrirCantidad(Object.assign({},mio),null);
+  toast('Buscando el producto…');
+  google.script.run.withSuccessHandler(a=>{if(!FM)return;if(a)abrirCantidad(a,null);else{toast('No está en Open Food Facts');cmManual(code)}})
+   .withFailureHandler(()=>{toast('Open Food Facts no responde');cmManual(code)}).offCodigo(code)}
+
+/* ---------- objetivo ---------- */
+function cmObjetivo(){
+  const ult=P.length?P[P.length-1].peso:'',edad=AJ.nut_nacimiento?Math.floor((D(HOY)-D(AJ.nut_nacimiento))/365.25):'';
+  FM={paso:'obj'};
+  $('fsheet').innerHTML='<h3>🎯 Objetivo diario</h3><div class="status" style="text-align:left;margin:-6px 0 0">Lo calculo con la fórmula de Mifflin-St Jeor a partir de tus datos. Después puedes retocar las cifras.</div>'+
+   '<div class="rowb"><div style="flex:1"><label>Sexo</label><select id="oS"><option value="h"'+(AJ.nut_sexo!=='m'?' selected':'')+'>Hombre</option><option value="m"'+(AJ.nut_sexo==='m'?' selected':'')+'>Mujer</option></select></div><div style="flex:1"><label>Nacimiento</label><input type="date" id="oN" value="'+esc(AJ.nut_nacimiento||'')+'"></div></div>'+
+   '<div class="rowb"><div style="flex:1"><label>Altura (cm)</label><input id="oA" inputmode="numeric" value="'+esc(AJ.altura_cm||'')+'"></div><div style="flex:1"><label>Peso (último: kg)</label><input id="oP" inputmode="decimal" value="'+(ult?kg(ult):'')+'"></div></div>'+
+   '<div><label>Actividad</label><select id="oAc">'+[['1.2','Sedentaria (oficina, poco movimiento)'],['1.375','Ligera (deporte 1-3 días/semana)'],['1.55','Moderada (deporte 3-5 días/semana)'],['1.725','Alta (deporte 6-7 días/semana)']].map(([v,t])=>'<option value="'+v+'"'+((AJ.nut_actividad||'1.375')===v?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+   '<div><label>¿Qué quieres?</label><select id="oM">'+[['-750','Bajar peso más rápido (≈ ¾ kg por semana)'],['-500','Bajar peso (≈ ½ kg por semana)'],['-300','Bajar peso poco a poco'],['0','Mantenerme'],['300','Subir peso / músculo']].map(([v,t])=>'<option value="'+v+'"'+((AJ.nut_meta||'-500')===v?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+   '<button class="btn ghost" onclick="cmCalcular()">🧮 Calcular</button>'+
+   '<div><label>Objetivo diario: kcal · proteínas · hidratos · grasas (g)</label><div class="n4">'+['kcal','prot','hc','grasa'].map(k=>'<input id="o_'+k+'" inputmode="decimal" value="'+esc(AJ['nut_'+k]||'')+'">').join('')+'</div></div>'+
+   '<div id="oInfo" class="status" style="text-align:left;margin:0"></div>'+
+   '<div class="rowb"><button class="btn ghost" onclick="cerrarFM()">Cancelar</button><button class="btn" onclick="cmGuardarObj()">Guardar</button></div>';
+  $('fmask').classList.add('on');if(!AJ.nut_kcal&&edad!==''&&AJ.altura_cm&&ult)cmCalcular()}
+function cmCalcular(){
+  const sx=$('oS').value,nac=$('oN').value,alt=pnum($('oA').value),peso=pnum($('oP').value),act=+$('oAc').value,meta=+$('oM').value;
+  if(!nac||!alt||!peso)return toast('Rellena nacimiento, altura y peso');
+  const edad=Math.floor((D(HOY)-D(nac))/365.25);
+  const tmb=10*peso+6.25*alt-5*edad+(sx==='h'?5:-161),gasto=tmb*act;
+  let kcal=Math.round((gasto+meta)/10)*10;const min=sx==='h'?1500:1200;if(kcal<min)kcal=min;
+  const pObj=pnum(AJ.peso_objetivo),pRef=pObj&&pObj<peso?pObj:peso;
+  const prot=Math.round(pRef*1.6),grasa=Math.round(kcal*0.3/9),hc=Math.max(0,Math.round((kcal-prot*4-grasa*9)/4));
+  $('o_kcal').value=kcal;$('o_prot').value=prot;$('o_hc').value=hc;$('o_grasa').value=grasa;
+  $('oInfo').innerHTML='Gasto en reposo ≈ '+r0(tmb)+' kcal · Gasto diario ≈ '+r0(gasto)+' kcal'+(meta?' · '+(meta<0?'Déficit':'Superávit')+' de '+Math.abs(meta)+' kcal':'')+'.<br>Proteínas a 1,6 g por kg'+(pRef!==peso?' de tu peso objetivo':'')+', grasas el 30 % y el resto hidratos.'}
+function cmGuardarObj(){
+  const v=k=>{const n=pnum($('o_'+k).value);return n===''?'':String(n)};
+  const set={nut_sexo:$('oS').value,nut_nacimiento:$('oN').value,nut_actividad:$('oAc').value,nut_meta:$('oM').value,nut_kcal:v('kcal'),nut_prot:v('prot'),nut_hc:v('hc'),nut_grasa:v('grasa')};
+  const alt=pnum($('oA').value);if(alt!=='')set.altura_cm=String(alt);
+  Object.assign(AJ,set);send(Object.keys(set).map(k=>({op:'ajuste',clave:k,valor:set[k]})));cerrarFM();renderCom();toast('Objetivo guardado')}
+/* ---------- se engancha a la app sin tocar Index ---------- */
+(function(){
+  if(!$('comView')){const d=document.createElement('div');d.id='comView';d.hidden=true;$('pesoView').after(d)}
+  if(!$('tabs').querySelector('[data-v="comida"]')){const b=document.createElement('button');b.dataset.v='comida';b.textContent='🍽️ Comidas';$('tabs').appendChild(b)}
+  $('tabs').querySelector('[data-v="comida"]').onclick=()=>{view='comida';curId=null;scrollTo(0,0);render()};
+  const r0_=render;render=function(){
+    $('comView').hidden=view!=='comida';
+    if(view!=='comida')return r0_.apply(this,arguments);
+    $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v==='comida'));
+    renderCom();
+    document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')};
+  const a0=$('addBtn').onclick;$('addBtn').onclick=e=>view==='comida'?cmAbrir():a0&&a0(e);
+})();
+</script>
+<style>
+/* ---------- fotos de las comidas ---------- */
+.fiaBar{display:flex;gap:6px;flex-wrap:wrap}
+.fiaBar button{flex:1;min-width:90px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 6px;font-size:15px;cursor:pointer;color:var(--ink)}
+.fiaBar button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.fiaDia{margin:2px 0 0}.fiaDia small{display:block;color:var(--muted);font-size:12px;text-align:center;margin-top:5px}
+/* el día y los botones de foto se quedan fijos arriba al bajar */
+.cfija{position:sticky;top:var(--hh,100px);z-index:4;background:var(--bg);margin:0 -6px 4px;padding:0 6px 8px;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}
+.cfija .cdate{position:static;box-shadow:none;margin:0 0 2px;padding:8px 0 6px}
+/* el resumen de calorías del día también se queda fijo, junto al día y los botones */
+.cfija>.sec.ckc{margin:8px 0 0}
+@media (max-width:600px){.cfija>.sec.ckc{padding:10px 12px}.cfija>.sec.ckc .kc .num{font-size:26px}.cfija>.sec.ckc .mac{margin-top:8px;gap:8px}.cfija .fiaDia small{display:none}.cfija .fiaBar button{padding:8px 6px}}
+/* en pantallas muy bajas (móvil apaisado) no se fija, para que quede sitio para la lista */
+@media (max-height:560px){.cfija{position:static}}
+.it .cmini{width:42px;height:42px;border-radius:8px;object-fit:cover;flex:none;cursor:zoom-in;background:var(--card2)}
+.fiaImg{width:100%;max-height:260px;object-fit:cover;border-radius:12px;cursor:zoom-in;background:var(--card2)}
+.fia{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.fia.off{opacity:.45}
+.fia .cab{display:flex;gap:8px;align-items:center}
+.fia .cab input[type=checkbox]{width:22px!important;height:22px;flex:none;margin:0}
+.fia .cab input.nom{flex:1;font-weight:600}
+.fia .cab input.gr{width:92px!important;text-align:right}
+.fia .cab span{color:var(--muted);font-size:13px}
+.fia .lb{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;color:var(--muted);text-align:center;margin-bottom:-4px}
+.fzona{border:1.5px dashed var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.fzona.drag,.fiaDrop{border-color:var(--accent)!important;background:var(--sel)}
+.fzona .fprev{display:flex;gap:10px;align-items:center}
+.fzona .fprev img{width:72px;height:72px;border-radius:10px;object-fit:cover;cursor:zoom-in;background:var(--card2)}
+.fzona .fprev span{font-size:13px;color:var(--muted)}
+.fzona .fbtns{display:flex;flex-wrap:wrap;gap:6px}
+.fzona .fbtns button{flex:1;min-width:70px;padding:8px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;cursor:pointer}
+.fiaClave{background:var(--bg);border-radius:12px;padding:12px;font-size:14px;line-height:1.45}
+.fiaClave ol{margin:6px 0 8px;padding-left:20px}
+.fiaClave a{color:var(--accent)}
+/* visor con zoom */
+#zoomC{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:none;touch-action:none;overflow:hidden}
+#zoomC.on{display:block}
+#zoomC img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;cursor:grab}
+#zoomC .zb{position:absolute;display:flex;gap:6px;z-index:2}
+#zoomC .zb.top{top:calc(env(safe-area-inset-top) + 10px);right:10px}
+#zoomC .zb.bot{bottom:calc(env(safe-area-inset-bottom) + 14px);left:50%;transform:translateX(-50%)}
+#zoomC .zb button,#zoomC .zb a{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+#zoomC .zcarga{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;opacity:.7}
+</style>
+
+<div id="zoomC">
+  <div class="zcarga" id="zoomCarga">Cargando…</div>
+  <img id="zoomI" alt="">
+  <div class="zb top"><a id="zoomOrig" target="_blank" rel="noopener" title="Abrir original">↗</a><button type="button" id="zoomX" title="Cerrar">✕</button></div>
+  <div class="zb bot"><button type="button" id="zoomMenos">−</button><button type="button" id="zoomAjustar">⤢</button><button type="button" id="zoomMas">+</button></div>
+</div>
+<input type="file" id="cfFile" accept="image/&#42;" hidden>
+<input type="file" id="cfCam" accept="image/&#42;" capture="environment" hidden>
+
+<script>
+/* ===================== FOTOS DE LAS COMIDAS + CÁLCULO CON IA ===================== */
+const cfTam=(u,w)=>/googleusercontent\.com\/d\//.test(u)?u.replace(/=w\d+.*$/,'')+'=w'+w:u;
+
+/* ---------- visor con zoom ---------- */
+const ZC={s:1,x:0,y:0,min:1,p:{}};
+function zoomAplicar(){$('zoomI').style.transform=`translate(${ZC.x}px,${ZC.y}px) scale(${ZC.s})`}
+function zoomAjustar(){const i=$('zoomI'),W=innerWidth,H=innerHeight;if(!i.naturalWidth)return;
+  ZC.min=Math.min(W/i.naturalWidth,H/i.naturalHeight,1);ZC.s=ZC.min;ZC.x=(W-i.naturalWidth*ZC.s)/2;ZC.y=(H-i.naturalHeight*ZC.s)/2;zoomAplicar()}
+function zoomEn(f,cx,cy){const n=Math.max(ZC.min,Math.min(ZC.s*f,8));if(cx==null){cx=innerWidth/2;cy=innerHeight/2}
+  ZC.x=cx-(cx-ZC.x)*(n/ZC.s);ZC.y=cy-(cy-ZC.y)*(n/ZC.s);ZC.s=n;if(n===ZC.min)return zoomAjustar();zoomAplicar()}
+function zoomImg(u){const i=$('zoomI');$('zoomOrig').href=/^data:/.test(u)?'#':cfTam(u,4000);$('zoomOrig').style.display=/^data:/.test(u)?'none':'';
+  i.style.visibility='hidden';$('zoomCarga').style.display='flex';$('zoomCarga').textContent='Cargando…';
+  i.onload=()=>{$('zoomCarga').style.display='none';i.style.visibility='';zoomAjustar()};
+  i.onerror=()=>{$('zoomCarga').textContent='No se ha podido cargar la foto'};
+  i.src=/^data:/.test(u)?u:cfTam(u,2000);$('zoomC').classList.add('on')}
+function zoomCerrar(){$('zoomC').classList.remove('on');$('zoomI').removeAttribute('src')}
+$('zoomX').onclick=zoomCerrar;$('zoomMas').onclick=()=>zoomEn(1.5);$('zoomMenos').onclick=()=>zoomEn(1/1.5);$('zoomAjustar').onclick=zoomAjustar;
+$('zoomC').addEventListener('click',e=>{if(e.target.id==='zoomC')zoomCerrar()});
+$('zoomC').addEventListener('wheel',e=>{e.preventDefault();zoomEn(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
+$('zoomI').addEventListener('dblclick',e=>{ZC.s>ZC.min*1.05?zoomAjustar():zoomEn(2.5,e.clientX,e.clientY)});
+document.addEventListener('keydown',e=>{if(!$('zoomC').classList.contains('on'))return;
+  if(e.key==='Escape'){zoomCerrar();e.preventDefault();e.stopImmediatePropagation()}else if(e.key==='+'||e.key==='=')zoomEn(1.3);else if(e.key==='-')zoomEn(1/1.3)},true);
+addEventListener('resize',()=>{if($('zoomC').classList.contains('on'))zoomAjustar()});
+(function(){let ult=0;const zi=$('zoomI');
+  zi.addEventListener('pointerdown',e=>{e.preventDefault();zi.setPointerCapture(e.pointerId);ZC.p[e.pointerId]={x:e.clientX,y:e.clientY};
+    if(e.pointerType==='touch'&&Object.keys(ZC.p).length===1){const t=Date.now();if(t-ult<300){ZC.s>ZC.min*1.05?zoomAjustar():zoomEn(2.5,e.clientX,e.clientY);ult=0}else ult=t}});
+  zi.addEventListener('pointermove',e=>{const p=ZC.p[e.pointerId];if(!p)return;const ids=Object.keys(ZC.p);
+    if(ids.length===2){const[a,b]=ids.map(k=>ZC.p[k]);const d0=Math.hypot(a.x-b.x,a.y-b.y);ZC.p[e.pointerId]={x:e.clientX,y:e.clientY};
+      const[a2,b2]=ids.map(k=>ZC.p[k]);const d1=Math.hypot(a2.x-b2.x,a2.y-b2.y);if(d0>0)zoomEn(d1/d0,(a2.x+b2.x)/2,(a2.y+b2.y)/2);return}
+    ZC.x+=e.clientX-p.x;ZC.y+=e.clientY-p.y;ZC.p[e.pointerId]={x:e.clientX,y:e.clientY};zoomAplicar()});
+  ['pointerup','pointercancel'].forEach(t=>zi.addEventListener(t,e=>{delete ZC.p[e.pointerId]}));})();
+
+/* ---------- utilidades ---------- */
+function cfReducir(blob,max){return new Promise((ok,ko)=>{const u=URL.createObjectURL(blob),im=new Image();
+  im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const f=Math.min(1,max/Math.max(w,h));w=Math.round(w*f);h=Math.round(h*f);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+    URL.revokeObjectURL(u);const d=c.toDataURL('image/jpeg',0.85);ok({url:d,b64:d.split(',')[1]})};
+  im.onerror=()=>{URL.revokeObjectURL(u);ko(new Error('Ese archivo no parece una imagen'))};im.src=u})}
+let cfModo='analizar';
+function cfElegir(modo,camara){cfModo=modo;const i=$(camara?'cfCam':'cfFile');i.value='';i.click()}
+['cfFile','cfCam'].forEach(k=>$(k).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)cfRecibir(f,cfModo)});
+async function cfPegar(modo){
+  try{const its=await navigator.clipboard.read();
+    for(const c of its){const t=c.types.find(x=>x.startsWith('image/'));if(t)return cfRecibir(await c.getType(t),modo)}
+    toast('No hay ninguna imagen copiada');
+  }catch(e){toast('Pulsa Ctrl+V (o mantén pulsado y Pegar) para pegar la foto')}}
+function cfRecibir(blob,modo){
+  if(!blob||!/^image\//.test(blob.type||''))return toast('Eso no es una imagen');
+  if(modo==='ficha')return cfFotoFicha(blob);
+  cfAnalizarBlob(blob);
+}
+const cfMascaraAbierta=()=>['dmask','emask','pmask','amask','mmask'].some(id=>$(id)&&$(id).classList.contains('on'));
+/* qué hacer con una imagen pegada o arrastrada, según dónde estés */
+function cfDestino(){
+  if(view!=='comida'||cfMascaraAbierta()||$('zoomC').classList.contains('on'))return null;
+  if($('fmask').classList.contains('on')&&FM){
+    if(FM.paso==='cantidad'||FM.paso==='manual')return'ficha';
+    if(FM.paso==='buscar'||FM.paso==='foto')return'analizar';
+    return null}
+  return'analizar'}
+document.addEventListener('paste',e=>{
+  const d=e.clipboardData;if(!d)return;
+  const f=[...(d.items||[])].find(x=>x.kind==='file'&&x.type.startsWith('image/'));if(!f)return;
+  const dest=cfDestino();if(!dest)return;
+  e.preventDefault();cfRecibir(f.getAsFile(),dest)});
+document.addEventListener('dragover',e=>{if(cfDestino()&&[...(e.dataTransfer.types||[])].includes('Files')){e.preventDefault();document.body.classList.add('fiaDrop')}});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('fiaDrop')});
+document.addEventListener('drop',e=>{document.body.classList.remove('fiaDrop');const dest=cfDestino();if(!dest)return;
+  const f=[...(e.dataTransfer.files||[])].find(x=>x.type.startsWith('image/'));if(!f)return;e.preventDefault();cfRecibir(f,dest)});
+
+/* ---------- botones para meter la foto ---------- */
+function cfBarra(){return '<div class="fiaBar"><button class="pri" onclick="cfElegir(\'analizar\',1)">📸 Foto del plato</button><button onclick="cfElegir(\'analizar\',0)">📁 Subir</button><button onclick="cfPegar(\'analizar\')">📋 Pegar</button></div>'}
+
+/* ---------- 1) analizar una foto con la IA ---------- */
+let cfTok=0;
+async function cfAnalizarBlob(blob){
+  if(!CM.data)return toast('Espera a que carguen las comidas');
+  let r;try{r=await cfReducir(blob,1024)}catch(e){return toast(e.message)}
+  const prev=FM&&(FM.paso==='buscar'||FM.paso==='foto')?FM:null;
+  FM={paso:'foto',momento:prev?prev.momento:momPorHora(),fecha:prev?prev.fecha:(CM.fecha||HOY),q:'',tab:'ali',off:null,offQ:'',
+      img:r.url,b64:r.b64,foto:null,items:null,plato:'',estado:'cargando',err:'',pista:''};
+  $('fmask').classList.add('on');pintaFM();cfPedir();
+}
+function cfPedir(){
+  const tok=++cfTok,F=FM;F.estado='cargando';F.err='';pintaFM();
+  google.script.run.withSuccessHandler(res=>{if(tok!==cfTok||FM!==F)return;
+      F.foto=res.foto||F.foto;F.plato=res.plato||'';
+      if(res.sinClave){F.estado='clave';F.err=res.error||''}
+      else if(res.error){F.estado='error';F.err=res.error}
+      else{F.estado='ok';F.items=(res.items||[]).map(x=>Object.assign({usar:true},x))}
+      pintaFM()})
+    .withFailureHandler(e=>{if(tok!==cfTok||FM!==F)return;F.estado='error';F.err=(e&&e.message)||String(e);pintaFM()})
+    .comFotoAnalizar(F.b64,'image/jpeg',F.pista,F.foto);
+}
+function cfTotal(){return(FM.items||[]).filter(x=>x.usar).reduce((a,x)=>({kcal:a.kcal+(+x.kcal||0),prot:a.prot+(+x.prot||0),hc:a.hc+(+x.hc||0),grasa:a.grasa+(+x.grasa||0)}),{kcal:0,prot:0,hc:0,grasa:0})}
+function cfPintaTot(){const t=cfTotal(),b=$('fiaTot');if(b)b.innerHTML=[['kcal','kcal'],['prot','Proteínas'],['hc','Hidratos'],['grasa','Grasas']].map(([k,n])=>'<div><b>'+(k==='kcal'?r0(t[k]):nfmt(t[k]))+'</b>'+n+'</div>').join('');
+  const n=(FM.items||[]).filter(x=>x.usar).length,ba=$('fiaAdd');if(ba)ba.textContent=n>1?'✓ Añadir ('+n+')':'✓ Añadir'}
+function cfCampo(i,k,v){const x=FM.items[i];if(k==='nombre'){x.nombre=v;return}
+  const n=pnum(v)||0;
+  if(k==='gramos'){const g0=+x.gramos||0;if(g0>0&&n>0){const f=n/g0;['kcal','prot','hc','grasa'].forEach(c=>{x[c]=c==='kcal'?r0(x[c]*f):r1(x[c]*f)})}x.gramos=Math.round(n);pintaFM();return}
+  x[k]=n;cfPintaTot()}
+function cfUsar(i,on){FM.items[i].usar=on;const d=document.querySelector('.fia[data-i="'+i+'"]');if(d)d.classList.toggle('off',!on);cfPintaTot()}
+function cfOtro(){FM.items=FM.items||[];FM.items.push({usar:true,nombre:'',gramos:0,kcal:0,prot:0,hc:0,grasa:0});pintaFM()}
+function pintaFotoIA(){
+  const F=FM,s=$('fsheet');
+  let h='<h3>📸 '+(F.plato?esc(F.plato):'Lo que has comido')+'</h3>'+
+    '<img class="fiaImg" src="'+(F.foto?cfTam(F.foto,800):F.img)+'" onclick="zoomImg(FM.foto||FM.img)" alt="">';
+  if(F.estado==='cargando')h+='<div class="status">🤖 Mirando la foto y calculando las calorías… (unos segundos)</div>';
+  else if(F.estado==='clave')h+=(F.err?'<div class="status err">'+esc(F.err)+'</div>':'')+
+    '<div class="fiaClave"><b>Falta conectar la IA</b> (solo se hace una vez, es gratis):<ol>'+
+    '<li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li>'+
+    '<li>Pulsa <b>Create API key</b> (Crear clave de API) y cópiala.</li><li>Pégala aquí y pulsa Guardar.</li></ol>'+
+    '<div style="display:flex;gap:6px"><input id="fiaKey" placeholder="Pega aquí la clave (empieza por AIza…)" autocomplete="off"><button class="btn" onclick="cfGuardarClave()">Guardar</button></div>'+
+    '<div style="margin-top:6px;color:var(--muted);font-size:12px">La clave se guarda en el propio script (no en la hoja) y solo la usa tu app.</div></div>'+
+    '<button class="btn ghost" onclick="cfAMano()">✍️ Apuntarlo a mano con esta foto</button>';
+  else if(F.estado==='error')h+='<div class="status err">⚠️ '+esc(F.err)+'</div><div class="rowb"><button class="btn ghost" onclick="cfPedir()">🔄 Reintentar</button><button class="btn ghost" onclick="cfAMano()">✍️ A mano</button></div>';
+  else{
+    const L=F.items||[];
+    if(!L.length)h+='<div class="status">No he reconocido comida en la foto. Puedes explicarme qué es abajo y recalcular, o apuntarlo a mano.</div>';
+    else h+='<div class="status" style="text-align:left;margin:0">Revisa lo que he visto: puedes cambiar nombres y gramos (las calorías se ajustan solas) o desmarcar lo que no hayas comido.</div>';
+    h+=L.map((x,i)=>'<div class="fia'+(x.usar?'':' off')+'" data-i="'+i+'"><div class="cab"><input type="checkbox"'+(x.usar?' checked':'')+' onchange="cfUsar('+i+',this.checked)">'+
+      '<input class="nom" value="'+esc(x.nombre)+'" placeholder="¿Qué es?" oninput="cfCampo('+i+',\'nombre\',this.value)">'+
+      '<input class="gr" inputmode="decimal" value="'+(x.gramos||'')+'" placeholder="g" onchange="cfCampo('+i+',\'gramos\',this.value)"><span>g</span></div>'+
+      '<div class="lb"><span>kcal</span><span>Prot.</span><span>Hidr.</span><span>Grasa</span></div>'+
+      '<div class="n4">'+['kcal','prot','hc','grasa'].map(k=>'<input inputmode="decimal" value="'+(k==='kcal'?r0(x[k]):nfmt(x[k]))+'" oninput="cfCampo('+i+',\''+k+'\',this.value)">').join('')+'</div></div>').join('');
+    h+='<button class="lnk" onclick="cfOtro()">＋ Añadir otro alimento</button>';
+    if(L.length)h+='<div class="tot" id="fiaTot"></div>';
+    h+='<div><label>¿Algo que corregir? Cuéntamelo y lo recalculo</label><div style="display:flex;gap:6px"><input id="fiaPista" value="'+esc(F.pista)+'" placeholder="p. ej. era medio bocadillo, sin aceite, la cerveza era sin alcohol…" oninput="FM.pista=this.value"><button class="btn ghost" onclick="cfPedir()" title="Recalcular">🔄</button></div></div>'+
+       chipsMom()+'<div><label>Fecha</label><input type="date" value="'+F.fecha+'" max="'+HOY+'" onchange="FM.fecha=this.value||HOY"></div>';
+  }
+  h+='<div class="rowb"><button class="btn ghost" onclick="cerrarFM()">Cancelar</button>'+(F.estado==='ok'&&(F.items||[]).length?'<button class="btn" id="fiaAdd" onclick="cfAnadir()">✓ Añadir</button>':'')+'</div>';
+  if(F.estado==='ok')h+='<button class="lnk" onclick="cfAMano()">✍️ Prefiero apuntarlo a mano con esta foto</button>';
+  s.innerHTML=h;cfPintaTot();
+}
+function cfGuardarClave(){const k=($('fiaKey').value||'').trim();if(k.length<20)return toast('Esa clave parece incompleta');
+  toast('Guardando la clave…');google.script.run.withSuccessHandler(()=>{toast('Clave guardada ✓');cfPedir()}).withFailureHandler(e=>toast('⚠️ '+(e.message||e))).comIAClave(k)}
+function cfAMano(){if(!FM.foto)return toast('Un momento, aún se está subiendo la foto');
+  const foto=FM.foto;FM.q='';FM.tab='ali';FM.off=null;FM.offQ='';FM.fotoPend=foto;cmManual()}
+function cfAnadir(){
+  const F=FM,L=(F.items||[]).filter(x=>x.usar&&String(x.nombre).trim());
+  if(!L.length)return toast('No hay nada marcado');
+  if(!F.foto)return toast('Un momento, aún se está subiendo la foto');
+  const ops=L.map(x=>{const g=+x.gramos||0,nm=String(x.nombre).trim();
+    const campos={fecha:F.fecha,momento:F.momento,nombre:nm.charAt(0).toUpperCase()+nm.slice(1),cantidad:g||1,unidad:g?'g':'ración',
+      kcal:r0(x.kcal),prot:r1(x.prot),hc:r1(x.hc),grasa:r1(x.grasa),alimento:'',origen:'foto',nota:L.length>1&&F.plato?F.plato:'',foto:F.foto};
+    const id=nid('c');CM.data.comidas.push(Object.assign({id},campos));return{op:'guardar',id,campos}});
+  cmSend(ops);const t=cfTotal();CM.fecha=F.fecha;cerrarFM();renderCom();toast(r0(t.kcal)+' kcal · '+momTxt(F.momento)+' 📸')}
+
+/* ---------- 2) foto en la ficha de una comida (editar o apuntar a mano) ---------- */
+function cfFotoActual(){return FM?(FM.entrada?FM.entrada.foto:FM.fotoPend)||'':''}
+function cfZonaFicha(){
+  const s=$('fsheet');if(!s||!FM)return;
+  const old=$('fzF');if(old)old.remove();
+  const f=cfFotoActual(),z=document.createElement('div');z.className='fzona';z.id='fzF';
+  z.innerHTML='<label>Foto</label><div class="fprev">'+(f?'<img src="'+cfTam(f,200)+'" onclick="zoomImg(cfFotoActual())" alt="">':'')+
+    '<span>'+(FM.subiendo?'Subiendo foto…':f?'Toca la foto para ampliarla':'Haz una foto, súbela, arrástrala o pégala (Ctrl+V)')+'</span></div>'+
+    '<div class="fbtns"><button type="button" onclick="cfElegir(\'ficha\',1)">📸 Cámara</button><button type="button" onclick="cfElegir(\'ficha\',0)">📁 Subir</button><button type="button" onclick="cfPegar(\'ficha\')">📋 Pegar</button>'+(f?'<button type="button" onclick="cfPonerFoto(\'\')">✕ Quitar</button>':'')+'</div>';
+  const rb=[...s.querySelectorAll(':scope > .rowb')].pop();s.insertBefore(z,rb||null);
+}
+function cfPonerFoto(url){
+  if(!FM)return;
+  if(FM.entrada){FM.entrada.foto=url;cmSend([{op:'guardar',id:FM.entrada.id,campos:{foto:url}}]);renderCom()}
+  else FM.fotoPend=url;
+  cfZonaFicha();toast(url?'Foto guardada 📸':'Foto quitada')}
+async function cfFotoFicha(blob){
+  if(!FM||FM.subiendo)return;const F=FM;
+  let r;try{r=await cfReducir(blob,1400)}catch(e){return toast(e.message)}
+  F.subiendo=true;cfZonaFicha();
+  google.script.run.withSuccessHandler(url=>{F.subiendo=false;if(FM===F)cfPonerFoto(url)})
+    .withFailureHandler(e=>{F.subiendo=false;if(FM===F)cfZonaFicha();toast('⚠️ '+((e&&e.message)||e))}).comFotoSubir(r.b64,'image/jpeg')}
+
+/* ---------- se engancha a Comidas sin tocar sus archivos ---------- */
+(function(){
+  const pFM=pintaFM;pintaFM=function(){
+    if(FM&&FM.paso==='foto')return pintaFotoIA();
+    pFM.apply(this,arguments);
+    if(FM&&FM.paso==='buscar'){const s=$('fsheet'),h3=s.querySelector('h3');const d=document.createElement('div');
+      d.innerHTML=cfBarra()+'<div class="status" style="margin:6px 0 0">🤖 Hazle una foto a lo que vas a comer (o pégala) y te calculo las calorías</div>';
+      h3.after(d)}};
+  const pC=pintaCantidad;pintaCantidad=function(){pC.apply(this,arguments);cfZonaFicha()};
+  const pM=pintaManual;pintaManual=function(){pM.apply(this,arguments);cfZonaFicha()};
+  // las comidas nuevas que se apuntan con una foto pendiente se guardan con ella
+  const cS=cmSend;cmSend=function(ops){
+    if(FM&&FM.fotoPend&&!FM.entrada)(ops||[]).forEach(o=>{if(o.op==='guardar'&&o.campos&&o.campos.foto===undefined){o.campos.foto=FM.fotoPend;
+      const e=CM.data&&CM.data.comidas.find(x=>x.id===o.id);if(e)e.foto=FM.fotoPend}});
+    return cS.apply(this,arguments)};
+  // vista del día: botón de foto arriba y miniaturas en cada comida
+  const rC=renderCom;renderCom=function(){
+    rC.apply(this,arguments);
+    const box=$('comView');if(!CM.data||!box)return;
+    const cd=box.querySelector('.cdate');
+    if(cd){const d=document.createElement('div');d.className='fiaDia';d.innerHTML=cfBarra()+'<small>Hazle una foto a lo que comes y la IA apunta las calorías · también puedes pegarla o arrastrarla aquí</small>';
+      const w=document.createElement('div');w.className='cfija';cd.before(w);w.appendChild(cd);w.appendChild(d);
+      const kc=w.nextElementSibling;if(kc&&kc.classList.contains('sec')&&kc.querySelector('.kc')){kc.classList.add('ckc');w.appendChild(kc)}}
+    box.querySelectorAll('.it[onclick]').forEach(it=>{const m=/cmEditar\('([^']+)'\)/.exec(it.getAttribute('onclick')||'');if(!m)return;
+      const e=CM.data.comidas.find(x=>x.id===m[1]);if(!e||!e.foto)return;
+      const im=document.createElement('img');im.className='cmini';im.loading='lazy';im.alt='';im.src=cfTam(e.foto,120);
+      im.onclick=ev=>{ev.stopPropagation();zoomImg(e.foto)};it.insertBefore(im,it.firstChild)});
+  };
+  if(view==='comida')render();
+})();
 </script>
 </body>
 </html>
