@@ -3510,6 +3510,8 @@ function esOpcion(t) { return !!t && t.tipo === 'ficha' && !!t.padre; }   // opc
 var VISTAS_FECHA = ['hoy', 'semana', 'atrasadas'];
 function vtosDe(t) { return hijas(t.id).filter(function (s) { return !esOpcion(s) && s.estado !== 'hecha' && s.fecha; }).sort(function (a, b) { return (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')); }); }
 function proxVto(t) { var v = vtosDe(t)[0]; return v ? v.fecha : ''; }
+// portada que no es un adjunto: una dirección web o una miniatura guardada en la propia ficha (data:image)
+function esPortadaUrl(u) { return esLink(u) || /^data:image\//.test(String(u || '')); }
 function fechaOrden(t) { return esFicha(t) ? proxVto(t) : t.fecha; }
 function portadaAdj(t) {
   var ad = adjDe(t.id).filter(function (a) { return a.tipo === 'archivo' && /^image\//.test(a.mime || ''); });
@@ -3517,7 +3519,7 @@ function portadaAdj(t) {
   return ad[0] || null;
 }
 function portadaHtml(t, cls) {
-  if (t.portada && esLink(t.portada)) return '<img class="' + cls + '" src="' + esc(t.portada) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>📇</span>\'">';
+  if (t.portada && esPortadaUrl(t.portada)) return '<img class="' + cls + '" src="' + esc(t.portada) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>📇</span>\'">';
   var a = portadaAdj(t);
   return a ? '<img class="' + cls + '" src="' + miniSrc(a) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>🖼️</span>\'">' : '<span class="' + cls + ' fvac">' + (esOpcion(t) ? '🔹' : '📇') + '</span>';
 }
@@ -6812,10 +6814,10 @@ function pintaAdj() {
   var otros = lista.filter(function (a) { return fotos.indexOf(a) < 0; });
   var h = '';
   // 📇 portada que no es un adjunto (la traída de Mi Casa): se ve la primera, con ★, y se puede quitar
-  var porExt = ED.tipo === 'ficha' && ED.portada && esLink(ED.portada);
-  var tilePor = porExt ? '<div class="foto por" title="Portada actual (imagen de tu Drive traída de Mi Casa). Pulsa la ☆ de otra foto para cambiarla"><a href="' + esc(ED.portada) + '" target="_blank" rel="noopener"><img src="' + esc(ED.portada) + '" alt="Portada" loading="lazy"></a><button class="fx" data-porx="1" title="Quitar esta portada">✕</button><span class="fpb" style="cursor:default" title="Es la portada">★</span></div>' : '';
+  var porExt = ED.tipo === 'ficha' && ED.portada && esPortadaUrl(ED.portada);
+  var tilePor = porExt ? '<div class="foto por" title="Portada actual (traída de otra app). Pulsa la ☆ de otra foto para cambiarla"><a href="' + esc(ED.portada) + '" target="_blank" rel="noopener"><img src="' + esc(ED.portada) + '" alt="Portada" loading="lazy"></a><button class="fx" data-porx="1" title="Quitar esta portada">✕</button><span class="fpb" style="cursor:default" title="Es la portada">★</span></div>' : '';
   if (fotos.length || porExt) h += '<div class="fotos">' + tilePor + fotos.map(function (a) {
-    var esPor = ED.tipo === 'ficha' && (portadaAdj(ED) || {}).id === a.id && !(ED.portada && esLink(ED.portada));
+    var esPor = ED.tipo === 'ficha' && (portadaAdj(ED) || {}).id === a.id && !(ED.portada && esPortadaUrl(ED.portada));
     return '<div class="foto' + (esPor ? ' por' : '') + '"><a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="' + miniSrc(a) + '" alt="' + esc(a.nombre) + '" loading="lazy"></a><button class="fx" data-ax="' + a.id + '">✕</button>' +
       (ED.tipo === 'ficha' ? '<button class="fpb" data-apor="' + a.id + '" title="' + (esPor ? 'Es la portada' : 'Usar como portada') + '">' + (esPor ? '★' : '☆') + '</button>' : '') + '</div>';
   }).join('') + '</div>';
