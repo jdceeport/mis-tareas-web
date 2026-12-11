@@ -7227,6 +7227,7 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
+var HAB_VER = '9aa26764';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
@@ -7340,7 +7341,7 @@ function habPintaNodo() {
 /* ---------- Panel con las pantallas de Hábitos (habitos.html, se descarga al abrirlo) ---------- */
 function habAbre(id, dia, vista) {
   var P = $('habPanel');
-  var url = 'habitos.html' + (id ? '?h=' + encodeURIComponent(id) + (dia ? '&dia=' + dia : '') : vista ? '?v=' + vista : '');
+  var url = 'habitos.html?ver=' + HAB_VER + (id ? '&h=' + encodeURIComponent(id) + (dia ? '&dia=' + dia : '') : vista ? '&v=' + vista : '');
   P.innerHTML = '<iframe src="' + url + '" title="Hábitos"></iframe>';
   P.classList.add('on'); document.body.style.overflow = 'hidden';
   habPintaNodo();
