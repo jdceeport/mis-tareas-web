@@ -387,9 +387,9 @@ function renderList(){
   $('days').innerHTML='<div class="sp"></div>'+days.map(f=>`<div class="d">${DIA[wd(f)].toUpperCase()}<b>${+f.slice(8)}</b></div>`).join('');
   let list=H.filter(h=>opts.arch||!h.archivado);
   const activos=H.filter(h=>!h.archivado);
-  const hechos=activos.filter(h=>{const s=state(h,HOY);return s==='si'||s==='auto'||s==='saltar'}).length;
+  const hechos=activos.filter(h=>{const s=state(h,HOY);return s==='si'||s==='saltar'}).length;
   $('todayBox').innerHTML=`<span>Hoy</span><div class="bar"><i style="width:${activos.length?hechos/activos.length*100:0}%"></i></div><span><b style="color:var(--ink)">${hechos}</b> / ${activos.length}</span>`;
-  if(opts.hideDone)list=list.filter(h=>{const s=state(h,HOY);return!(s==='si'||s==='auto'||s==='saltar')});
+  if(opts.hideDone)list=list.filter(h=>{const s=state(h,HOY);return!(s==='si'||s==='saltar')});
   const box=$('rows');box.innerHTML='';
   if(!list.length)box.innerHTML=`<div class="empty">${H.length?'¡Todo hecho por hoy! 🎉':'Aún no tienes hábitos.<br>Pulsa ＋ para crear el primero.'}</div>`;
   list.forEach(h=>{
