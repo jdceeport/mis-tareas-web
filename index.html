@@ -673,6 +673,7 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
       <button class="ib bdia" id="bDia" title="Nota del día (diario de trabajo)">📓</button>
       <button class="ib" id="bSearch" title="Buscar">🔍</button>
       <button class="ib" id="bTags" title="Etiquetas">🏷️</button>
+      <button class="ib" id="bBloq" title="Bloquear ahora (pide el PIN)" style="display:none">🔒</button>
       <button class="ib" id="bCfg" title="Opciones">⚙️</button>
     </div>
     <div class="search" id="search"><input id="q" placeholder="Buscar en títulos, notas y subtareas…" autocomplete="off"><button class="mini" id="qx">✕</button></div>
@@ -6888,7 +6889,7 @@ function refrescoDeFuera() {
    El PIN se guarda cifrado en Supabase (tabla «seguridad», que la web no puede leer). En cada dispositivo se elige si se pide:
    marca «mt_pin_aqui» en este navegador. Se pide al abrir la app y tras PIN_MIN minutos sin usarla.
    5 fallos seguidos = hay que volver a entrar con Google. Recién entrado con Google no se pide. */
-var PIN_MIN = 10, PIN_DEF = false, PIN_ULT = Date.now(), PIN_VISTO = false;
+var PIN_MIN = 60, PIN_DEF = false, PIN_ULT = Date.now(), PIN_VISTO = false;
 function pinAqui() { try { return localStorage.getItem('mt_pin_aqui') === '1'; } catch (e) { return false; } }
 function pinAquiPon(v) { try { if (v) localStorage.setItem('mt_pin_aqui', '1'); else localStorage.removeItem('mt_pin_aqui'); } catch (e) {} }
 function marcaDesbloq() { PIN_ULT = Date.now(); try { sessionStorage.setItem('mt_desbloq', String(PIN_ULT)); } catch (e) {} }
@@ -6897,7 +6898,7 @@ function compruebaPin(sigue) {
   if (!pinAqui()) { sigue(); return; }
   SBC.rpc('mt_pin_estado').then(function (r) {
     if (r.error) { console.warn('PIN', r.error); sigue(); return; }
-    var e = r.data || {}; PIN_DEF = !!e.definido;
+    var e = r.data || {}; PIN_DEF = !!e.definido; pintaBotonPin();
     if (!PIN_DEF || e.reciente || desbloqHace() < PIN_MIN * 60000) { marcaDesbloq(); sigue(); return; }
     pantallaPin(sigue, e.bloqueado);
   });
@@ -6934,6 +6935,7 @@ function pantallaPin(sigue, bloqueado) {
 }
 function bloqueaPin() {
   if (!pinAqui() || !PIN_DEF || !ARRANCADA) return;
+  PIN_ULT = 0;
   var b = $('bloqueoPin'); if (b && b.style.display !== 'none') return;
   try { sessionStorage.removeItem('mt_desbloq'); } catch (e) {}
   pantallaPin(function () {}, false);
@@ -6991,7 +6993,9 @@ function cambiaPin() {
     else toast('⚠️ ' + (x.error ? x.error.message : 'El PIN actual no es correcto'));
   });
 }
-function pintaBotonPin() { var b = $('oPin'); if (b) b.textContent = pinAqui() ? '🔒 PIN: activado aquí' : '🔢 Poner PIN aquí'; }
+function pintaBotonPin() { var b = $('oPin'); if (b) b.textContent = pinAqui() ? '🔒 PIN: activado aquí' : '🔢 Poner PIN aquí'; var k = $('bBloq'); if (k) k.style.display = pinAqui() && PIN_DEF ? '' : 'none'; }
+/* 🔒 bloquear a mano: botón del candado de arriba */
+document.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest && ev.target.closest('#bBloq'); if (b) { ev.preventDefault(); bloqueaPin(); } });
 document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'oPin') gestionaPin(); });
 new MutationObserver(function () { var b = $('oPin'); if (b && !b.dataset.ok) { b.dataset.ok = '1'; pintaBotonPin(); } }).observe(document.body, { childList: true, subtree: true });
 /* la primera vez en un PC (ratón), ofrece poner el PIN */
