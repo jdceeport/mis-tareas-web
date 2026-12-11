@@ -7216,6 +7216,8 @@ document.addEventListener('visibilitychange', function () {
 .hch.saltar{opacity:.6}.hch.saltar .hci{background:#B0B7C3;border-color:#B0B7C3}
 .hch small{font-size:11.5px;opacity:.9;font-weight:600}
 .hch .hcn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.habfr-top .hfpeso{color:var(--tx2);font-weight:600;border:1px solid var(--bd);border-radius:999px;padding:1px 9px;white-space:nowrap}
+.habfr-top .hfpeso.hoy{color:var(--ok);border-color:#BBF7D0;background:#F0FDF4}
 .habfr .hferr{font-size:12.5px;color:var(--tx2);margin-top:6px}
 .habpanel{position:fixed;inset:0;z-index:46;background:var(--bg);display:none}
 .habpanel.on{display:block}
@@ -7242,11 +7244,13 @@ function habCarga(forzar) {
   HABMT.cargando = true;
   Promise.all([
     SBC.from('habitos_habitos').select('id,nombre,color,archivado,tipos,medida,posicion').order('posicion'),
-    SBC.from('habitos_registros').select('habito,valor,tipo,cantidad').eq('fecha', hoy)
+    SBC.from('habitos_registros').select('habito,valor,tipo,cantidad').eq('fecha', hoy),
+    SBC.from('habitos_peso').select('fecha,hora,peso').order('fecha', { ascending: false }).order('hora', { ascending: false }).limit(1)
   ]).then(function (r) {
     if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
     HABMT.lista = (r[0].data || []).filter(function (h) { return String(h.archivado || '').toLowerCase() !== 'si' && String(h.nombre || '').trim(); });
     HABMT.regs = {}; (r[1].data || []).forEach(function (x) { HABMT.regs[x.habito] = x; });
+    HABMT.peso = (r[2] && !r[2].error && r[2].data && r[2].data[0]) || null;
     HABMT.hoy = hoy; HABMT.cuando = Date.now(); HABMT.error = '';
   }).catch(function (e) { HABMT.error = (e && e.message) || String(e); HABMT.cuando = Date.now(); })
     .then(function () { HABMT.cargando = false; habPintaFranja(); habPintaNodo(); });
@@ -7267,6 +7271,7 @@ function habPintaFranja() {
   var d = document.createElement('div'); d.className = 'habfr'; d.id = 'habFr';
   var h = '<div class="habfr-top"><button class="hfpl" id="habFrPl" title="' + (HABMT.plegada ? 'Desplegar' : 'Plegar') + '">' + (HABMT.plegada ? '▸' : '▾') + '</button><b>🔁 Hábitos de hoy</b>' +
     '<span class="hfn">' + c.hechos + ' / ' + c.total + '</span><span class="hfbar"><i style="width:' + (c.total ? Math.round(c.hechos / c.total * 100) : 0) + '%"></i></span>' +
+    (HABMT.peso ? '<button id="habFrPeso" class="hfpeso' + (HABMT.peso.fecha === HABMT.hoy ? ' hoy' : '') + '" title="' + (HABMT.peso.fecha === HABMT.hoy ? 'Pesado hoy' : 'Último pesaje: ' + HABMT.peso.fecha.split('-').reverse().join('/')) + ' · toca para apuntar o ver la gráfica">⚖️ ' + String(Math.round(HABMT.peso.peso * 10) / 10).replace('.', ',') + '</button>' : '<button id="habFrPeso" class="hfpeso" title="Apuntar peso">⚖️ Peso</button>') +
     '<button id="habFrTodo" title="Abrir Hábitos: historial, gráficas, rachas…">Ver todo ›</button></div>';
   if (HABMT.error) h += '<div class="hferr">⚠️ No se han podido leer los hábitos: ' + esc(HABMT.error) + '</div>';
   else if (!HABMT.plegada) {
@@ -7283,6 +7288,7 @@ function habPintaFranja() {
   L.insertBefore(d, L.firstChild);
   $('habFrPl').onclick = function () { HABMT.plegada = !HABMT.plegada; try { localStorage.setItem('habFranja', HABMT.plegada ? 'plegada' : ''); } catch (e) {} habPintaFranja(); };
   $('habFrTodo').onclick = function () { habAbre(); };
+  $('habFrPeso').onclick = function () { habAbre('', '', 'peso'); };
   d.querySelectorAll('[data-hab]').forEach(function (b) {
     var t = null, largo = false;
     var empieza = function () { largo = false; t = setTimeout(function () { largo = true; habAbre(b.dataset.hab, HABMT.hoy); }, 550); };
@@ -7332,9 +7338,9 @@ function habPintaNodo() {
 (function () { var orig = pintaArbol; pintaArbol = function () { var r = orig.apply(this, arguments); try { habPintaNodo(); if (!HABMT.lista && S && S.listas) habCarga(); } catch (e) { console.error(e); } return r; }; })();
 
 /* ---------- Panel con las pantallas de Hábitos (habitos.html, se descarga al abrirlo) ---------- */
-function habAbre(id, dia) {
+function habAbre(id, dia, vista) {
   var P = $('habPanel');
-  var url = 'habitos.html' + (id ? '?h=' + encodeURIComponent(id) + (dia ? '&dia=' + dia : '') : '');
+  var url = 'habitos.html' + (id ? '?h=' + encodeURIComponent(id) + (dia ? '&dia=' + dia : '') : vista ? '?v=' + vista : '');
   P.innerHTML = '<iframe src="' + url + '" title="Hábitos"></iframe>';
   P.classList.add('on'); document.body.style.overflow = 'hidden';
   habPintaNodo();

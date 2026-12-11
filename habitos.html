@@ -151,7 +151,7 @@ svg text{fill:var(--muted);font-size:11px}
   <button class="ib" id="menuBtn" aria-label="Opciones">⋮</button>
   <button class="ib" id="editBtn" hidden aria-label="Editar">✏️</button>
   <button class="ib" id="cerrar" aria-label="Cerrar" title="Cerrar">✕</button>
-  <nav class="tabs" id="tabs" style="display:none"><button data-v="list" class="on">✅ Hábitos</button></nav>
+  <nav class="tabs" id="tabs"><button data-v="list" class="on">✅ Hábitos</button><button data-v="peso">⚖️ Peso</button></nav>
 </header>
 <main>
   <div class="status" id="status">Cargando hábitos…</div>
@@ -866,17 +866,21 @@ async function todas(tabla,cols,orden){let out=[],desde=0;
   return out}
 const BD={
   async getData(){
-    const[hs,rs,as]=await Promise.all([
+    const[hs,rs,as,ps]=await Promise.all([
       todas('habitos_habitos','id,posicion,nombre,pregunta,descripcion,veces,cada_dias,color,archivado,creado,tipos,medida','posicion'),
       todas('habitos_registros','fecha,habito,valor,nota,tipo,cantidad','id'),
-      todas('habitos_ajustes','clave,valor','clave')]);
+      todas('habitos_ajustes','clave,valor','clave'),
+      todas('habitos_peso','id,fecha,hora,peso,grasa,cintura,nota','fecha')]);
     const habitos=hs.filter(r=>String(r.nombre||'').trim()).map((r,i)=>({id:r.id,posicion:Number(r.posicion)||(i+1),nombre:String(r.nombre).trim(),
       pregunta:r.pregunta||'',descripcion:r.descripcion||'',veces:Math.max(1,Number(r.veces)||1),cada:Math.max(1,Number(r.cada_dias)||1),
       color:String(r.color||'#1976D2').trim(),archivado:String(r.archivado||'').toLowerCase()==='si',creado:String(r.creado||hoyMadrid()).slice(0,10),
       tipos:r.tipos||'',medida:String(r.medida||'').trim()})).sort((a,b)=>a.posicion-b.posicion);
     const R={};rs.forEach(r=>{const v=valorTxt(r.valor);if(!v&&!r.nota)return;(R[r.habito]=R[r.habito]||{})[String(r.fecha).slice(0,10)]=[v,r.nota||'',r.tipo||'',r.cantidad||'']});
     const ajustes={};as.forEach(a=>{ajustes[a.clave]=String(a.valor==null?'':a.valor)});
-    return{hoy:hoyMadrid(),habitos,registros:R,peso:[],ajustes};
+    const num=v=>v===null||v===undefined||v===''||isNaN(Number(v))?'':Math.round(Number(v)*10)/10;
+    const peso=ps.map(w=>({id:w.id,fecha:String(w.fecha||'').slice(0,10),hora:String(w.hora||'').slice(0,5),peso:num(w.peso),grasa:num(w.grasa),cintura:num(w.cintura),nota:w.nota||''}))
+      .filter(w=>w.fecha&&w.peso!=='').sort((a,b)=>(a.fecha+a.hora<b.fecha+b.hora?-1:1));
+    return{hoy:hoyMadrid(),habitos,registros:R,peso,ajustes};
   },
   async apply(ops){
     const ahora=Date.now();
@@ -898,6 +902,16 @@ const BD={
       }else if(o.op==='borrarHabito'){
         chk(await SBH.from('habitos_registros').delete().eq('habito',o.id));
         chk(await SBH.from('habitos_habitos').delete().eq('id',o.id));
+      }else if(o.op==='guardarPeso'){
+        let w=o.id?P.find(x=>x.id===o.id):null;
+        if(!w){const tmps=P.filter(x=>String(x.id).startsWith('tmp'));w=tmps[tmps.length-1]}
+        if(!w)continue;
+        if(String(w.id).startsWith('tmp'))w.id='w'+crypto.randomUUID().replace(/-/g,'').slice(0,7);
+        const c=o.campos||{},v=x=>x===''||x===undefined||x===null?null:Number(x);
+        chk(await SBH.from('habitos_peso').upsert({id:w.id,fecha:c.fecha||w.fecha,hora:c.hora||w.hora||null,peso:v(c.peso),grasa:v(c.grasa),cintura:v(c.cintura),
+          nota:c.nota||null,por:YO,actualizado:ahora},{onConflict:'id'}));
+      }else if(o.op==='borrarPeso'){
+        if(o.id&&!String(o.id).startsWith('tmp'))chk(await SBH.from('habitos_peso').delete().eq('id',o.id));
       }else if(o.op==='ajuste'){
         const k=String(o.clave||'').trim();if(k)chk(await SBH.from('habitos_ajustes').upsert({clave:k,valor:String(o.valor)},{onConflict:'clave'}));
       }
@@ -917,6 +931,7 @@ async function arrancaBD(){
     YO=String(ses.user&&ses.user.email||'');
     setSnap(await BD.getData());
     const q=new URLSearchParams(location.search),hid=q.get('h'),dia=q.get('dia');
+    if(q.get('v')==='peso'){view='peso';render()}
     if(hid&&hab(hid)){if(dia)openDay(hid,/^\d{4}-\d{2}-\d{2}$/.test(dia)?dia:HOY);else openDetail(hid)}
     // abierto desde la franja de Mis Tareas para apuntar un día: al guardar o cancelar, se guarda y se vuelve a Mis Tareas
     if(DENTRO&&hid&&dia){const vuelve=()=>setTimeout(function espera(){if(pending||sending||queue.length)return setTimeout(espera,150);parent.postMessage({hab:'cerrar'},location.origin)},50);
