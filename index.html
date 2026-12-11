@@ -579,7 +579,7 @@ body.selon .quick{display:none}
 .migas{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);margin:2px 0 4px;flex-wrap:wrap}
 .migas b{color:var(--tx);font-weight:700}
 .migas button{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--card)}
-.lchip{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:6px;background:#EEF0F5;color:#4B5468;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.lchip{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:6px;background:#EEF0F5;color:#4B5468;white-space:nowrap;max-width:min(420px,100%);overflow:hidden;text-overflow:ellipsis}
 .lchip:hover{background:#E2E5EE}
 .lpop .etop small{color:var(--tx2);font-size:11.5px;display:block;font-weight:400}
 @media (min-width:1050px){
@@ -3625,7 +3625,7 @@ function filaUna(t, esSub, subs, hechasN) {
   }
   if (!esSub && !t.padre && (S.listas || []).length) {
     var ln = nodoDe(t.lista);
-    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(ln.nombre) + '</button>');
+    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(rutaNodo(ln.id)) + '</button>');
     else if (!ln && UI.nodo !== '__sin') meta.push('<button class="lchip" data-lst="' + t.id + '" title="Poner en una lista" style="opacity:.6">📄＋</button>');
   }
   if (UI.vista === 'hechas' && !esSub && t.padre) { var mm = porId(t.padre); if (mm) meta.push('<span class="esp" title="Subtarea de">↳ ' + esc(mm.titulo) + '</span>'); }
@@ -3651,7 +3651,7 @@ function filaNota(t) {
   meta.push('<button class="tgadd" data-etq="' + t.id + '" title="Añadir o quitar etiquetas">🏷' + (t.etiquetas.length ? '' : '＋') + '</button>');
   if ((S.listas || []).length) {
     var ln = nodoDe(t.lista);
-    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(ln.nombre) + '</button>');
+    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(rutaNodo(ln.id)) + '</button>');
     else if (!ln && UI.nodo !== '__sin') meta.push('<button class="lchip" data-lst="' + t.id + '" title="Poner en una lista" style="opacity:.6">📄＋</button>');
   }
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
