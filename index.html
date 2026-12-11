@@ -3194,6 +3194,43 @@ function run(fn) {
   }
 }
 var SEQ = 0, SEQ_PINTADO = 0, DATO_GUARDADO = null, ULT_RECIBIDO = 0;
+/* 🗑 Borrar con «Deshacer»: la tarea desaparece al momento y solo se borra de verdad si pasan unos segundos sin deshacerlo.
+   Si cierras la app o cambias a otra mientras tanto, el borrado se hace en ese momento. */
+var BORR_ = {};   // id → { timer, hazlo }
+var BORR_SEG = 6;
+function sinPendientes_(d) {
+  if (d && d.tareas && Object.keys(BORR_).length) d.tareas = d.tareas.filter(function (t) { return !BORR_[t.id] && !BORR_[t.padre]; });
+  return d;
+}
+function repintaTrasBorrar_() {
+  IX_ = null; pinta();
+  if (ED && $('ed') && $('ed').className.indexOf('on') >= 0 && $('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); }
+}
+function borrarConDeshacer(id) {
+  var t = porId(id); if (!t || BORR_[id]) return;
+  var copia = S.tareas.filter(function (x) { return x.id === id || x.padre === id; });
+  var adjC = (S.adjuntos || []).filter(function (a) { return copia.some(function (x) { return x.id === a.tarea_id; }); });
+  S.tareas = S.tareas.filter(function (x) { return x.id !== id && x.padre !== id; });
+  var hazlo = function () {
+    if (!BORR_[id]) return;
+    clearTimeout(BORR_[id].timer); delete BORR_[id];
+    run('borrarTarea', id).then(setData).catch(function () { run('getData').then(setData); });
+  };
+  BORR_[id] = { timer: setTimeout(hazlo, BORR_SEG * 1000), hazlo: hazlo };
+  repintaTrasBorrar_();
+  var tit = t.titulo.length > 40 ? t.titulo.slice(0, 38) + '…' : t.titulo;
+  toast('🗑 Borrada: ' + tit + (copia.length > 1 ? ' (y sus subtareas)' : ''), '↩️ Deshacer', function () {
+    if (!BORR_[id]) { toast('Ya estaba borrada'); return; }
+    clearTimeout(BORR_[id].timer); delete BORR_[id];
+    copia.forEach(function (x) { if (!porId(x.id)) S.tareas.push(x); });
+    adjC.forEach(function (a) { if (!(S.adjuntos || []).some(function (y) { return y.id === a.id; })) S.adjuntos.push(a); });
+    repintaTrasBorrar_();
+    toast('↩️ Recuperada: ' + tit);
+  });
+}
+function borrarPendientesYa_() { Object.keys(BORR_).forEach(function (k) { if (BORR_[k]) BORR_[k].hazlo(); }); }
+window.addEventListener('pagehide', borrarPendientesYa_);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') borrarPendientesYa_(); });
 function setData(d) {
   if (!d) return;
   if (d.__seq) {
@@ -3206,7 +3243,7 @@ function setData(d) {
     if (PULSANDO) { PINTA_PEND = d; return; }               // se pinta al soltar
     SEQ_PINTADO = d.__seq;
   }
-  S = d;
+  S = sinPendientes_(d);
   limpiaSel();
   pinta();
   clearTimeout(PB_T); PB_T = setTimeout(precalBusca_, 1200);   // ⚡ prepara la búsqueda en segundo plano
@@ -3844,9 +3881,7 @@ document.addEventListener('click', function (ev) {
       setTimeout(function () { if (document.body.contains(el)) { el.classList.remove('sure'); el.textContent = '🗑'; } }, 3000);
       return;
     }
-    var td = porId(d.del), tit = td ? td.titulo : '';
-    S.tareas = S.tareas.filter(function (x) { return x.id !== d.del && x.padre !== d.del; }); pinta();
-    run('borrarTarea', d.del).then(function (r) { setData(r); toast('🗑 Borrada: ' + tit); });
+    borrarConDeshacer(d.del);
     return;
   }
   if (d.star) {
@@ -6687,7 +6722,7 @@ function enlazaEd() {
     });
     document.querySelectorAll('[data-so]').forEach(function (b) { b.onclick = function () { guardarEd(true).then(function () { editar(b.dataset.so); }); }; });
     document.querySelectorAll('[data-sx]').forEach(function (b) {
-      b.onclick = function () { var id = b.dataset.sx; S.tareas = S.tareas.filter(function (x) { return x.id !== id; }); $('eS').innerHTML = subHtml(); enlazaEd(); run('borrarTarea', id).then(function (d) { S = d; pinta(); }); };
+      b.onclick = function () { borrarConDeshacer(b.dataset.sx); };
     });
     document.querySelectorAll('[data-nx]').forEach(function (b) { b.onclick = function () { leeEd(); ED.nuevasSub.splice(+b.dataset.nx, 1); $('eS').innerHTML = subHtml(); enlazaEd(); }; });
   }
@@ -6731,8 +6766,7 @@ function enlazaEd() {
     var b = $('eDel');
     if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = hijas(ED.id).length ? '¿Borrar con sus subtareas?' : '¿Seguro?'; return; }
     var id = ED.id; cierraEd();
-    S.tareas = S.tareas.filter(function (x) { return x.id !== id && x.padre !== id; }); pinta();
-    run('borrarTarea', id).then(function (d) { setData(d); toast('Tarea borrada'); });
+    borrarConDeshacer(id);
   };
 }
 function guardarEd(seguir) {
