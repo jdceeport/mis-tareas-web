@@ -7192,5 +7192,166 @@ document.addEventListener('visibilitychange', function () {
   }, true);
 })();
 </script>
+<!-- ===================== 🔁 HÁBITOS DENTRO DE MIS TAREAS (fase 1, 11/12/2026) =====================
+     · Franja «Hábitos de hoy» arriba de la vista ☀️ Hoy: un toque marca / desmarca
+     · Rama fija «🔁 Hábitos» en el árbol: abre el panel con las mismas pantallas de la app Hábitos (habitos.html)
+     · Nada de esto se carga al arrancar: la franja pide solo los hábitos activos y lo marcado hoy (una consulta pequeña),
+       y las pantallas completas (habitos.html) se descargan solo al abrir el panel.
+     Se inyecta tal cual antes de </body> (lo hace build.py). -->
+<style>
+.habfr{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:8px 10px 10px;margin:4px 0 12px}
+.habfr-top{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.habfr-top b{font-weight:700}
+.habfr-top .hfn{color:var(--tx2);font-size:12.5px}
+.habfr-top .hfbar{flex:1;height:6px;border-radius:6px;background:#EEF0F5;overflow:hidden;min-width:40px}
+.habfr-top .hfbar i{display:block;height:100%;background:var(--ok);border-radius:6px;transition:width .2s}
+.habfr-top button{font-size:12.5px;color:var(--ac);font-weight:600;padding:2px 4px}
+.habfr-top .hfpl{color:var(--tx2);font-weight:400;width:22px}
+.habfr-ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hch{display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--c);color:var(--tx);background:var(--card);border-radius:999px;padding:4px 10px 4px 7px;font-size:13px;line-height:18px;user-select:none;-webkit-user-select:none;max-width:100%}
+.hch .hci{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--c);display:inline-flex;align-items:center;justify-content:center;font-size:10px;flex:none;color:#fff}
+.hch.si{background:var(--c);color:#fff}
+.hch.si .hci{border-color:#fff;background:rgba(255,255,255,.25)}
+.hch.no{opacity:.7;border-style:dashed}.hch.no .hci{background:#E5484D;border-color:#E5484D}
+.hch.saltar{opacity:.6}.hch.saltar .hci{background:#B0B7C3;border-color:#B0B7C3}
+.hch small{font-size:11.5px;opacity:.9;font-weight:600}
+.hch .hcn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.habfr .hferr{font-size:12.5px;color:var(--tx2);margin-top:6px}
+.habpanel{position:fixed;inset:0;z-index:46;background:var(--bg);display:none}
+.habpanel.on{display:block}
+.habpanel iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
+@media (min-width:1050px){ body.arbfijo .habpanel{left:272px;border-left:1px solid var(--bd)} }
+.arbol .nod.fijo.nhab .ncn{font-weight:600}
+</style>
+<div class="habpanel" id="habPanel"></div>
+<script>
+var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
+try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
+
+function habHoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+function habTipos(h) { try { return (JSON.parse(h.tipos || '[]') || []).filter(function (t) { return t && t.k; }); } catch (e) { return []; } }
+function habEsEspecial(h) { return h.medida === 'hora' || h.medida === 'hora_noche' || habTipos(h).length > 0; }
+
+/* Lo justo para la franja: los hábitos activos y lo marcado hoy */
+function habCarga(forzar) {
+  if (HABMT.cargando) return;
+  var hoy = habHoy();
+  if (!forzar && HABMT.lista && HABMT.hoy === hoy && Date.now() - HABMT.cuando < 5 * 60000) return;
+  if (typeof SBC === 'undefined') return;
+  if (!forzar && HABMT.error && Date.now() - HABMT.cuando < 60000) return;   // si ha fallado, no insistir a cada repintado
+  HABMT.cargando = true;
+  Promise.all([
+    SBC.from('habitos_habitos').select('id,nombre,color,archivado,tipos,medida,posicion').order('posicion'),
+    SBC.from('habitos_registros').select('habito,valor,tipo,cantidad').eq('fecha', hoy)
+  ]).then(function (r) {
+    if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+    HABMT.lista = (r[0].data || []).filter(function (h) { return String(h.archivado || '').toLowerCase() !== 'si' && String(h.nombre || '').trim(); });
+    HABMT.regs = {}; (r[1].data || []).forEach(function (x) { HABMT.regs[x.habito] = x; });
+    HABMT.hoy = hoy; HABMT.cuando = Date.now(); HABMT.error = '';
+  }).catch(function (e) { HABMT.error = (e && e.message) || String(e); HABMT.cuando = Date.now(); })
+    .then(function () { HABMT.cargando = false; habPintaFranja(); habPintaNodo(); });
+}
+function habCuenta() {
+  if (!HABMT.lista) return null;
+  var n = 0; HABMT.lista.forEach(function (h) { var r = HABMT.regs[h.id]; if (r && (r.valor === 'si' || r.valor === 'saltar')) n++; });
+  return { hechos: n, total: HABMT.lista.length };
+}
+
+/* ---------- Franja en ☀️ Hoy ---------- */
+function habPintaFranja() {
+  var L = $('lista'); if (!L) return;
+  var vieja = $('habFr'); if (vieja) vieja.remove();
+  if (typeof UI === 'undefined' || UI.vista !== 'hoy' || (typeof hayNodo === 'function' && hayNodo())) return;
+  if (!HABMT.lista) { habCarga(); if (!HABMT.error) return; }
+  var c = habCuenta() || { hechos: 0, total: 0 };
+  var d = document.createElement('div'); d.className = 'habfr'; d.id = 'habFr';
+  var h = '<div class="habfr-top"><button class="hfpl" id="habFrPl" title="' + (HABMT.plegada ? 'Desplegar' : 'Plegar') + '">' + (HABMT.plegada ? '▸' : '▾') + '</button><b>🔁 Hábitos de hoy</b>' +
+    '<span class="hfn">' + c.hechos + ' / ' + c.total + '</span><span class="hfbar"><i style="width:' + (c.total ? Math.round(c.hechos / c.total * 100) : 0) + '%"></i></span>' +
+    '<button id="habFrTodo" title="Abrir Hábitos: historial, gráficas, rachas…">Ver todo ›</button></div>';
+  if (HABMT.error) h += '<div class="hferr">⚠️ No se han podido leer los hábitos: ' + esc(HABMT.error) + '</div>';
+  else if (!HABMT.plegada) {
+    h += '<div class="habfr-ch">' + HABMT.lista.map(function (x) {
+      var r = HABMT.regs[x.id] || {}, v = r.valor || '', extra = '';
+      if (v === 'si' && r.cantidad) extra = ' <small>' + esc(r.cantidad) + '</small>';
+      if (v === 'si' && r.tipo) { var T = habTipos(x); extra += ' <small>' + String(r.tipo).split(',').map(function (k) { var t = T.find(function (y) { return y.k === k; }); return t ? t.e : ''; }).join('') + '</small>'; }
+      var ic = v === 'si' ? '✓' : v === 'no' ? '✕' : v === 'saltar' ? '–' : '';
+      var tit = habEsEspecial(x) ? 'Toca para apuntarlo (hora o tipo)' : (v === 'si' ? 'Toca para desmarcar' : 'Toca para marcarlo hecho') + ' · mantén pulsado para más opciones';
+      return '<button class="hch ' + v + '" data-hab="' + esc(x.id) + '" style="--c:' + esc(x.color || '#4F46E5') + '" title="' + tit + '"><span class="hci">' + ic + '</span><span class="hcn">' + esc(x.nombre) + '</span>' + extra + '</button>';
+    }).join('') + '</div>';
+  }
+  d.innerHTML = h;
+  L.insertBefore(d, L.firstChild);
+  $('habFrPl').onclick = function () { HABMT.plegada = !HABMT.plegada; try { localStorage.setItem('habFranja', HABMT.plegada ? 'plegada' : ''); } catch (e) {} habPintaFranja(); };
+  $('habFrTodo').onclick = function () { habAbre(); };
+  d.querySelectorAll('[data-hab]').forEach(function (b) {
+    var t = null, largo = false;
+    var empieza = function () { largo = false; t = setTimeout(function () { largo = true; habAbre(b.dataset.hab, HABMT.hoy); }, 550); };
+    var para = function () { clearTimeout(t); };
+    b.addEventListener('pointerdown', empieza); b.addEventListener('pointerup', para); b.addEventListener('pointerleave', para); b.addEventListener('pointercancel', para);
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.onclick = function () { if (largo) return; habToque(b.dataset.hab); };
+  });
+}
+function habToque(id) {
+  var x = (HABMT.lista || []).find(function (h) { return h.id === id; }); if (!x) return;
+  if (habEsEspecial(x)) { habAbre(id, HABMT.hoy); return; }
+  var r = HABMT.regs[id], hoy = HABMT.hoy, marcar = !(r && r.valor === 'si');
+  var antes = r ? Object.assign({}, r) : null;
+  if (marcar) HABMT.regs[id] = Object.assign({}, r || {}, { habito: id, valor: 'si' }); else delete HABMT.regs[id];
+  habPintaFranja(); habPintaNodo();
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  var p;
+  if (marcar) p = SBC.from('habitos_registros').upsert({ habito: id, fecha: hoy, valor: 'si', por: EMAIL_OK, actualizado: Date.now() }, { onConflict: 'habito,fecha' });
+  else if (antes && antes.nota) p = SBC.from('habitos_registros').update({ valor: '', tipo: null, cantidad: null, actualizado: Date.now() }).eq('habito', id).eq('fecha', hoy);
+  else p = SBC.from('habitos_registros').delete().eq('habito', id).eq('fecha', hoy);
+  p.then(function (res) {
+    if (res && res.error) throw res.error;
+    toast((marcar ? '✓ ' : '↩ ') + x.nombre + (marcar ? ' hecho' : ' desmarcado'));
+  }).catch(function (e) {
+    if (antes) HABMT.regs[id] = antes; else delete HABMT.regs[id];
+    habPintaFranja(); habPintaNodo(); toast('⚠️ No se ha podido guardar: ' + ((e && e.message) || e));
+  });
+}
+/* La lista se pinta de nuevo a menudo: la franja se vuelve a poner encima cada vez */
+(function () { var orig = pintaLista; pintaLista = function () { var r = orig.apply(this, arguments); try { habPintaFranja(); } catch (e) { console.error(e); } return r; }; })();
+
+/* ---------- Rama fija en el árbol ---------- */
+function habPintaNodo() {
+  var arb = $('arb'); if (!arb) return;
+  var cuerpo = arb.querySelector('.arbcuerpo'); if (!cuerpo) return;
+  var n = arb.querySelector('.nhab'); if (n) n.remove();
+  var sep = cuerpo.querySelector('.nodsep'); if (!sep) return;
+  var c = habCuenta();
+  var d = document.createElement('div');
+  d.className = 'nod fijo nhab' + ($('habPanel').classList.contains('on') ? ' on' : '');
+  d.title = 'Tus hábitos: marcar el día, historial, gráficas y rachas';
+  d.innerHTML = '<span class="car"></span><span class="nic">🔁</span><span class="nnm">Hábitos</span><span class="ncn">' + (c ? c.hechos + '/' + c.total : '') + '</span>';
+  d.onclick = function (e) { e.stopPropagation(); if (UI.arbMovil) { UI.arbMovil = false; pintaArbol(); } habAbre(); };
+  sep.parentNode.insertBefore(d, sep);
+}
+(function () { var orig = pintaArbol; pintaArbol = function () { var r = orig.apply(this, arguments); try { habPintaNodo(); if (!HABMT.lista && S && S.listas) habCarga(); } catch (e) { console.error(e); } return r; }; })();
+
+/* ---------- Panel con las pantallas de Hábitos (habitos.html, se descarga al abrirlo) ---------- */
+function habAbre(id, dia) {
+  var P = $('habPanel');
+  var url = 'habitos.html' + (id ? '?h=' + encodeURIComponent(id) + (dia ? '&dia=' + dia : '') : '');
+  P.innerHTML = '<iframe src="' + url + '" title="Hábitos"></iframe>';
+  P.classList.add('on'); document.body.style.overflow = 'hidden';
+  habPintaNodo();
+}
+function habCierra() {
+  var P = $('habPanel'); if (!P.classList.contains('on')) return;
+  P.classList.remove('on'); P.innerHTML = ''; document.body.style.overflow = '';
+  habCarga(true);
+}
+window.addEventListener('message', function (e) {
+  if (e.origin !== location.origin || !e.data || !e.data.hab) return;
+  if (e.data.hab === 'cerrar') habCierra();
+  else if (e.data.hab === 'cambio') { HABMT.cuando = 0; }
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('habPanel').classList.contains('on')) habCierra(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && HABMT.lista) habCarga(); });
+</script>
+<!-- ===================== fin de 🔁 HÁBITOS ===================== -->
 </body>
 </html>
