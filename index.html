@@ -1831,6 +1831,23 @@ function moverNodo(id, padre, indice) {
   } finally { if (lock.hasLock()) lock.releaseLock(); }
 }
 
+/* 🔤 Ordenar A-Z de verdad: pone el orden de todas las ramas (en cada nivel) alfabético; luego se puede recolocar a mano */
+function ordenarNodosAZ() {
+  const lock = tomaLock_(20000);
+  try {
+    const sh = hoja_('Listas'), filas = leer_('Listas');
+    const cO = cabDe_(sh).indexOf('orden') + 1;
+    const grupos = {};
+    filas.forEach(f => { const p = String(f.padre || ''); (grupos[p] = grupos[p] || []).push(f); });
+    let n = 0;
+    Object.keys(grupos).forEach(p => {
+      grupos[p].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }))
+        .forEach((f, k) => { if (Number(f.orden) !== k + 1) { sh.getRange(f._fila, cO).setValue(k + 1); n++; } });
+    });
+    return Object.assign(datosLibre_(), { aviso: '🔤 Árbol ordenado de la A a la Z' + (n ? '' : ' (ya lo estaba)') });
+  } finally { if (lock.hasLock()) lock.releaseLock(); }
+}
+
 /* Carga inicial: si existe la hoja «MigracionListas» (tarea_id | lista), pone esas listas a las tareas que aún no tengan y la borra */
 function migrarListas_() {
   const ss = SpreadsheetApp.getActive(), mg = ss.getSheetByName('MigracionListas');
@@ -2995,7 +3012,7 @@ var API_ = {
   guardarComoPlantilla: guardarComoPlantilla, usarPlantilla: usarPlantilla, borrarHechas: borrarHechas,
   subirAdjunto: subirAdjunto, anadirEnlace: anadirEnlace, borrarAdjunto: borrarAdjunto,
   enviarACalendar: enviarACalendar, quitarDeCalendar: quitarDeCalendar,
-  guardarNodo: guardarNodo, borrarNodo: borrarNodo, duplicarNodo: duplicarNodo, moverNodo: moverNodo,
+  guardarNodo: guardarNodo, borrarNodo: borrarNodo, duplicarNodo: duplicarNodo, moverNodo: moverNodo, ordenarNodosAZ: ordenarNodosAZ,
   guardarTablero: guardarTablero, borrarTablero: borrarTablero, ordenarTableros: ordenarTableros,
   guardarFase: guardarFase, faseFinal: faseFinal, borrarFase: borrarFase, ordenarFases: ordenarFases,
   guardarEtiqueta: guardarEtiqueta, borrarEtiqueta: borrarEtiqueta, ordenarEtiquetas: ordenarEtiquetas,
@@ -4033,7 +4050,7 @@ function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     hijosVista('').map(function (n) { return fila(n, 0); }).join('') +
     (F && F.modo === 'nuevo' && !F.padre ? formNodo(0, '', 'espacio') : '') +
     '</div>' +
-    (UI.arbEdit ? '<div class="arbpie"><button class="mini" id="arbNE">＋ Espacio</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
+    (UI.arbEdit ? '<div class="arbpie"><button class="mini" id="arbNE">＋ Espacio</button><button class="mini" id="arbAZfix" title="Pone tu orden alfabético en todos los niveles; después puedes recolocar a mano">🔤 Ordenar A-Z</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
   var foco = document.activeElement && document.activeElement.id === 'nfI' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   // al repintar, el árbol se queda donde estaba (antes volvía a saltar al pulsar una rama)
   var cu0 = arb.querySelector('.arbcuerpo'), scr = cu0 ? cu0.scrollTop : 0, scrA = arb.scrollTop;
@@ -4061,6 +4078,10 @@ function formNodo(nivel, valor, tipo) {
 function enlazaArbol() {
   var arb = $('arb');
   $('arbX').onclick = function () { if (!UI.arbMovil) UI.arbOculto = true; UI.arbMovil = false; guardaUI(); pintaArbol(); };
+  if ($('arbAZfix')) $('arbAZfix').onclick = function () {
+    if (!confirm('🔤 ¿Ordenar todo el árbol de la A a la Z?\n\nTu orden actual se sustituye en todos los niveles (espacios, carpetas y listas). Después puedes recolocar a mano lo que quieras.')) return;
+    run('ordenarNodosAZ').then(setData);
+  };
   if ($('arbAZ')) $('arbAZ').onclick = function () { UI.arbAZ = !UI.arbAZ; guardaUI(); pintaArbol(); };
   $('arbEd').onclick = function () { UI.arbEdit = !UI.arbEdit; UI.arbForm = null; if (UI.arbEdit) UI.arbMulti = false; pintaArbol(); };
   $('arbMu').onclick = function () { UI.arbMulti = !UI.arbMulti; if (UI.arbMulti) UI.arbEdit = false; if (!UI.arbMulti && UI.nodos.length) { UI.nodos = []; guardaUI(); pinta(); return; } pintaArbol(); };
