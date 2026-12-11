@@ -3170,6 +3170,7 @@ function setData(d) {
   S = d;
   limpiaSel();
   pinta();
+  clearTimeout(PB_T); PB_T = setTimeout(precalBusca_, 1200);   // ⚡ prepara la búsqueda en segundo plano
   if (CRONO && !(($('cronoBar') || {}).className)) pintaCrono();   // cronómetro que quedó en marcha
   if (d.aviso) toast(d.aviso);
 }
@@ -3295,9 +3296,21 @@ function duplicarRapido(id) {
   toast('⧉ Duplicada');
   run('duplicarTarea', id, nid).then(setData);
 }
-function hijas(id) { return S.tareas.filter(function (t) { return t.padre === id; }).sort(ordenSub); }
+/* ⚡ índice de tareas por id y por madre (con miles de notas, buscar recorriendo la lista entera cada vez se notaba);
+   se rehace solo si cambia la lista y, por si acaso, en cada vuelta del navegador */
+var IX_ = null;
+function ix_() {
+  var T = S.tareas || [], A = S.adjuntos || [];
+  if (IX_ && IX_.ref === T && IX_.n === T.length && IX_.aref === A && IX_.an === A.length) return IX_;
+  var x = { ref: T, n: T.length, aref: A, an: A.length, id: {}, hijos: {}, adj: {} };
+  T.forEach(function (t) { if (!x.id[t.id]) x.id[t.id] = t; if (t.padre) (x.hijos[t.padre] || (x.hijos[t.padre] = [])).push(t); });
+  A.forEach(function (a) { (x.adj[a.tarea_id] || (x.adj[a.tarea_id] = [])).push(a); });
+  if (!IX_) setTimeout(function () { IX_ = null; }, 0);
+  IX_ = x; return x;
+}
+function hijas(id) { return (ix_().hijos[id] || []).slice().sort(ordenSub); }
 function ordenSub(a, b) { return (a.orden || 0) - (b.orden || 0); }
-function porId(id) { return S.tareas.find(function (t) { return t.id === id; }); }
+function porId(id) { return id == null || id === '' ? undefined : ix_().id[id]; }
 /* 🔢 Código corto de una tarea: T-482 · subtareas T-482.1 */
 var PREF_NUM = 'T-';
 function codigo(t) {
@@ -3314,7 +3327,7 @@ function copiaTxt(txt, msg) {
 }
 function copiaVieja(txt) { var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { } ta.remove(); }
 function enlaceTarea(t) { var c = codigo(t); return S.appUrl && c ? S.appUrl + '?t=' + encodeURIComponent(c.replace(PREF_NUM, '')) : ''; }
-function adjDe(id) { return (S.adjuntos || []).filter(function (a) { return a.tarea_id === id; }); }
+function adjDe(id) { return (ix_().adj[id] || []).slice(); }
 var ultId = 0;
 function nuevoIdCli() { var n = Math.max(Date.now(), ultId + 1); ultId = n; return 't' + n.toString(36) + Math.floor(Math.random() * 1296).toString(36); }
 function esLink(s) { return /^https?:\/\//i.test(String(s || '').trim()); }
@@ -3349,6 +3362,8 @@ function cumpleFecha(t, vista) {
 function visibles(vista, conFiltros) {
   vista = vista || UI.vista;
   var q = norm(vista === 'hechas' ? UI.hf.q : UI.q);
+  if (q.length < 2) q = '';   // ⚡ con una sola letra no se filtra (saldría casi todo y tardaría en pintarse)
+  var trozos = q ? String(vista === 'hechas' ? UI.hf.q : UI.q).trim().split(/\s+/).map(norm) : [];
   return S.tareas.filter(function (t) {
     if (esPlantilla(t) || esPlantilla(porId(t.padre))) return false;   // 📋 las plantillas no son tareas
     if (t.padre) {
@@ -3380,12 +3395,31 @@ function visibles(vista, conFiltros) {
     if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
     if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
     if (q) {
-      var txt = norm(codigo(t) + ' ' + codigo(t).replace('-', '') + ' ' + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + hijas(t.id).map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' ') + ' ' + adjDe(t.id).map(function (a) { return a.nombre; }).join(' '));
-      var trozos = norm(vista === 'hechas' ? UI.hf.q : UI.q) ? String(vista === 'hechas' ? UI.hf.q : UI.q).trim().split(/\s+/).map(norm) : [];
+      var txt = txtBusca_(t);
       if (!trozos.every(function (p) { return txt.indexOf(p) >= 0; })) return false;
     }
     return true;
   });
+}
+/* texto de búsqueda de una tarea ya normalizado: se guarda y solo se rehace si cambia algo de ella */
+var BUSCA_C_ = {}, PB_T = null;
+/* prepara poco a poco (sin bloquear) el texto de búsqueda de todas las tareas, para que la primera letra ya vaya rápida */
+function precalBusca_() {
+  var T = S.tareas || [], i = 0;
+  (function paso() {
+    var fin = Date.now() + 12;
+    while (i < T.length && Date.now() < fin) { try { txtBusca_(T[i]); } catch (e) {} i++; }
+    if (i < T.length && T === S.tareas) setTimeout(paso, 25);
+  })();
+}
+function txtBusca_(t) {
+  var hs = hijas(t.id), ad = adjDe(t.id);
+  var fh = hs.map(function (s) { return codigo(s) + ' ' + s.titulo; }).join('\u0001'), fa = ad.map(function (a) { return a.nombre; }).join('\u0001');
+  var c = BUSCA_C_[t.id], cod = codigo(t), et = (t.etiquetas || []).join(' ');
+  if (c && c.ti === t.titulo && c.no === t.notas && c.co === cod && c.et === et && c.fh === fh && c.fa === fa) return c.v;
+  var v = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo + ' ' + t.notas + ' ' + et + ' ' + hs.map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' ') + ' ' + ad.map(function (a) { return a.nombre; }).join(' '));
+  BUSCA_C_[t.id] = { ti: t.titulo, no: t.notas, co: cod, et: et, fh: fh, fa: fa, v: v };
+  return v;
 }
 function esNota(t) { return !!t && t.tipo === 'nota' && !t.padre; }
 function esPlantilla(t) { return !!t && t.tipo === 'plantilla' && !t.padre; }
@@ -3422,7 +3456,8 @@ function modoGrupo() {
 }
 
 // ===================== Pintar =====================
-function pinta() {
+function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+
   var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo';
   document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
@@ -3471,7 +3506,8 @@ function grAbierto(k) {
   return v === undefined ? (UI.vista !== 'todo' || hayNodo()) : !!v;
 }
 function abreGrupoDe(t) { var g = grupoFila(t, modoGrupo()); if (g.n) UI.grEst[grClave(g.k)] = 1; }
-function pintaLista() {
+function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+
   if (UI.vista === 'archivadas') { pintaArchivadas(); return; }
   if (UI.vista === 'tablero') { pintaTablero(); return; }
   if (UI.vista === 'cal') { pintaCal(); return; }
@@ -3947,7 +3983,8 @@ function cuentasNodo() {
   });
   return c;
 }
-function pintaArbol() {
+function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+
   var arb = $('arb'); if (!arb) return;
   if (!S.listas) { arb.innerHTML = ''; document.body.classList.remove('conarbol', 'arbfijo'); return; }
   document.body.classList.add('conarbol');
@@ -6375,7 +6412,8 @@ function tgSel() {
     return '<button data-tg="' + esc(x) + '" class="on" style="background:#64748B;border-color:#64748B"><i style="background:#fff"></i>' + esc(x) + '</button>';
   }).join('') + tog;
 }
-function subHtml() {
+function subHtml() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+
   var subs = ED.id ? hijas(ED.id) : [];
   var h = subs.map(function (s) {
     return '<div class="subr' + (s.estado === 'hecha' ? ' done' : '') + '"><button class="chk' + (s.estado === 'hecha' ? ' hecha' : '') + '" data-sc="' + s.id + '">' + (s.estado === 'hecha' ? '✓' : '') + '</button>' +
@@ -6811,7 +6849,8 @@ $('bSearch').onclick = function () {
   cierraBusca();
 };
 function cierraBusca() { UI.busca = false; UI.q = ''; $('q').value = ''; guardaUI(); pinta(); }
-$('q').addEventListener('input', function () { UI.q = $('q').value; UI.plegadasBusq = {}; pintaLista(); });
+var Q_T = null;
+$('q').addEventListener('input', function () { var v = $('q').value; UI.q = norm(v).length >= 2 ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(pintaLista, 180); });   // ⚡ se busca al parar de teclear un momento
 $('qx').onclick = function () { if (UI.q) { UI.q = ''; $('q').value = ''; pintaLista(); $('q').focus(); } else cierraBusca(); };
 
 // ===================== 🔐 Nivel 2: entrar con Google y hablar directamente con Supabase =====================
