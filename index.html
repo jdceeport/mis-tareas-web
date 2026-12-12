@@ -195,7 +195,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard .cmain{flex:1;min-width:0}
 .dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
 .dpr{display:flex;gap:8px;align-items:flex-start;padding:4px 0}.dpr>b{font-size:12px;font-weight:600;color:var(--tx2);min-width:78px;padding-top:6px}.dpr .dpc{display:flex;flex-wrap:wrap;gap:5px;flex:1}
-.dpc .chip{cursor:pointer;font-size:12.5px;padding:4px 9px}.dpc .chip.act{background:var(--ac);border-color:var(--ac);color:#fff}.dpc .dpo{border:1px dashed var(--bd);border-radius:999px;padding:3px 9px;font-size:12.5px;width:110px;background:#fff}.dpr .dpi{flex:1;padding:6px 9px;border:1px solid var(--bd);border-radius:9px;font-size:13.5px}
+.dpc .chip{cursor:pointer;font-size:12.5px;padding:4px 9px}.dpc .chip.dpon{background:var(--ac);border-color:var(--ac);color:#fff}.dpc .dpo{border:1px dashed var(--bd);border-radius:999px;padding:3px 9px;font-size:12.5px;width:110px;background:#fff}.dpr .dpi{flex:1;padding:6px 9px;border:1px solid var(--bd);border-radius:9px;font-size:13.5px}
 .ccard.plan{background:#F8FAFC;color:var(--tx2);border-left-color:#CBD5E1}.ccard.plan .pico{font-size:12px;min-width:17px;text-align:center}
 .ccard .cmain .ct{word-break:break-word}
 .ccard .cm{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;font-size:11px;color:var(--tx2)}
@@ -3655,26 +3655,48 @@ function camposDe(ed) {
   todas.forEach(function (t) { var d = leeDatos(t.notas); Object.keys(d).forEach(function (k) { if (d[k]) (vals[k] = vals[k] || []).push(d[k]); }); });
   return Object.keys(cnt).filter(function (k) { return cnt[k] >= 2 && cnt[k] * 4 >= l.length && !DP_NO.test(k) && !(k === 'Fecha' && !fic); })
     .sort(function (a, b) { return pos[a] / cnt[a] - pos[b] / cnt[b]; }).slice(0, 9).map(function (k) {
-      var vs = vals[k] || [], multi = /qui[eé]n/i.test(k) || vs.some(function (v) { return /, /.test(v); });
+      var vs = vals[k] || [], multi = /qui[eé]n/i.test(k) || (vs.some(function (v) { return /, /.test(v); }) && !vs.some(function (v) { return /\d/.test(v); }));
       var fr = {}; vs.forEach(function (v) { (multi ? v.split(/\s*,\s*/) : [v]).forEach(function (x) { x = x.trim(); if (x) fr[x] = (fr[x] || 0) + 1; }); });
       var enl = vs.length && vs.filter(function (v) { return /^\[\[.*\]\]$/.test(v); }).length * 2 > vs.length;
       var op = Object.keys(fr).sort(function (a, b) { return fr[b] - fr[a]; });
       if (/qui[eé]n va/i.test(k)) op = DP_FAM.concat(op.filter(function (x) { return DP_FAM.indexOf(x) < 0; }));
       if (DP_DEF[k] && op.some(function (x) { return DP_DEF[k].indexOf(x) >= 0; })) op = DP_DEF[k].concat(op.filter(function (x) { return DP_DEF[k].indexOf(x) < 0; }));
-      var chips = !enl && (multi ? op.length <= 40 : op.length <= 16 && op.every(function (x) { return x.length <= 30; }));
-      return { k: k, multi: multi, chips: chips, enl: enl, op: chips ? op.slice(0, multi ? 14 : 16) : op.slice(0, 60) };
+      var chips = !enl && (multi ? op.length <= 40 : op.length <= 24 && op.every(function (x) { return x.length <= 30; }));
+      return { k: k, multi: multi, chips: chips, enl: enl, op: chips ? op.slice(0, multi ? 14 : 24) : op.slice(0, 60) };
     });
+}
+// notas completas = líneas del panel (ED.dp) + lo que hay en la caja de notas
+function dpJunta(resto) {
+  resto = String(resto || '');
+  if (!ED || !ED.dpk || !ED.dpk.length) return resto;
+  var ls = ED.dpk.filter(function (k) { return ED.dp[k]; }).map(function (k) { return k + ': ' + ED.dp[k]; });
+  if (!ls.length) return resto;
+  var r = resto.replace(/^\s*\n/, '');
+  return ls.join('\n') + (r.trim() ? (/^[A-ZÁÉÍÓÚÑ][^:\n]{1,24}:/.test(r) ? '\n' : '\n\n') + r : '');
+}
+// saca de la caja de notas las líneas que ya se ven en el panel
+function dpSaca(nta) {
+  var ks = ED.dpk || [], ls = nta.value.split('\n'), out = [], quita = false;
+  ls.forEach(function (l) {
+    var m = l.match(/^([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{1,24}):[ \t]*(.*)$/);
+    if (m && ks.indexOf(m[1]) >= 0) { ED.dp[m[1]] = m[2].trim(); quita = true; } else out.push(l);
+  });
+  if (quita) { var p = nta.selectionStart; nta.value = out.join('\n').replace(/^\n+/, ''); try { nta.selectionStart = nta.selectionEnd = Math.min(p, nta.value.length); } catch (e) { } }
 }
 function pintaDP() {
   var box = $('eDP'), nta = $('eN'); if (!box || !nta || !ED) return;
-  var cs = camposDe(ED); if (!cs.length) { box.innerHTML = ''; return; }
-  var d = leeDatos(nta.value), h = '<div class="dpan"><div class="dph">🧩 Datos · se guardan en las notas</div>';
+  if (nta.dataset.dp !== '1') { nta.dataset.dp = '1'; ED.dp = {}; ED.dpk = null; }   // caja recién pintada: trae las notas completas
+  var cs = camposDe(ED); if (!cs.length) { if (ED.dpk) nta.value = dpJunta(nta.value); ED.dpk = null; box.innerHTML = ''; return; }
+  var nk = cs.map(function (c) { return c.k; });
+  if (ED.dpk && ED.dpk.join('|') !== nk.join('|')) { nta.value = dpJunta(nta.value); ED.dp = {}; }
+  ED.dpk = nk; dpSaca(nta); ED.notas = dpJunta(nta.value);
+  var d = ED.dp, h = '<div class="dpan"><div class="dph">🧩 Datos · se guardan en las notas</div>';
   cs.forEach(function (c, ci) {
     var v = d[c.k] || '', sel = c.multi ? v.split(/\s*,\s*/).filter(Boolean) : [v];
     h += '<div class="dpr"><b>' + esc(c.k) + '</b>';
     if (c.chips) {
       var op = c.op.slice(); sel.forEach(function (x) { if (x && op.indexOf(x) < 0) op.push(x); });
-      h += '<div class="dpc">' + op.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' act' : '') + '" data-dpk="' + ci + '" data-dpv="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
+      h += '<div class="dpc">' + op.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' dpon' : '') + '" data-dpk="' + ci + '" data-dpv="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
         '<input class="dpo" data-dpo="' + ci + '" placeholder="＋ otro"></div>';
     } else {
       var vv = c.enl ? v.replace(/^\[\[|\]\]$/g, '') : v;
@@ -3684,10 +3706,10 @@ function pintaDP() {
     h += '</div>';
   });
   box.innerHTML = h + '</div>';
-  var pon = function (c, v) { nta.value = ponDato(nta.value, c.k, v); ED.notas = nta.value; nta.dispatchEvent(new Event('input')); };
+  var pon = function (c, v) { ED.dp[c.k] = v; ED.notas = dpJunta(nta.value); nta.dispatchEvent(new Event('input')); };
   box.querySelectorAll('[data-dpk]').forEach(function (b) {
     b.onclick = function () {
-      var c = cs[+b.dataset.dpk], x = b.dataset.dpv, cur = leeDatos(nta.value)[c.k] || '';
+      var c = cs[+b.dataset.dpk], x = b.dataset.dpv, cur = ED.dp[c.k] || '';
       if (c.multi) { var l = cur.split(/\s*,\s*/).filter(Boolean), i = l.indexOf(x); if (i >= 0) l.splice(i, 1); else l.push(x); pon(c, l.join(', ')); }
       else pon(c, cur === x ? '' : x);
       pintaDP();
@@ -3697,7 +3719,7 @@ function pintaDP() {
     i.onkeydown = function (e) {
       if (e.key !== 'Enter') return; e.preventDefault();
       var c = cs[+i.dataset.dpo], x = i.value.trim().replace(/,/g, ' '); if (!x) return;
-      var cur = leeDatos(nta.value)[c.k] || '';
+      var cur = ED.dp[c.k] || '';
       if (c.multi) { var l = cur.split(/\s*,\s*/).filter(Boolean); if (l.indexOf(x) < 0) l.push(x); pon(c, l.join(', ')); } else pon(c, x);
       pintaDP();
     };
@@ -5297,7 +5319,7 @@ document.addEventListener('click', function (e) {
 // en la ficha: «🔗 Enlaza con» y «↩ Enlazado desde»
 function pintaWL() {
   var box = $('eWL'); if (!box || !ED) return;
-  var sal = enlacesTexto($('eN') ? $('eN').value : ED.notas), id = ED.id, ent = enlazanA(id);
+  var sal = enlacesTexto($('eN') ? dpJunta($('eN').value) : ED.notas), id = ED.id, ent = enlazanA(id);
   var h = '';
   if (sal.length) h += '<div class="wlrow"><span class="wlk">🔗 Enlaza con</span>' + sal.map(function (e) { return chipEnl(e.t, e.txt); }).join('') + '</div>';
   if (ent.length) h += '<div class="wlrow"><span class="wlk">↩ Enlazado desde</span>' + ent.map(function (t) { return chipEnl(t); }).join('') + '</div>';
@@ -6532,7 +6554,7 @@ function cierraNotas(guardar) {
   if (!guardar || !nv.cambiado) return;
   if (nv.ed) {
     if (!ED) return;
-    ED.notas = nv.texto; if ($('eN')) { $('eN').value = nv.texto; $('eN').dispatchEvent(new Event('input')); }
+    ED.notas = nv.texto; if ($('eN')) { $('eN').value = nv.texto; $('eN').dataset.dp = ''; pintaDP(); $('eN').dispatchEvent(new Event('input')); }
     if (ED.id) guardarEd(true).then(function () { toast('Notas guardadas'); });
     else toast('Pulsa Guardar para crear la tarea');
   } else {
@@ -6968,7 +6990,7 @@ function leeEd() {
     ED.hora = hi; ED.hora_fin = hi ? sumaMin(hi, dur || 30) : '';
   } else if (hf !== null && hf !== (ED.hora_fin || '')) ED.hora_fin = ED.hora ? hf : '';
   if ($('eR')) ED.repetir = $('eR').value;
-  ED.notas = $('eN').value;
+  ED.notas = dpJunta($('eN').value);
   document.querySelectorAll('[data-nr]').forEach(function (i) { ED.nuevasSub[+i.dataset.nr] = i.value; });
 }
 function enlazaEd() {
