@@ -194,6 +194,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
 .fdat{display:inline-flex;align-items:center;gap:3px;padding:1px 8px;border-radius:999px;background:var(--bg,#F1F5F9);border:1px solid var(--bd);font-size:12px;color:var(--tx2);white-space:nowrap}
+.leaflet-tooltip.fftip{background:#fff;border:0;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:6px 10px;font-size:13px;line-height:1.35;color:#111827}.fftip b{font-size:14px}.fftip .estb{margin-left:0;cursor:default;font-size:11px}
 .estb{cursor:pointer;display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;vertical-align:2px;white-space:nowrap}
 #calTip{position:fixed;z-index:9999;pointer-events:none;max-width:320px;background:#1F2937;color:#fff;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}#calTip b{display:block;font-size:15.5px;margin-bottom:3px}#calTip .tl{opacity:.85}#calTip .te{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .ccard.ecan .ct{text-decoration:line-through;opacity:.7}.calley{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--tx2);margin:0 0 8px}.calley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
@@ -3865,10 +3866,14 @@ function pintaMapaFF(lista) {
   var capa = L.featureGroup().addTo(map);
   pts.forEach(function (x) {
     var t = x.t, info = [datoFicha(t, 'Tipo'), datoFicha(t, 'Precio')].filter(Boolean).join(' · '), loc = datoFicha(t, 'Localidad') || datoFicha(t, 'Zona');
-    var ln = nodoDe(t.lista);
-    L.circleMarker(x.p, { radius: 8, color: '#fff', weight: 2, fillColor: '#4F46E5', fillOpacity: .9 }).addTo(capa)
-      .bindPopup('<div class="ffpop"><b>' + esc(t.titulo) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + (loc ? '<div>📍 ' + esc(loc) + '</div>' : '') +
-        (ln ? '<div>' + esc(ln.nombre) + '</div>' : '') +
+    var est = datoFicha(t, 'Estado'), ec = EST_COL[est], col = ec ? ec[0] : '#4F46E5';
+    var bEst = est ? '<span class="estb" style="background:' + col + '">' + esc(est) + '</span>' : '';
+    // 🏷️ al pasar el ratón: nombre, estado y precio (como en los mapas de hoteles)
+    var mk = L.circleMarker(x.p, { radius: 8, color: '#fff', weight: 2, fillColor: col, fillOpacity: .9 }).addTo(capa)
+      .bindTooltip('<b>' + esc(t.titulo) + '</b>' + (bEst || info ? '<div>' + bEst + (info ? ' ' + esc(info) : '') + '</div>' : ''), { direction: 'top', offset: [0, -8], className: 'fftip', opacity: 1 })
+      .on('mouseover', function () { mk.setRadius(11); mk.bringToFront(); }).on('mouseout', function () { mk.setRadius(8); });
+    mk.bindPopup('<div class="ffpop"><b>' + esc(t.titulo) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + (loc ? '<div>📍 ' + esc(loc) + '</div>' : '') +
+        (bEst ? '<div>' + bEst + '</div>' : '') +
         '<button data-ffed="' + t.id + '">Abrir ficha</button><a href="https://www.google.com/maps/search/?api=1&query=' + x.p[0] + ',' + x.p[1] + '" target="_blank" rel="noopener">Cómo llegar ↗</a></div>');
   });
   if (FFM.vista && FFM.nodo === (UI.nodo + '|' + UI.nodos.join(','))) map.setView(FFM.vista[0], FFM.vista[1]);
