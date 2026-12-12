@@ -734,7 +734,7 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
 <div class="pop" id="pop"></div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <script>
 /* google.script.url de Apps Script → la dirección de la página (y lo guardado antes de entrar con Google) */
 var google = { script: { url: { getLocation: function (cb) { var p = {}; new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; });
@@ -5659,12 +5659,12 @@ function caretXY(ta, pos) {
 
 // ===================== 🧠 Grafo (como en Obsidian) =====================
 var GRAFO = { net: null, pos: {}, cargando: false, fallo: false };
-var VIS_URL = 'https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js';
+var VIS_URL = 'vis-network.min.js', VIS_SRI = 'sha384-yxKDWWf0wwdUj/gPeuL11czrnKFQROnLgY8ll7En9NYoXibgg3C6NK/UDHNtUgWJ';
 function cargaVis(cb) {
   if (window.vis && window.vis.Network) { cb(); return; }
   if (GRAFO.cargando) return;
   GRAFO.cargando = true;
-  var s = document.createElement('script'); s.src = VIS_URL;
+  var s = document.createElement('script'); s.src = VIS_URL; s.integrity = VIS_SRI;
   s.onload = function () { GRAFO.cargando = false; GRAFO.fallo = false; if (UI.vista === 'grafo') pintaLista(); };
   s.onerror = function () { GRAFO.cargando = false; GRAFO.fallo = true; s.remove(); if (UI.vista === 'grafo') pintaLista(); };
   document.head.appendChild(s);
@@ -8201,7 +8201,7 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '498fb857';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HAB_VER = '93c41cbf';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 

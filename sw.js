@@ -1,7 +1,7 @@
 /* 📲 Mis Tareas guardada en el dispositivo (service worker)
    - La página (index.html, habitos.html, iconos…) se sirve al momento desde la copia guardada y, a la vez,
      se pide la versión nueva a GitHub Pages. Si ha cambiado, se guarda y la app avisa: «Hay una versión nueva».
-   - Las librerías con versión fija (supabase-js@2.120.0, Leaflet…) se guardan una vez y ya no se piden.
+   - Las librerías (supabase.js y vis-network.min.js, en este mismo repo; Leaflet en unpkg) se guardan una vez y ya no se piden.
    - Los datos (Supabase) nunca pasan por aquí: siempre van directos. */
 var CACHE = 'mis-tareas-v1';
 
@@ -21,8 +21,10 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
 
-  // librerías de jsdelivr con versión fija: se guardan una vez
-  if (url.origin === 'https://cdn.jsdelivr.net' && /@\d+\.\d+\.\d+/.test(url.pathname)) {
+  // librerías con versión fija: se guardan una vez (las del repo no cambian sin cambiar su huella en build.js)
+  var fija = (url.origin === 'https://unpkg.com' && /@\d+\.\d+\.\d+/.test(url.pathname)) ||
+    (url.origin === self.location.origin && /\/(supabase\.js|vis-network\.min\.js)$/.test(url.pathname));
+  if (fija) {
     e.respondWith(caches.open(CACHE).then(function (c) {
       return c.match(req).then(function (r) {
         return r || fetch(req).then(function (n) { if (n.ok) c.put(req, n.clone()); return n; });
