@@ -4153,8 +4153,19 @@ function popEstFicha(el, id) {
 }
 // 🏷️ datos cortos que se ven en la fila de la ficha (restaurantes: dónde, zona, cocina, para, precio)
 var FILA_DATOS = [['Dónde', '🧭'], ['Zona', '📍'], ['Cocina', '🍳'], ['Para', '🍽️'], ['Precio', '💶']];
+// 🗺️ enlace a Google Maps de una ficha: su línea «Maps:», su ubicación, su dirección o, si no, su nombre y zona
+function mapsDe(t) {
+  var m = datoFicha(t, 'Maps'); if (/^https?:\/\//.test(m)) return m;
+  var u = ubicFicha(t); if (u) return 'https://www.google.com/maps/search/?api=1&query=' + u[0] + ',' + u[1];
+  var q = [datoFicha(t, 'Dirección') ? t.titulo + ', ' + datoFicha(t, 'Dirección') : t.titulo, datoFicha(t, 'Localidad'), datoFicha(t, 'Zona')].filter(Boolean).join(', ');
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+}
 function datosFila(t) {
-  return FILA_DATOS.map(function (x) { var v = datoFicha(t, x[0]); return v && v.length <= 40 ? '<span class="fdat" title="' + x[0] + '">' + x[1] + ' ' + esc(v) + '</span>' : ''; }).join('');
+  return FILA_DATOS.map(function (x) {
+    var v = datoFicha(t, x[0]); if (!v || v.length > 40) return '';
+    if (x[0] === 'Zona') return '<a class="fdat" href="' + esc(mapsDe(t)) + '" target="_blank" rel="noopener" data-link="1" title="Abrir en Google Maps" style="text-decoration:none;cursor:pointer">' + x[1] + ' ' + esc(v) + '</a>';
+    return '<span class="fdat" title="' + x[0] + '">' + x[1] + ' ' + esc(v) + '</span>';
+  }).join('');
 }
 function filaFicha(t, subs, ab) {
   var meta = [];
