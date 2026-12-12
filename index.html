@@ -193,6 +193,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard.drag{opacity:.4}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
+.ccard.ecan .ct{text-decoration:line-through;opacity:.7}.calley{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--tx2);margin:0 0 8px}.calley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
 .dpr{display:flex;gap:8px;align-items:flex-start;padding:4px 0}.dpr>b{font-size:12px;font-weight:600;color:var(--tx2);min-width:78px;padding-top:6px}.dpr .dpc{display:flex;flex-wrap:wrap;gap:5px;flex:1}
 .dpc .chip{cursor:pointer;font-size:12.5px;padding:4px 9px}.dpc .chip.dpon{background:var(--ac);border-color:var(--ac);color:#fff}.dpc .dpo{border:1px dashed var(--bd);border-radius:999px;padding:3px 9px;font-size:12.5px;width:110px;background:#fff}.dpr .dpi{flex:1;padding:6px 9px;border:1px solid var(--bd);border-radius:9px;font-size:13.5px}
@@ -5902,6 +5903,14 @@ function enCal(t) {
   if (q && !String(q).split(/\s+/).every(function (p) { return norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas + ' ' + (m ? m.titulo : '')).indexOf(p) >= 0; })) return false;
   return true;
 }
+// 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
+var EST_COL = { 'Confirmado': ['#16a34a', '✔ Confirmado'], 'Pendiente de confirmar': ['#f59e0b', '⏳ Pendiente'], 'Previsto': ['#f59e0b', '⏳ Pendiente'], 'Idea': ['#a78bfa', '💡 Idea'], 'Hecho': ['#9ca3af', '✅ Hecho'], 'Cancelado': ['#ef4444', '✖ Cancelado'] };
+function colEstado(t) { if (t.esPlan) return EST_COL.Hecho; var e = datoFicha(t, 'Estado'); return EST_COL[e] || null; }
+function leyendaCal(l) {
+  var vis = {}; l.forEach(function (t) { var c = colEstado(t); if (c) vis[c[1]] = c[0]; });
+  var ks = Object.keys(vis); if (!ks.length) return '';
+  return '<div class="calley">' + ks.map(function (k) { return '<span><i style="background:' + vis[k] + '"></i>' + k + '</span>'; }).join('') + '</div>';
+}
 function ordenCal(a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || (b.prioridad - a.prioridad) || (a.orden || 0) - (b.orden || 0); }
 function cardCal(t, conFecha) {
   if (t.esPlan) return cardPlan(t, conFecha);
@@ -5915,7 +5924,8 @@ function cardCal(t, conFecha) {
   if (t.foco) cm.push('<span>⭐</span>');
   if (t.repetir) cm.push('<span>🔁</span>');
   var hs = hijas(t.id); if (hs.length) cm.push('<span>☑ ' + hs.filter(function (s) { return s.estado === 'hecha'; }).length + '/' + hs.length + '</span>');
-  return '<div class="ccard' + (late ? ' late' : '') + '" data-cc="' + t.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="border-left-color:' + (t.prioridad ? p.c : '#CBD5E1') + '">' +
+  var ce = colEstado(t), ecan = datoFicha(t, 'Estado') === 'Cancelado';
+  return '<div class="ccard' + (late && !ce ? ' late' : '') + (ecan ? ' ecan' : '') + '" data-cc="' + t.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="border-left-color:' + (ce ? ce[0] + ';background:' + ce[0] + '14' : t.prioridad ? p.c : '#CBD5E1') + '"' + (ce ? ' title="' + ce[1] + '"' : '') + '>' +
     '<button class="chk" data-chk="' + t.id + '" title="Hecha"></button>' +
     '<div class="cmain" data-ed="' + t.id + '"><div class="ct">' + (m ? '<span style="color:var(--tx2)">↳ ' + esc(m.titulo) + ' · </span>' : '') + titHtml(t.titulo, '') + '</div>' + (cm.length ? '<div class="cm">' + cm.join('') + '</div>' : '') + '</div></div>';
 }
@@ -5929,6 +5939,7 @@ function pintaCalMes() {
   var MAXV = 3;
   var h = '<div class="calbar"><span class="ctit">🗓️ ' + ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][mm - 1] + ' ' + y + '</span>' + calModoBtns() +
     '<button class="mini" id="calP" title="Mes anterior">‹</button><button class="mini" id="calH">Este mes</button><button class="mini" id="calN" title="Mes siguiente">›</button></div>';
+  h += leyendaCal(tods.filter(function (t) { return t.fecha >= ini && t.fecha <= fin; }));
   var atr = m1 <= S.hoy ? tods.filter(function (t) { return !t.esPlan && t.fecha < S.hoy && t.fecha < ini; }) : [];
   if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas de antes de este mes · ' + atr.length + ' — están en la vista semanal (pestaña ⏰ Atrasadas)</div></div>';
   h += '<div class="calmes"><div class="cmhd">' + ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(function (d) { return '<span>' + d + '</span>'; }).join('') + '</div><div class="cmgrid">' + dias.map(function (f) {
@@ -5965,6 +5976,7 @@ function pintaCal() {
   var dias = []; for (var i = 0; i < 7; i++) dias.push(sumaDias(ini, i));
   var tit = (+ini.slice(8)) + (ini.slice(5, 7) !== fin.slice(5, 7) ? ' ' + MESES[+ini.slice(5, 7) - 1] : '') + ' – ' + (+fin.slice(8)) + ' ' + MESES[+fin.slice(5, 7) - 1] + ' ' + fin.slice(0, 4);
   var h = '<div class="calbar"><span class="ctit">🗓️ ' + tit + '</span>' + calModoBtns() + '<button class="mini" id="calP" title="Semana anterior">‹</button><button class="mini" id="calH">Esta semana</button><button class="mini" id="calN" title="Semana siguiente">›</button></div>';
+  h += leyendaCal(tods.filter(function (t) { return t.fecha >= ini && t.fecha <= fin; }));
   var atr = ini <= S.hoy ? tods.filter(function (t) { return !t.esPlan && t.fecha < S.hoy; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || ordenCal(a, b); }) : [];
   if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas · ' + atr.length + (DND_OK ? ' — arrástralas a un día' : '') + '</div><div class="ctl">' + atr.map(cardCal).join('') + '</div></div>';
   h += '<div class="calgrid">' + dias.map(function (f) {
