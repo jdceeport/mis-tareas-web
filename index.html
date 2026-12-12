@@ -193,6 +193,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard.drag{opacity:.4}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
+.ccard.plan{background:#F8FAFC;color:var(--tx2);border-left-color:#CBD5E1}.ccard.plan .pico{font-size:12px;min-width:17px;text-align:center}
 .ccard .cmain .ct{word-break:break-word}
 .ccard .cm{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;font-size:11px;color:var(--tx2)}
 .ccard .cm .ch{font-weight:700;color:var(--ac)}
@@ -3565,6 +3566,46 @@ function plantillaFicha(lid) {
     return c * 2 >= l.length;
   }).map(function (k) { return k + ': '; }).join('\n');
 }
+// 📅 planes ya hechos (fichas de «Agenda › Hechos»): su fecha está en la línea «Fecha: dd/mm/aaaa · hh:mm» de las notas
+// (una ficha no tiene fecha propia). Salen en la fila, ordenan la lista y se ven en el calendario, en gris.
+function fechaPlan(t) {
+  if (!esFicha(t)) return null;
+  var m = String(t.notas || '').match(/(?:^|\n)Fecha:[ \t]*(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ \t]*·[ \t]*(\d{1,2}):(\d{2}))?/);
+  if (!m) return null;
+  var d2 = function (x) { return ('0' + x).slice(-2); };
+  return { f: m[3] + '-' + d2(m[2]) + '-' + d2(m[1]), h: m[4] ? d2(m[4]) + ':' + m[5] : '' };
+}
+// lista «de planes»: la mayoría de sus fichas tienen fecha (así una compra suelta con «Fecha:» no sale en el calendario)
+var LPLAN_ = null;
+function listaDePlanes(lid) {
+  if (!lid) return false;
+  if (!LPLAN_ || LPLAN_.n !== S.tareas.length) LPLAN_ = { n: S.tareas.length, c: {} };
+  if (LPLAN_.c[lid] === undefined) {
+    var fs = S.tareas.filter(function (t) { return esFicha(t) && t.lista === lid; });
+    LPLAN_.c[lid] = fs.length > 0 && fs.filter(fechaPlan).length * 2 > fs.length;
+  }
+  return LPLAN_.c[lid];
+}
+function planDe(t) { return listaDePlanes(t.lista) ? fechaPlan(t) : null; }
+function planesCal() {
+  var q = norm(UI.q);
+  return S.tareas.filter(function (t) {
+    if (!planDe(t)) return false;
+    if (hayNodo() && !enNodo(t)) return false;
+    if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
+    if (UI.prio.length) return false;
+    if (q && !String(q).split(/\s+/).every(function (p) { return norm(t.titulo + ' ' + t.notas).indexOf(p) >= 0; })) return false;
+    return true;
+  }).map(function (t) { var p = planDe(t); return { id: t.id, titulo: t.titulo, fecha: p.f, hora: p.h, hora_fin: '', prioridad: 0, orden: t.orden || 0, padre: '', esPlan: true }; });
+}
+function cardPlan(t, conFecha) {
+  var cm = [];
+  if (t.hora) cm.push('<span class="ch">' + esc(t.hora) + '</span>');
+  else if (conFecha) cm.push('<span class="ch">' + esc(txtFecha(t.fecha)) + '</span>');
+  cm.push('<span>📇 plan hecho</span>');
+  return '<div class="ccard plan" title="Plan ya hecho (ficha de la Agenda)"><span class="pico">📅</span>' +
+    '<div class="cmain" data-ed="' + t.id + '"><div class="ct">' + titHtml(t.titulo, '') + '</div><div class="cm">' + cm.join('') + '</div></div></div>';
+}
 function hayFF() { UI.ff = UI.ff || {}; return FF_CLAVES.some(function (k) { return UI.ff[k]; }); }
 function pasaFF(t) {
   if (!esFicha(t) || !hayFF()) return true;
@@ -3652,7 +3693,11 @@ function listaDeFichas(lid) {
   return nf > 0 && nf > nt;
 }
 function ordenar(a, b) {
-  if (esFicha(a) && esFicha(b) && VISTAS_FECHA.indexOf(UI.vista) < 0) return String(a.titulo).localeCompare(String(b.titulo), 'es');
+  if (esFicha(a) && esFicha(b) && VISTAS_FECHA.indexOf(UI.vista) < 0) {
+    var pa = planDe(a), pb = planDe(b);
+    if (pa || pb) { if (!pa) return 1; if (!pb) return -1; var c = (pb.f + pb.h).localeCompare(pa.f + pa.h); if (c) return c; }   // 📅 planes: lo más reciente arriba
+    return String(a.titulo).localeCompare(String(b.titulo), 'es');
+  }
   if (esNota(a) || esNota(b)) { if (esNota(a) !== esNota(b)) return esNota(a) ? -1 : 1; return String(a.titulo).localeCompare(String(b.titulo), 'es'); }
   if (UI.vista === 'hechas') return String(b.completada).localeCompare(String(a.completada));
   if (UI.vista === 'espera') return (a.espera_reclamar || '9999').localeCompare(b.espera_reclamar || '9999') || (b.prioridad - a.prioridad);
@@ -3893,6 +3938,7 @@ function filaFicha(t, subs, ab) {
   var meta = [];
   if (codigo(t)) meta.push(chipCod(t));
   var vt = vtosDe(t), op = subs.filter(esOpcion), eleg = op.filter(function (s) { return s.elegido; })[0];
+  var pl = planDe(t); if (pl) meta.push('<span class="fbtn" title="Fecha del plan (línea «Fecha:» de las notas)">📅 ' + txtFecha(pl.f) + (pl.h ? ' · ' + pl.h : '') + '</span>');
   if (vt.length) { var f = vt[0].fecha, late = f < S.hoy; meta.push('<button class="fbtn ' + (late ? 'late' : f === S.hoy ? 'today' : '') + '" data-tog="' + t.id + '" title="Lo próximo que vence: ' + esc(vt[0].titulo) + '">📅 ' + txtFecha(f) + ' · ' + esc(vt[0].titulo.length > 32 ? vt[0].titulo.slice(0, 30) + '…' : vt[0].titulo) + '</button>'); }
   if (op.length) meta.push('<span class="fopc" title="Opciones de la comparativa">⚖️ ' + op.length + (eleg ? ' · ✓ ' + esc(eleg.titulo.length > 28 ? eleg.titulo.slice(0, 26) + '…' : eleg.titulo) : '') + '</span>');
   if (subs.length) meta.push('<span class="prog" data-tog="' + t.id + '" title="Vencimientos, pasos y opciones">' + (ab ? '▾' : '▸') + ' ' + subs.length + '</span>');
@@ -5722,6 +5768,7 @@ function enCal(t) {
 }
 function ordenCal(a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || (b.prioridad - a.prioridad) || (a.orden || 0) - (b.orden || 0); }
 function cardCal(t, conFecha) {
+  if (t.esPlan) return cardPlan(t, conFecha);
   var p = prioDe(t.prioridad), m = t.padre ? porId(t.padre) : null, late = t.fecha < S.hoy;
   var cm = [];
   if (t.hora) cm.push('<span class="ch">' + esc(txtHoras(t)) + '</span>');
@@ -5741,12 +5788,12 @@ function pintaCalMes() {
   if (!UI.calMes) UI.calMes = S.hoy.slice(0, 8) + '01';
   var m1 = UI.calMes, y = +m1.slice(0, 4), mm = +m1.slice(5, 7);
   var ult = new Date(y, mm, 0).getDate(), mfin = m1.slice(0, 8) + (ult < 10 ? '0' : '') + ult;
-  var ini = lunesDe(m1), fin = sumaDias(lunesDe(mfin), 6), tods = S.tareas.filter(enCal);
+  var ini = lunesDe(m1), fin = sumaDias(lunesDe(mfin), 6), tods = S.tareas.filter(enCal).concat(planesCal());
   var dias = []; for (var f = ini; f <= fin; f = sumaDias(f, 1)) dias.push(f);
   var MAXV = 3;
   var h = '<div class="calbar"><span class="ctit">🗓️ ' + ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][mm - 1] + ' ' + y + '</span>' + calModoBtns() +
     '<button class="mini" id="calP" title="Mes anterior">‹</button><button class="mini" id="calH">Este mes</button><button class="mini" id="calN" title="Mes siguiente">›</button></div>';
-  var atr = m1 <= S.hoy ? tods.filter(function (t) { return t.fecha < S.hoy && t.fecha < ini; }) : [];
+  var atr = m1 <= S.hoy ? tods.filter(function (t) { return !t.esPlan && t.fecha < S.hoy && t.fecha < ini; }) : [];
   if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas de antes de este mes · ' + atr.length + ' — están en la vista semanal (pestaña ⏰ Atrasadas)</div></div>';
   h += '<div class="calmes"><div class="cmhd">' + ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(function (d) { return '<span>' + d + '</span>'; }).join('') + '</div><div class="cmgrid">' + dias.map(function (f) {
     var l = tods.filter(function (t) { return t.fecha === f; }).sort(ordenCal);
@@ -5778,11 +5825,11 @@ function enlazaCalModo() {
 function pintaCal() {
   if (UI.calModo === 'mes') { pintaCalMes(); return; }
   if (!UI.calIni) UI.calIni = lunesDe(S.hoy);
-  var ini = UI.calIni, fin = sumaDias(ini, 6), tods = S.tareas.filter(enCal);
+  var ini = UI.calIni, fin = sumaDias(ini, 6), tods = S.tareas.filter(enCal).concat(planesCal());
   var dias = []; for (var i = 0; i < 7; i++) dias.push(sumaDias(ini, i));
   var tit = (+ini.slice(8)) + (ini.slice(5, 7) !== fin.slice(5, 7) ? ' ' + MESES[+ini.slice(5, 7) - 1] : '') + ' – ' + (+fin.slice(8)) + ' ' + MESES[+fin.slice(5, 7) - 1] + ' ' + fin.slice(0, 4);
   var h = '<div class="calbar"><span class="ctit">🗓️ ' + tit + '</span>' + calModoBtns() + '<button class="mini" id="calP" title="Semana anterior">‹</button><button class="mini" id="calH">Esta semana</button><button class="mini" id="calN" title="Semana siguiente">›</button></div>';
-  var atr = ini <= S.hoy ? tods.filter(function (t) { return t.fecha < S.hoy; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || ordenCal(a, b); }) : [];
+  var atr = ini <= S.hoy ? tods.filter(function (t) { return !t.esPlan && t.fecha < S.hoy; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || ordenCal(a, b); }) : [];
   if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas · ' + atr.length + (DND_OK ? ' — arrástralas a un día' : '') + '</div><div class="ctl">' + atr.map(cardCal).join('') + '</div></div>';
   h += '<div class="calgrid">' + dias.map(function (f) {
     var l = tods.filter(function (t) { return t.fecha === f; }).sort(ordenCal);
