@@ -193,6 +193,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard.drag{opacity:.4}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
+.estb{cursor:pointer;display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;vertical-align:2px;white-space:nowrap}
 #calTip{position:fixed;z-index:9999;pointer-events:none;max-width:320px;background:#1F2937;color:#fff;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}#calTip b{display:block;font-size:15.5px;margin-bottom:3px}#calTip .tl{opacity:.85}#calTip .te{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .ccard.ecan .ct{text-decoration:line-through;opacity:.7}.calley{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--tx2);margin:0 0 8px}.calley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
@@ -4124,6 +4125,29 @@ function filaFichaGrp(t) {
   if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off"></div>';
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
+// 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
+function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
+// tocar la etiqueta: elegir otro Estado (los que usan las fichas de su lista) sin abrir la ficha
+function popEstFicha(el, id) {
+  var t = porId(id); if (!t) return;
+  var fam = familiaLista(t.lista), cnt = {};
+  S.tareas.forEach(function (x) { if (!x.padre && fam[x.lista]) { var v = datoFicha(x, 'Estado'); if (v) cnt[v] = (cnt[v] || 0) + 1; } });
+  var op = Object.keys(cnt).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  if (op.some(function (x) { return DP_DEF.Estado.indexOf(x) >= 0; })) op = DP_DEF.Estado.concat(op.filter(function (x) { return DP_DEF.Estado.indexOf(x) < 0; }));
+  var cur = datoFicha(t, 'Estado'), pop = $('pop');
+  pop.innerHTML = op.map(function (v) { var c = EST_COL[v]; return '<button data-sfe="' + esc(v) + '"><i style="background:' + (c ? c[0] : '#64748B') + '"></i>' + esc(v) + (v === cur ? ' ✓' : '') + '</button>'; }).join('');
+  var r = el.getBoundingClientRect(), w = 200; pop.className = 'pop on';
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+  var top = r.bottom + 4, hh = op.length * 38 + 12; if (top + hh > window.innerHeight) top = Math.max(8, r.top - hh); pop.style.top = top + 'px';
+  pop.querySelectorAll('[data-sfe]').forEach(function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation(); cierraPop(); var v = b.dataset.sfe; if (v === cur) return;
+      t.notas = ponDato(t.notas, 'Estado', v); pintaLista();
+      run('guardarTarea', { id: t.id, notas: t.notas }).then(setData);
+      toast('🏷️ ' + t.titulo.slice(0, 30) + ' → ' + v);
+    };
+  });
+}
 function filaFicha(t, subs, ab) {
   var meta = [];
   if (codigo(t)) meta.push(chipCod(t));
@@ -4143,7 +4167,7 @@ function filaFicha(t, subs, ab) {
   }
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="fpw" data-ed="' + t.id + '">' + portadaHtml(t, 'fpor') + '</span>') +
-    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titHtml(t.titulo) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
+    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titHtml(t.titulo) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
     '<span class="acts"><button class="act" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // 🔹 opción de una comparativa: miniatura, título y ✓ si es la elegida
@@ -4217,7 +4241,7 @@ document.addEventListener('click', function (ev) {
     alternaSel(fsel.dataset.id);
     return;
   }
-  var el = ev.target.closest('.tab[data-v],[data-p],[data-e],[data-clear],[data-chk],[data-tog],[data-dot],[data-star],[data-est],[data-fh],[data-pos],[data-tm],[data-caladd],[data-addsub],[data-del],[data-etq],[data-arc],[data-cal],[data-nota],[data-lst],[data-mad],[data-indep],[data-elg],[data-ed],[data-link]');
+  var el = ev.target.closest('.tab[data-v],[data-p],[data-e],[data-clear],[data-chk],[data-tog],[data-dot],[data-star],[data-est],[data-fest],[data-fh],[data-pos],[data-tm],[data-caladd],[data-addsub],[data-del],[data-etq],[data-arc],[data-cal],[data-nota],[data-lst],[data-mad],[data-indep],[data-elg],[data-ed],[data-link]');
   if (!el) { if (!ev.target.closest('.pop') && Date.now() - POP_DOWN > 600) cierraPop(); return; }
   var d = el.dataset;
   if (d.link) return;                     // abre el enlace sin abrir la ficha
@@ -4236,6 +4260,7 @@ document.addEventListener('click', function (ev) {
   if (d.indep) { ev.stopPropagation(); var ti = porId(d.indep), tt = ti ? ti.titulo : ''; if (hazSubtareas([d.indep], '')) toast('⬆️ «' + tt + '» ahora es una tarea'); return; }
   if (d.etq) { ev.stopPropagation(); popEtiq(el, d.etq); return; }
   if (d.est) { ev.stopPropagation(); popEstado(el, d.est); return; }
+  if (d.fest) { ev.stopPropagation(); popEstFicha(el, d.fest); return; }
   if (d.fh) { ev.stopPropagation(); popFecha(el, d.fh); return; }
   if (d.pos) { ev.stopPropagation(); popPosponer(el, [d.pos]); return; }
   if (d.tm) { ev.stopPropagation(); popTiempo(el, d.tm); return; }
@@ -5959,7 +5984,7 @@ function enCal(t) {
   return true;
 }
 // 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
-var EST_COL = { 'Confirmado': ['#16a34a', '✔ Confirmado'], 'Pendiente de confirmar': ['#f59e0b', '⏳ Pendiente'], 'Previsto': ['#f59e0b', '⏳ Pendiente'], 'Idea': ['#a78bfa', '💡 Idea'], 'Hecho': ['#9ca3af', '✅ Hecho'], 'Cancelado': ['#ef4444', '✖ Cancelado'] };
+var EST_COL = { 'Confirmado': ['#16a34a', '✔ Confirmado'], 'Pendiente de confirmar': ['#f59e0b', '⏳ Pendiente'], 'Previsto': ['#f59e0b', '⏳ Pendiente'], 'Idea': ['#a78bfa', '💡 Idea'], 'Hecho': ['#9ca3af', '✅ Hecho'], 'Cancelado': ['#ef4444', '✖ Cancelado'], 'Probado': ['#16a34a', '✅ Probado'], 'Quiero probar': ['#7c3aed', '🛒 Quiero probar'] };
 function colEstado(t) { if (t.esPlan) return EST_COL.Hecho; var e = datoFicha(t, 'Estado'); return EST_COL[e] || null; }
 function leyendaCal(l) {
   var vis = {}; l.forEach(function (t) { var c = colEstado(t); if (c) vis[c[1]] = c[0]; });
