@@ -3134,12 +3134,15 @@ function aplicarCambio_(tabla, ev) {
     st.rows.splice(id, 1); st.ids.splice(id, 1); delete st.orig[kd]; return true;
   }
   var row = ev.new || {};
-  var fila = st.cab.map(function (c) { return dbACelda_(row[c], def.tipos[c] || 'text'); });
+  // ⚠️ Supabase no manda las columnas largas que no han cambiado (p. ej. notas de más de ~2 KB):
+  // si una columna no viene en el aviso, se conserva la que ya teníamos (si no, la nota se quedaría vacía)
+  var k0 = String(row[pk] == null ? '' : row[pk]).trim(), i = busca(k0), prev = i >= 0 ? st.rows[i] : null;
+  var fila = st.cab.map(function (c, n) { return (prev && !(c in row)) ? prev[n] : dbACelda_(row[c], def.tipos[c] || 'text'); });
   var o = dbFilaABase_(nombre, st.cab, fila); if (!o) return false;
   var k = def.pk ? String(o[def.pk]) : String(row.id);
   var ser = JSON.stringify(o);
   if (st.orig[k] === ser) return false;                                  // es lo mismo que ya tenemos (lo guardamos nosotros)
-  var i = busca(k);
+  if (k !== k0) i = busca(k);
   if (i >= 0) st.rows[i] = fila; else { st.rows.push(fila); st.ids.push(def.pk ? null : row.id); }
   st.orig[k] = ser;
   return true;
