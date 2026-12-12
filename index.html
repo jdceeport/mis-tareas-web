@@ -3657,6 +3657,8 @@ function camposDe(ed) {
     .sort(function (a, b) { return pos[a] / cnt[a] - pos[b] / cnt[b]; }).slice(0, 9).map(function (k) {
       var vs = vals[k] || [], multi = /qui[eé]n/i.test(k) || (vs.some(function (v) { return /, /.test(v); }) && !vs.some(function (v) { return /\d/.test(v); }));
       var fr = {}; vs.forEach(function (v) { (multi ? v.split(/\s*,\s*/) : [v]).forEach(function (x) { x = x.trim(); if (x) fr[x] = (fr[x] || 0) + 1; }); });
+      var DRE = /^\d{1,2}\/\d{1,2}\/\d{4}/;
+      if (vs.length && vs.filter(function (v) { return DRE.test(v); }).length * 2 > vs.length) return { k: k, fecha: true };
       var enl = vs.length && vs.filter(function (v) { return /^\[\[.*\]\]$/.test(v); }).length * 2 > vs.length;
       var op = Object.keys(fr).sort(function (a, b) { return fr[b] - fr[a]; });
       if (/qui[eé]n va/i.test(k)) op = DP_FAM.concat(op.filter(function (x) { return DP_FAM.indexOf(x) < 0; }));
@@ -3694,7 +3696,11 @@ function pintaDP() {
   cs.forEach(function (c, ci) {
     var v = d[c.k] || '', sel = c.multi ? v.split(/\s*,\s*/).filter(Boolean) : [v];
     h += '<div class="dpr"><b>' + esc(c.k) + '</b>';
-    if (c.chips) {
+    if (c.fecha) {
+      var fm = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*·\s*(\d{1,2}):(\d{2}))?/), d2 = function (x) { return ('0' + x).slice(-2); };
+      h += '<div class="dpc"><input type="date" class="dpi" style="flex:0 1 170px" data-dpf="' + ci + '" value="' + (fm ? fm[3] + '-' + d2(fm[2]) + '-' + d2(fm[1]) : '') + '">' +
+        '<input type="time" class="dpi" style="flex:0 1 110px" data-dph="' + ci + '" value="' + (fm && fm[4] ? d2(fm[4]) + ':' + fm[5] : '') + '"></div>';
+    } else if (c.chips) {
       var op = c.op.slice(); sel.forEach(function (x) { if (x && op.indexOf(x) < 0) op.push(x); });
       h += '<div class="dpc">' + op.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' dpon' : '') + '" data-dpk="' + ci + '" data-dpv="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
         '<input class="dpo" data-dpo="' + ci + '" placeholder="＋ otro"></div>';
@@ -3722,6 +3728,12 @@ function pintaDP() {
       var cur = ED.dp[c.k] || '';
       if (c.multi) { var l = cur.split(/\s*,\s*/).filter(Boolean); if (l.indexOf(x) < 0) l.push(x); pon(c, l.join(', ')); } else pon(c, x);
       pintaDP();
+    };
+  });
+  box.querySelectorAll('[data-dpf],[data-dph]').forEach(function (i) {
+    i.onchange = function () {
+      var ci = i.dataset.dpf || i.dataset.dph, f = box.querySelector('[data-dpf="' + ci + '"]').value, hh = box.querySelector('[data-dph="' + ci + '"]').value;
+      pon(cs[+ci], f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) + (hh ? ' · ' + hh : '') : '');
     };
   });
   box.querySelectorAll('[data-dpt]').forEach(function (i) {
