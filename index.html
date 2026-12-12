@@ -3643,11 +3643,13 @@ function pintaMapaFF(lista) {
   el.onclick = function (e) { var b = e.target.closest('[data-ffed]'); if (b) { e.stopPropagation(); editar(b.dataset.ffed); } };
   setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
 }
-// una lista «de fichas»: tiene alguna ficha y ninguna tarea normal (al crear algo ahí, sale como ficha)
+// una lista «de fichas»: tiene más fichas que tareas normales (al crear algo ahí, sale como ficha)
 function listaDeFichas(lid) {
   if (!lid) return false;
   var ts = S.tareas.filter(function (t) { return !t.padre && t.lista === lid && t.estado !== 'hecha'; });
-  return ts.some(esFicha) && ts.every(function (t) { return esFicha(t) || esNota(t); });
+  // basta con que haya más fichas que tareas normales (una tarea suelta no cambia lo que se crea ahí)
+  var nf = ts.filter(esFicha).length, nt = ts.filter(function (t) { return !esFicha(t) && !esNota(t); }).length;
+  return nf > 0 && nf > nt;
 }
 function ordenar(a, b) {
   if (esFicha(a) && esFicha(b) && VISTAS_FECHA.indexOf(UI.vista) < 0) return String(a.titulo).localeCompare(String(b.titulo), 'es');
@@ -6046,6 +6048,8 @@ function conDefectos(t) {
   if (UI.vista === 'curso') o.estado = 'en_curso';
   o.foco = !!t.foco || UI.vista === 'foco';
   var la = listaActual(); if (la) o.lista = la;
+  // 📇 en una lista de fichas (restaurantes…), lo que escribes arriba se crea como ficha, con sus líneas para rellenar
+  if (la && UI.vista !== 'notas' && !t.quien && UI.vista !== 'espera' && listaDeFichas(la)) return Object.assign(o, { tipo: 'ficha', notas: plantillaFicha(la), fecha: '', hora: '', hora_fin: '', repetir: '', foco: false });
   if (UI.vista === 'notas') return Object.assign(o, { tipo: 'nota', fecha: '', hora: '', hora_fin: '', repetir: '', foco: false, prioridad: 0 });
   if (t.quien || UI.vista === 'espera') {
     var conocido = personasEspera().find(function (p) { return norm(p) === norm(t.quien || ''); });
@@ -6823,7 +6827,7 @@ function enlazaEd() {
   $('eX').onclick = cierraEd;
   if ($('ePlG')) $('ePlG').onclick = function () { guardarEd(true).then(function (id) { var t = porId(id); var nom = prompt('Nombre de la plantilla:', t ? t.titulo : ''); if (nom === null) return; cierraEd(); toast('📋 Guardando plantilla…'); run('guardarComoPlantilla', id, nuevoIdCli(), nom.trim()).then(function (d) { setData(d); toast('📋 Plantilla «' + (nom.trim() || t.titulo) + '» guardada'); }); }); };
   if ($('ePlUsa')) $('ePlUsa').onclick = function () { var id = ED.id; guardarEd(true).then(function () { cierraEd(); usaPlantilla(id); }); };
-  if ($('eTipo')) $('eTipo').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.tipo = b.dataset.v; if (ED.tipo === 'ficha' && !ED.id && !ED.padre && !String(ED.notas || '').trim()) ED.notas = plantillaFicha(ED.lista); pintaEd(); }; });
+  if ($('eTipo')) $('eTipo').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.tipo = b.dataset.v; if (ED.tipo === 'ficha' && !ED.padre &&!String(ED.notas || '').trim()) ED.notas = plantillaFicha(ED.lista); pintaEd(); }; });
   if ($('eElg')) $('eElg').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.elegido = b.dataset.v === '1'; pintaEd(); }; });
   enlazaHoras();
   $('eP').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.prioridad = +b.dataset.v; pintaEd(); }; });
