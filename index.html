@@ -1251,7 +1251,7 @@ function guardarTarea_(t) {
   if (!n.fase) n.tablero = '';
   else if (!n.tablero) n.tablero = tableroInicial_();
   if (t.lista !== undefined) n.lista = String(t.lista || '').trim();
-  if (CONF.familia && !prev && !n.padre && !n.lista) n.lista = famListaDef_();   // 👨‍👩‍👧 la familia solo puede escribir en lo compartido
+  if (typeof CONF !== 'undefined' && CONF.familia && !prev && !n.padre && !n.lista) n.lista = famListaDef_();   // 👨‍👩‍👧 la familia solo puede escribir en lo compartido
   if (t.tipo !== undefined) {
     const tv = String(t.tipo || ''), mf = n.padre ? filas.find(f => String(f.id) === String(n.padre)) : null;
     // 📇 una ficha puede ir suelta o como opción dentro de otra ficha (comparativa)
@@ -1750,7 +1750,7 @@ function listas_() {
     padre: normTexto_(l.padre).trim(), orden: Number(l.orden) || 0, color: normTexto_(l.color), clickup_id: normTexto_(l.clickup_id)
   })).filter(l => l.id && l.nombre).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
   // 👨‍👩‍👧 la familia solo recibe lo compartido: lo que cuelga de algo que no ve se pinta arriba del todo (solo en pantalla)
-  if (CONF.familia) { const ids = {}; r.forEach(l => ids[l.id] = 1); r.forEach(l => { if (!ids[l.padre]) l.padre = ''; }); }
+  if (typeof CONF !== 'undefined' && CONF.familia) { const ids = {}; r.forEach(l => ids[l.id] = 1); r.forEach(l => { if (!ids[l.padre]) l.padre = ''; }); }
   return r;
 }
 /* 👨‍👩‍👧 Dónde va una tarea nueva de la familia que no dice lista: la lista abierta o la primera compartida */
