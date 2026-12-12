@@ -193,6 +193,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard.drag{opacity:.4}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
+#calTip{position:fixed;z-index:9999;pointer-events:none;max-width:320px;background:#1F2937;color:#fff;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}#calTip b{display:block;font-size:15.5px;margin-bottom:3px}#calTip .tl{opacity:.85}#calTip .te{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .ccard.ecan .ct{text-decoration:line-through;opacity:.7}.calley{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--tx2);margin:0 0 8px}.calley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
 .dpr{display:flex;gap:8px;align-items:flex-start;padding:4px 0}.dpr>b{font-size:12px;font-weight:600;color:var(--tx2);min-width:78px;padding-top:6px}.dpr .dpc{display:flex;flex-wrap:wrap;gap:5px;flex:1}
@@ -3621,7 +3622,7 @@ function cardPlan(t, conFecha) {
   if (t.hora) cm.push('<span class="ch">' + esc(t.hora) + '</span>');
   else if (conFecha) cm.push('<span class="ch">' + esc(txtFecha(t.fecha)) + '</span>');
   cm.push('<span>📇 plan hecho</span>');
-  return '<div class="ccard plan" title="Plan ya hecho (ficha de la Agenda)"><span class="pico">📅</span>' +
+  return '<div class="ccard plan"><span class="pico">📅</span>' +
     '<div class="cmain" data-ed="' + t.id + '"><div class="ct">' + titHtml(t.titulo, '') + '</div><div class="cm">' + cm.join('') + '</div></div></div>';
 }
 // 🧩 datos de la tarea o ficha («Tipo: …», «Quién va: …»…): los que usan las demás de su lista, para elegir con un toque
@@ -5911,6 +5912,30 @@ function leyendaCal(l) {
   var ks = Object.keys(vis); if (!ks.length) return '';
   return '<div class="calley">' + ks.map(function (k) { return '<span><i style="background:' + vis[k] + '"></i>' + k + '</span>'; }).join('') + '</div>';
 }
+// 🏷️ al pasar el ratón por un evento del calendario: su nombre completo, grande, con hora, estado, lugar y quién va
+function tipCal(c) {
+  var id = c.dataset.cc || (c.querySelector('[data-ed]') || {}).dataset.ed, t = porId(id); if (!t) return '';
+  var pl = planDe(t), ce = pl ? EST_COL.Hecho : colEstado(t), m = t.padre ? porId(t.padre) : null;
+  var f = pl ? pl.f : t.fecha, hh = pl ? pl.h : (t.hora ? txtHoras(t) : '');
+  var ls = [];
+  if (f) ls.push('📅 ' + txtFecha(f) + (hh ? ' · ' + hh : ''));
+  ['Lugar', 'Restaurante', 'Quién va', 'Con quién'].forEach(function (k) { var v = datoFicha(t, k); if (v) ls.push((k === 'Lugar' || k === 'Restaurante' ? '📍 ' : '👥 ') + v.replace(/\[\[|\]\]/g, '')); });
+  return '<b>' + esc(t.titulo) + '</b>' + (m ? '<div class="tl">↳ ' + esc(m.titulo) + '</div>' : '') + ls.map(function (x) { return '<div class="tl">' + esc(x) + '</div>'; }).join('') +
+    (ce ? '<span class="te" style="background:' + ce[0] + '">' + esc(pl ? '✅ Plan hecho' : ce[1]) + '</span>' : '');
+}
+(function () {
+  if (!window.matchMedia || !matchMedia('(hover: hover)').matches) return;   // solo con ratón
+  var tip = null, act = null;
+  var pon = function (e) { var x = e.clientX + 14, y = e.clientY + 16, w = tip.offsetWidth, hh = tip.offsetHeight; if (x + w > innerWidth - 8) x = e.clientX - w - 12; if (y + hh > innerHeight - 8) y = e.clientY - hh - 12; tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px'; };
+  document.addEventListener('mouseover', function (e) {
+    var c = e.target.closest && e.target.closest('.ccard');
+    if (c === act) return; act = c;
+    if (!tip) { tip = document.createElement('div'); tip.id = 'calTip'; document.body.appendChild(tip); }
+    var h = c ? tipCal(c) : ''; tip.innerHTML = h; tip.style.display = h ? 'block' : 'none'; if (h) pon(e);
+  });
+  document.addEventListener('mousemove', function (e) { if (act && tip && tip.style.display === 'block') pon(e); });
+  ['scroll', 'mousedown', 'dragstart'].forEach(function (ev) { document.addEventListener(ev, function () { if (tip) tip.style.display = 'none'; act = null; }, true); });
+})();
 function ordenCal(a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || (b.prioridad - a.prioridad) || (a.orden || 0) - (b.orden || 0); }
 function cardCal(t, conFecha) {
   if (t.esPlan) return cardPlan(t, conFecha);
@@ -5925,7 +5950,7 @@ function cardCal(t, conFecha) {
   if (t.repetir) cm.push('<span>🔁</span>');
   var hs = hijas(t.id); if (hs.length) cm.push('<span>☑ ' + hs.filter(function (s) { return s.estado === 'hecha'; }).length + '/' + hs.length + '</span>');
   var ce = colEstado(t), ecan = datoFicha(t, 'Estado') === 'Cancelado';
-  return '<div class="ccard' + (late && !ce ? ' late' : '') + (ecan ? ' ecan' : '') + '" data-cc="' + t.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="border-left-color:' + (ce ? ce[0] + ';background:' + ce[0] + '14' : t.prioridad ? p.c : '#CBD5E1') + '"' + (ce ? ' title="' + ce[1] + '"' : '') + '>' +
+  return '<div class="ccard' + (late && !ce ? ' late' : '') + (ecan ? ' ecan' : '') + '" data-cc="' + t.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="border-left-color:' + (ce ? ce[0] + ';background:' + ce[0] + '14' : t.prioridad ? p.c : '#CBD5E1') + '">' +
     '<button class="chk" data-chk="' + t.id + '" title="Hecha"></button>' +
     '<div class="cmain" data-ed="' + t.id + '"><div class="ct">' + (m ? '<span style="color:var(--tx2)">↳ ' + esc(m.titulo) + ' · </span>' : '') + titHtml(t.titulo, '') + '</div>' + (cm.length ? '<div class="cm">' + cm.join('') + '</div>' : '') + '</div></div>';
 }
