@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#4F46E5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <style>
 .entrada{position:fixed;inset:0;z-index:200;background:var(--bg,#F6F7FB);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:inherit}
@@ -734,7 +734,7 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
 <div class="pop" id="pop"></div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script>
 /* google.script.url de Apps Script → la dirección de la página (y lo guardado antes de entrar con Google) */
 var google = { script: { url: { getLocation: function (cb) { var p = {}; new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; });
@@ -2868,30 +2868,79 @@ function dbStore_(nombre) {
 }
 var ID_SEQ_ = 0;
 function idNuevoNum_() { ID_SEQ_ = (ID_SEQ_ + 1) % 1000; var ms = (typeof performance !== 'undefined' && performance.timeOrigin) ? Math.round(performance.timeOrigin + performance.now()) : Date.now(); return ms * 1000 + ID_SEQ_; }
-/* Prepara (sin enviar todavía) lo que ha cambiado: filas nuevas o cambiadas y filas borradas */
+/* Igual que el de BaseDatos.gs, pero guarda también las celdas de cada fila tal como llegaron (snap):
+   así, al guardar, se ve enseguida qué filas no han cambiado sin tener que convertirlas todas */
+function dbMeter_(nombre, filasBase) {
+  var def = DB_DEF_[nombre], cab = HOJAS[nombre].slice();
+  var st = { cab: cab, rows: [], ids: [], orig: {}, snap: {} };
+  (filasBase || []).forEach(function (r) {
+    var fila = cab.map(function (c) { return dbACelda_(r[c], def.tipos[c] || 'text'); });
+    st.rows.push(fila);
+    var k = def.pk ? String(r[def.pk]) : String(r.id);
+    st.ids.push(def.pk ? null : r.id);
+    var o = dbFilaABase_(nombre, cab, fila);
+    if (o) { st.orig[k] = JSON.stringify(o); st.snap[k] = fila.slice(); }
+  });
+  DB_[nombre] = st;
+}
+function igualFila_(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+/* Lo que acabamos de guardar: cuando el tiempo real nos devuelve ese mismo cambio («eco»), se ignora.
+   Si no, un eco atrasado podría devolver una tarea a como estaba antes del último clic. */
+var ENVIADO_ = {};
+function apuntaEnviado_(tabla, k, ser) {
+  var ahora = Date.now(), key = tabla + '|' + k;
+  var L = (ENVIADO_[key] || []).filter(function (x) { return ahora - x.t < 60000; });
+  L.push({ ser: ser, t: ahora }); ENVIADO_[key] = L;
+}
+function esEco_(tabla, k, ser) {
+  var key = tabla + '|' + k, L = ENVIADO_[key]; if (!L) return false;
+  for (var i = 0; i < L.length; i++) if (L[i].ser === ser) { L.splice(0, i + 1); if (!L.length) delete ENVIADO_[key]; return true; }
+  return false;
+}
+/* Prepara (sin enviar todavía) lo que ha cambiado: filas nuevas, filas cambiadas (solo las columnas que cambian) y filas borradas.
+   Enviar solo las columnas cambiadas evita pisar lo que otro dispositivo haya cambiado en otras columnas de la misma fila. */
 function dbFlush_() {
   Object.keys(DB_).forEach(function (nombre) {
     var st = DB_[nombre], def = DB_DEF_[nombre];
     if (!st || st.local || !def.tabla) return;
-    var pk = def.pk || 'id', ahora = {}, upserts = [], vistos = {};
+    if (!st.snap) st.snap = {};
+    var pk = def.pk || 'id', cPk = def.pk ? st.cab.indexOf(def.pk) : -1;
+    var ahora = {}, snap = {}, upserts = [], parches = [], vistos = {};
     st.rows.forEach(function (fila, i) {
-      var o = dbFilaABase_(nombre, st.cab, fila);
-      if (!o) return;
-      var k;
-      if (def.pk) { k = o[def.pk]; if (vistos[k]) return; }
-      else {
+      var o, k;
+      if (def.pk) {
+        k = String(fila[cPk] == null ? '' : fila[cPk]).trim();
+        if (k && st.orig[k] !== undefined && igualFila_(fila, st.snap[k])) {   // ⚡ no ha cambiado: no hace falta convertirla
+          if (vistos[k]) return;
+          vistos[k] = 1; ahora[k] = st.orig[k]; snap[k] = st.snap[k]; return;
+        }
+        o = dbFilaABase_(nombre, st.cab, fila); if (!o) return;
+        k = o[def.pk]; if (vistos[k]) return;
+      } else {
+        o = dbFilaABase_(nombre, st.cab, fila); if (!o) return;
         if (st.ids[i] === null || st.ids[i] === undefined || st.ids[i] === '' || vistos[String(st.ids[i])]) st.ids[i] = idNuevoNum_();
         k = String(st.ids[i]); o = Object.assign({ id: st.ids[i] }, o);
       }
       vistos[k] = 1;
       var ser = JSON.stringify(def.pk ? o : Object.assign({}, o, { id: undefined }));
-      ahora[k] = ser;
-      if (st.orig[k] !== ser) upserts.push(o);
+      ahora[k] = ser; snap[k] = fila.slice();
+      if (st.orig[k] === ser) return;
+      if (def.pk && st.orig[k] !== undefined) {               // ya existía: solo las columnas que han cambiado
+        var antes = JSON.parse(st.orig[k]), cambios = {}, hay = false;
+        Object.keys(o).forEach(function (c) { if (JSON.stringify(o[c]) !== JSON.stringify(antes[c])) { cambios[c] = o[c]; hay = true; } });
+        if (hay) parches.push({ k: k, cambios: cambios });
+      } else upserts.push(o);
+      apuntaEnviado_(def.tabla, k, ser);
     });
     var borrar = Object.keys(st.orig).filter(function (k) { return ahora[k] === undefined; });
     if (upserts.length) SALIDA_.push({ tabla: def.tabla, tipo: 'upsert', pk: pk, filas: upserts });
+    if (parches.length) SALIDA_.push({ tabla: def.tabla, tipo: 'parche', pk: pk, filas: parches, texto: !!def.pk });
     if (borrar.length) SALIDA_.push({ tabla: def.tabla, tipo: 'borrar', pk: pk, claves: borrar, texto: !!def.pk });
-    st.orig = ahora;
+    st.orig = ahora; st.snap = snap;
   });
 }
 /* Mete en la copia en memoria un campo que ya está guardado en Supabase (no hace falta volver a enviarlo) */
@@ -2902,7 +2951,7 @@ function ponerYaGuardado_(nombre, id, campo, valor) {
     if (String(st.rows[i][cI]) !== String(id)) continue;
     if (String(st.rows[i][cC]) === String(valor)) return false;
     st.rows[i][cC] = valor;
-    var o = dbFilaABase_(nombre, st.cab, st.rows[i]); if (o) st.orig[String(id)] = JSON.stringify(o);
+    var o = dbFilaABase_(nombre, st.cab, st.rows[i]); if (o) { st.orig[String(id)] = JSON.stringify(o); if (st.snap) st.snap[String(id)] = st.rows[i].slice(); }
     return true;
   }
   return false;
@@ -2941,7 +2990,9 @@ function ayudante_(acciones) {
 }
 /* Encargos en segundo plano (después de guardar): el evento de Calendar de cada tarea, archivos a la papelera… */
 function hacerTrabajos_(lista) {
-  if (CONF.familia) return Promise.resolve();   // 👨‍👩‍👧 Calendar y Drive son los de Juan Diego
+  // 👨‍👩‍👧 Calendar y Drive son los de Juan Diego; los archivos de Storage de un adjunto que borra la familia sí se borran
+  if (CONF.familia) lista = lista.filter(function (x) { return x.accion === 'storageBorrar'; });
+  if (!lista.length) return Promise.resolve();
   var vistos = {}, acciones = [];
   for (var i = lista.length - 1; i >= 0; i--) {            // de cada tarea, solo el último encargo
     var a = lista[i], k = a.accion + '|' + (a.id || a.evento_id || a.file_id);
@@ -3047,6 +3098,16 @@ function cargar_(nombres, fresco) {
 function recargarTodo_() { DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = false; return cargar_(DB_PRECARGA_, true); }
 
 /* ---------- Guardar en Supabase lo preparado por dbFlush_ ---------- */
+function listaIn_(claves, texto) {
+  var l = texto ? claves.map(function (v) { return '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',') : claves.join(',');
+  return encodeURIComponent('(' + l + ')');
+}
+function enParalelo_(tareas, n) {   // ejecuta las peticiones de n en n
+  var i = 0;
+  function sig() { if (i >= tareas.length) return Promise.resolve(); var t = tareas[i++]; return t().then(sig); }
+  var ps = []; for (var j = 0; j < Math.min(n, tareas.length); j++) ps.push(sig());
+  return Promise.all(ps);
+}
 function enviar_() {
   var lista = SALIDA_; SALIDA_ = [];
   var p = Promise.resolve();
@@ -3055,10 +3116,20 @@ function enviar_() {
       for (var i = 0; i < x.filas.length; i += 500) (function (trozo) {
         p = p.then(function () { return rest_('POST', x.tabla + '?on_conflict=' + x.pk, trozo, { Prefer: 'resolution=merge-duplicates,return=minimal' }); });
       })(x.filas.slice(i, i + 500));
+    } else if (x.tipo === 'parche') {
+      // las filas con el mismo cambio (p. ej. varias tareas marcadas como hechas a la vez) van en una sola petición
+      var grupos = {}, tareas = [];
+      x.filas.forEach(function (f) { var g = JSON.stringify(f.cambios); (grupos[g] || (grupos[g] = { cambios: f.cambios, claves: [] })).claves.push(f.k); });
+      Object.keys(grupos).forEach(function (g) {
+        var G = grupos[g];
+        for (var i = 0; i < G.claves.length; i += 50) (function (trozo) {
+          tareas.push(function () { return rest_('PATCH', x.tabla + '?' + x.pk + '=in.' + listaIn_(trozo, x.texto), G.cambios, { Prefer: 'return=minimal' }); });
+        })(G.claves.slice(i, i + 50));
+      });
+      p = p.then(function () { return enParalelo_(tareas, 4); });
     } else {
       for (var j = 0; j < x.claves.length; j += 50) (function (trozo) {
-        var l = x.texto ? trozo.map(function (v) { return '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',') : trozo.join(',');
-        p = p.then(function () { return rest_('DELETE', x.tabla + '?' + x.pk + '=in.' + encodeURIComponent('(' + l + ')'), undefined, { Prefer: 'return=minimal' }); });
+        p = p.then(function () { return rest_('DELETE', x.tabla + '?' + x.pk + '=in.' + listaIn_(trozo, x.texto), undefined, { Prefer: 'return=minimal' }); });
       })(x.claves.slice(j, j + 50));
     }
   });
@@ -3101,7 +3172,10 @@ function ejecutar_(fn, args, reintento) {
     }
     var asincrono = r && typeof r.then === 'function';
     return (asincrono ? r : Promise.resolve(r)).then(function (x) { r = x; }, function (e) { error = error || e; }).then(function () {
-      try { dbFlush_(); } catch (e) {}
+      // ha fallado a medias: no se guarda nada (podría quedar a medio hacer) y la próxima vez se vuelve a leer todo de Supabase
+      if (error) { SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true; throw error; }
+      try { dbFlush_(); }
+      catch (e) { SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true; throw new Error('No se ha podido preparar el guardado: ' + (e && e.message ? e.message : e)); }
       var trabajos = TRABAJOS_; TRABAJOS_ = [];
       return enviar_().then(function () {
         if (trabajos.length) enFila_(function () { return hacerTrabajos_(trabajos); });
@@ -3141,29 +3215,83 @@ function aplicarCambio_(tabla, ev) {
   var o = dbFilaABase_(nombre, st.cab, fila); if (!o) return false;
   var k = def.pk ? String(o[def.pk]) : String(row.id);
   var ser = JSON.stringify(o);
-  if (st.orig[k] === ser) return false;                                  // es lo mismo que ya tenemos (lo guardamos nosotros)
+  var eco = esEco_(def.tabla, k, ser);                                   // es un cambio nuestro que vuelve (aunque ya hayamos hecho otro después)
+  if (eco || st.orig[k] === ser) return false;                           // o es lo mismo que ya tenemos
   if (k !== k0) i = busca(k);
   if (i >= 0) st.rows[i] = fila; else { st.rows.push(fila); st.ids.push(def.pk ? null : row.id); }
-  st.orig[k] = ser;
+  st.orig[k] = ser; if (st.snap) st.snap[k] = fila.slice();
   return true;
 }
-var CAMBIO_T_ = null;
+var CAMBIO_T_ = null, CANAL_OK_ = false, CANAL_YA_ = false;
+function avisaCambio_() { if (AL_CAMBIAR_) { clearTimeout(CAMBIO_T_); CAMBIO_T_ = setTimeout(AL_CAMBIAR_, 400); } }
 function escuchar_() {
   var canal = SB.channel('mis-tareas');
   Object.keys(TABLA_A_HOJA_).filter(function (t) { return t !== 'archivo' && t !== 'copianotas'; }).forEach(function (t) {
     canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, function (ev) {
-      enFila_(function () {
-        if (aplicarCambio_(t, ev) && AL_CAMBIAR_) { clearTimeout(CAMBIO_T_); CAMBIO_T_ = setTimeout(AL_CAMBIAR_, 400); }
-      });
+      enFila_(function () { if (aplicarCambio_(t, ev)) avisaCambio_(); });
     });
   });
-  canal.subscribe(function (estado) { if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') VIEJO_ = true; });
+  // si la conexión se corta (el móvil se duerme, se va la red…), lo que cambie mientras no llega: al volver se lee todo de nuevo
+  canal.subscribe(function (estado) {
+    if (estado === 'SUBSCRIBED') {
+      if (CANAL_YA_ && !CANAL_OK_) { VIEJO_ = true; avisaCambio_(); }
+      CANAL_OK_ = CANAL_YA_ = true;
+    } else { CANAL_OK_ = false; VIEJO_ = true; }
+  });
+}
+
+/* ---------- 💾 Copia de los datos en este dispositivo: al abrir, la app se pinta al momento con ella
+   y, por detrás, se traen los datos frescos de Supabase (con ellos se hace cualquier cambio) ---------- */
+function idb_(modo, f) {
+  return new Promise(function (ok, ko) {
+    if (typeof indexedDB === 'undefined') { ko(new Error('Sin IndexedDB')); return; }
+    var rq = indexedDB.open('mis-tareas-copia', 1);
+    rq.onupgradeneeded = function () { rq.result.createObjectStore('copia'); };
+    rq.onerror = function () { ko(rq.error); };
+    rq.onsuccess = function () {
+      var db = rq.result, tx = db.transaction('copia', modo), r = f(tx.objectStore('copia'));
+      tx.oncomplete = function () { db.close(); ok(r ? r.result : undefined); };
+      tx.onerror = tx.onabort = function () { db.close(); ko(tx.error); };
+    };
+  });
+}
+function guardaCopia_() {
+  if (!CONF.usuario) return;
+  var tablas = {};
+  DB_PRECARGA_.forEach(function (n) { if (RAW_[n]) tablas[n] = RAW_[n]; });
+  if (Object.keys(tablas).length !== DB_PRECARGA_.length) return;
+  setTimeout(function () { idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), tablas: tablas }, 'datos'); }).catch(function () {}); }, 1500);
+}
+function leeCopia_() {
+  return idb_('readonly', function (s) { return s.get('datos'); }).then(function (c) {
+    return c && c.usuario === CONF.usuario && c.tablas && Date.now() - c.t < 30 * 864e5 ? c : null;
+  }, function () { return null; });
+}
+function borraCopia_() { return idb_('readwrite', function (s) { return s.delete('datos'); }).catch(function () {}); }
+var recargarSinCopia_ = recargarTodo_;
+recargarTodo_ = function () { return recargarSinCopia_().then(guardaCopia_); };
+/* Pinta con la copia: getData sobre los datos guardados, sin enviar nada (lo que haga falta guardar se hará con los datos frescos) */
+function desdeCopia_() {
+  return leeCopia_().then(function (c) {
+    if (!c || !VIEJO_) return null;
+    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = [];
+    Object.keys(c.tablas).forEach(function (n) { RAW_[n] = c.tablas[n]; });
+    var d = null;
+    try { VIEJO_ = false; d = getData(); } catch (e) { d = null; }
+    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true;   // la próxima operación trae los datos frescos
+    if (d) d.deCopia = true;
+    return d;
+  });
 }
 
 return {
   iniciar: function (conf, sb, alCambiar) { Object.assign(CONF, conf); SB = sb; AL_CAMBIAR_ = alCambiar; VIEJO_ = true; escuchar_(); },
   llamar: function (fn, args) { return enFila_(function () { return ejecutar_(fn, args || [], false); }); },
   viejo: function () { VIEJO_ = true; },
+  // al volver a la app: solo hace falta leerlo todo si se cortó el tiempo real o ha pasado mucho rato
+  hayQueRecargar: function (oculta) { return VIEJO_ || !CANAL_OK_ || oculta > 15 * 60000; },
+  desdeCopia: function () { return enFila_(desdeCopia_); },
+  borraCopia: borraCopia_,
   _prueba: { aplicarCambio: aplicarCambio_, DB: function () { return DB_; } }
 };
 })();
@@ -3295,6 +3423,13 @@ function setData(d) {
 
 // ===================== Utilidades =====================
 function $(id) { return document.getElementById(id); }
+['click', 'auxclick'].forEach(function (tipo) {
+  document.addEventListener(tipo, function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (!a) return;
+    var h = String(a.getAttribute('href') || '').replace(/[\u0000-\u0020]/g, '');
+    if (/^(javascript|data|vbscript):/i.test(h)) { e.preventDefault(); e.stopPropagation(); toast('⚠️ Ese enlace no es seguro: no se abre'); }
+  }, true);
+});
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function sumaDias(f, n) { var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function diaSem(f) { return new Date(f + 'T12:00:00Z').getUTCDay(); }
@@ -3426,7 +3561,7 @@ function ix_() {
   if (!IX_) setTimeout(function () { IX_ = null; }, 0);
   IX_ = x; return x;
 }
-function hijas(id) { return (ix_().hijos[id] || []).slice().sort(ordenSub); }
+function hijas(id) { var x = ix_(), c = x.hijasOrd || (x.hijasOrd = {}); return (c[id] || (c[id] = (x.hijos[id] || []).slice().sort(ordenSub))).slice(); }
 function ordenSub(a, b) { return (a.orden || 0) - (b.orden || 0); }
 function porId(id) { return id == null || id === '' ? undefined : ix_().id[id]; }
 /* 🔢 Código corto de una tarea: T-482 · subtareas T-482.1 */
@@ -5006,11 +5141,14 @@ function altoPj() {
   document.documentElement.style.setProperty('--hdr2', h2 + 'px');
   return h2;
 }
+var PEG_RAF = 0;
 function marcaPegadas() {
-  var top = altoPj();
-  document.querySelectorAll('.tgrp>.row.madre').forEach(function (r) {
-    var g = r.parentNode.getBoundingClientRect();
-    r.classList.toggle('pegada', g.top < top - 1 && g.bottom > top + r.offsetHeight + 4);
+  if (PEG_RAF) return;
+  PEG_RAF = requestAnimationFrame(function () {
+    PEG_RAF = 0;
+    var top = altoPj(), rs = Array.prototype.slice.call(document.querySelectorAll('.tgrp>.row.madre'));
+    var m = rs.map(function (r) { var g = r.parentNode.getBoundingClientRect(); return g.top < top - 1 && g.bottom > top + r.offsetHeight + 4; });
+    rs.forEach(function (r, i) { r.classList.toggle('pegada', m[i]); });
   });
 }
 if (window.ResizeObserver) new ResizeObserver(altoCab).observe(document.querySelector('header'));
@@ -7027,6 +7165,8 @@ function editar(id, padre) {
   if (t) apuntaReciente(t.id);
   pintaEd();
   $('ed').className = 'back on';
+  ED_FIRMA = firmaEd();
+  try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (e) {}
   if (!id) setTimeout(function () { $('eT').focus(); }, 60);
 }
 function pintaEd() {
@@ -7153,7 +7293,7 @@ function leeEd() {
   document.querySelectorAll('[data-nr]').forEach(function (i) { ED.nuevasSub[+i.dataset.nr] = i.value; });
 }
 function enlazaEd() {
-  if ($('eT')) $('eT').addEventListener('input', function () { $('eTL').innerHTML = enlacesTit(this.value); });
+  if ($('eT') && !$('eT')._enl) { $('eT')._enl = 1; $('eT').addEventListener('input', function () { $('eTL').innerHTML = enlacesTit(this.value); }); }
   if ($('eMad')) $('eMad').onclick = function (e) { e.stopPropagation(); leeEd(); popMadre(this); };
   if ($('eIndep')) $('eIndep').onclick = function (e) {
     e.stopPropagation(); leeEd();
@@ -7161,7 +7301,7 @@ function enlazaEd() {
     ED.padre = ''; pintaEd(); toast('⬆️ Será una tarea independiente. Pulsa Guardar.');
   };
   if ($('eLst')) $('eLst').onclick = function (e) { e.stopPropagation(); leeEd(); popLista(this, 'ED'); };
-  $('eX').onclick = cierraEd;
+  $('eX').onclick = cierraEdGuardando;
   if ($('ePlG')) $('ePlG').onclick = function () { guardarEd(true).then(function (id) { var t = porId(id); var nom = prompt('Nombre de la plantilla:', t ? t.titulo : ''); if (nom === null) return; cierraEd(); toast('📋 Guardando plantilla…'); run('guardarComoPlantilla', id, nuevoIdCli(), nom.trim()).then(function (d) { setData(d); toast('📋 Plantilla «' + (nom.trim() || t.titulo) + '» guardada'); }); }); };
   if ($('ePlUsa')) $('ePlUsa').onclick = function () { var id = ED.id; guardarEd(true).then(function () { cierraEd(); usaPlantilla(id); }); };
   if ($('eTipo')) $('eTipo').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.tipo = b.dataset.v; if (ED.tipo === 'ficha' && !ED.padre &&!String(ED.notas || '').trim()) ED.notas = plantillaFicha(ED.lista); pintaEd(); }; });
@@ -7207,7 +7347,7 @@ function enlazaEd() {
         var sid = nuevoIdCli();
         var tmp = { id: sid, padre: ED.id, titulo: v, estado: 'pendiente', prioridad: 0, etiquetas: ED.etiquetas.slice(), fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now() };
         S.tareas.push(tmp); UI.abiertas[ED.id] = 1;
-        run('guardarTarea', { id: sid, padre: ED.id, titulo: v }).then(function (d) { S = d; if ($('ed').className.indexOf('on') >= 0) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
+        run('guardarTarea', { id: sid, padre: ED.id, titulo: v }).then(function (d) { S = sinPendientes_(d); if ($('ed').className.indexOf('on') >= 0) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
       } else ED.nuevasSub.push(v);
       $('eS').innerHTML = subHtml(); enlazaEd(); $('eSn').value = ''; $('eSn').focus();
     };
@@ -7220,7 +7360,7 @@ function enlazaEd() {
         S.tareas.push({ id: sid, padre: mid, titulo: v, tipo: 'ficha', elegido: false, estado: 'pendiente', prioridad: 0, etiquetas: ED.etiquetas.slice(), fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now() });
         UI.abiertas[mid] = 1;
         if ($('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); }
-        run('guardarTarea', { id: sid, padre: mid, titulo: v, tipo: 'ficha' }).then(function (d) { S = d; if ($('ed').className.indexOf('on') >= 0 && $('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
+        run('guardarTarea', { id: sid, padre: mid, titulo: v, tipo: 'ficha' }).then(function (d) { S = sinPendientes_(d); if ($('ed').className.indexOf('on') >= 0 && $('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
       }).catch(function () {});
     };
     $('eSn').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addSub(); } };
@@ -7229,11 +7369,11 @@ function enlazaEd() {
         var s = porId(b.dataset.sc); if (!s) return;
         s.estado = s.estado === 'hecha' ? 'pendiente' : 'hecha';
         $('eS').innerHTML = subHtml(); enlazaEd();
-        run('cambiarEstado', s.id, s.estado).then(function (d) { S = d; pinta(); });
+        run('cambiarEstado', s.id, s.estado).then(function (d) { S = sinPendientes_(d); pinta(); });
       };
     });
     document.querySelectorAll('[data-sr]').forEach(function (i) {
-      i.onchange = function () { var s = porId(i.dataset.sr); if (!s || !i.value.trim()) return; s.titulo = i.value.trim(); run('guardarTarea', { id: s.id, titulo: s.titulo }).then(function (d) { S = d; pinta(); }); };
+      i.onchange = function () { var s = porId(i.dataset.sr); if (!s || !i.value.trim()) return; s.titulo = i.value.trim(); run('guardarTarea', { id: s.id, titulo: s.titulo }).then(function (d) { S = sinPendientes_(d); pinta(); }); };
     });
     document.querySelectorAll('[data-so]').forEach(function (b) { b.onclick = function () { guardarEd(true).then(function () { editar(b.dataset.so); }); }; });
     document.querySelectorAll('[data-sx]').forEach(function (b) {
@@ -7251,20 +7391,27 @@ function enlazaEd() {
     var u = $('eLu').value.trim(); if (!u) return;
     asegurarGuardada().then(function (tid) {
       $('eLu').value = ''; $('eLkB').style.display = 'none';
-      run('anadirEnlace', tid, u, '').then(function (d) { S = d; pintaAdj(); pinta(); });
+      run('anadirEnlace', tid, u, '').then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); });
     });
   };
   $('eLa').onclick = addLk;
   $('eLu').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addLk(); } };
   var nta = $('eN'), crece = function () { nta.style.height = 'auto'; nta.style.height = Math.min(nta.scrollHeight + 2, 320) + 'px'; };
-  nta.addEventListener('input', crece); setTimeout(crece, 0);
-  var wlT; nta.addEventListener('input', function () { clearTimeout(wlT); wlT = setTimeout(pintaWL, 350); });
+  if (!nta._enl) {   // los oyentes de las notas, una sola vez
+    nta._enl = 1;
+    nta.addEventListener('input', crece);
+    var wlT; nta.addEventListener('input', function () { clearTimeout(wlT); wlT = setTimeout(pintaWL, 350); });
+  }
+  setTimeout(crece, 0);
   acEnlaces(nta); pintaWL(); pintaDP();
-  var dpT; nta.addEventListener('input', function (e) { if (!e.isTrusted) return; clearTimeout(dpT); dpT = setTimeout(pintaDP, 500); });
+  if (!nta._enl2) {
+    nta._enl2 = 1;
+    var dpT; nta.addEventListener('input', function (e) { if (!e.isTrusted) return; clearTimeout(dpT); dpT = setTimeout(pintaDP, 500); });
+  }
   $('eNa').onclick = function () { leeEd(); abreNotas({ ed: true }); };
   $('eNe').onclick = function () { leeEd(); abreNotas({ ed: true, entrada: true }); };
-  $('eOk').onclick = function () { guardarEd(); };
-  $('eT').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); guardarEd(); } };
+  $('eOk').onclick = function () { guardarEd().catch(function () {}); };
+  $('eT').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); guardarEd().catch(function () {}); } };
   if ($('eCal')) $('eCal').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '📆 Enviando…';
     guardarEd(true).then(function (id) { return run('enviarACalendar', id); }).then(function (d) {
@@ -7301,10 +7448,21 @@ function guardarEd(seguir) {
   // al momento en la lista
   if (!nueva) { var t = porId(ED.id); if (t) Object.assign(t, o); }
   else S.tareas.push(Object.assign({ orden: Date.now(), completada: '' }, o));
+  var copiaEd = JSON.parse(JSON.stringify(ED));
   if (!seguir) cierraEd();
-  else { ED.id = o.id; ED.nuevasSub = []; }
+  else { ED.id = o.id; ED.nuevasSub = []; ED_FIRMA = firmaEd(); }
   pinta();
-  return run('guardarTarea', o).then(function (d) { setData(d); if (!seguir) toast(nueva ? (o.tipo === 'nota' ? '📝 Nota guardada' : o.tipo === 'ficha' ? '📇 Ficha guardada' : o.tipo === 'plantilla' ? '📋 Plantilla guardada' : 'Tarea creada') : 'Guardada'); return o.id; });
+  return run('guardarTarea', o).then(function (d) { setData(d); if (!seguir) toast(nueva ? (o.tipo === 'nota' ? '📝 Nota guardada' : o.tipo === 'ficha' ? '📇 Ficha guardada' : o.tipo === 'plantilla' ? '📋 Plantilla guardada' : 'Tarea creada') : 'Guardada'); return o.id; }, function (e) {
+    // ⚠️ no se ha guardado: la ficha se vuelve a abrir con lo escrito (para no perderlo) y la lista vuelve a como está guardada
+    if (!seguir && !ED) {
+      ED = copiaEd; if (nueva) { ED.id = ''; ED.nid = o.id; }
+      pintaEd(); $('ed').className = 'back on'; ED_FIRMA = 'sin guardar';
+      try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (x) {}
+    }
+    toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e) + '. Vuelve a pulsar Guardar.');
+    run('getData').then(setData);
+    throw e;
+  });
 }
 // ===================== Adjuntos =====================
 var MAX_MB = 25;
@@ -7351,7 +7509,7 @@ function pintaAdj() {
       e.preventDefault();
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Borrar?'; b.classList.add('sure'); return; }
       var id = b.dataset.ax; S.adjuntos = S.adjuntos.filter(function (a) { return a.id !== id; }); pintaAdj();
-      run('borrarAdjunto', id).then(function (d) { S = d; pintaAdj(); pinta(); toast('Adjunto borrado'); });
+      run('borrarAdjunto', id).then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); toast('Adjunto borrado'); });
     };
   });
   var bpx = $('eA').querySelector('[data-porx]');
@@ -7396,7 +7554,7 @@ function pegarBoton() {
       tx = (tx || '').trim();
       if (!/^https?:\/\/\S+$/i.test(tx)) return toast('En el portapapeles no hay ninguna imagen');
       asegurarGuardada().then(function (tid) {
-        run('anadirEnlace', tid, tx, '').then(function (d) { S = d; pintaAdj(); pinta(); toast('🔗 Enlace añadido'); });
+        run('anadirEnlace', tid, tx, '').then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); toast('🔗 Enlace añadido'); });
       }).catch(function () {});
     });
   }).catch(fallo);
@@ -7419,7 +7577,7 @@ function subirArchivos(files) {
       preparar(f).then(function (x) {
         return run('subirAdjunto', tid, x.nombre, x.mime, x.b64);
       }).then(function (d) {
-        S = d; pinta(); toast('📎 ' + f.name + ' subido');
+        S = sinPendientes_(d); pinta(); toast('📎 ' + f.name + ' subido');
       }).catch(function () {}).then(function () {
         SUBIENDO = SUBIENDO.filter(function (s) { return s !== marca; }); pintaAdj(); siguiente();
       });
@@ -7449,10 +7607,37 @@ function preparar(f) {
     img.src = url;
   });
 }
-function cierraEd() { $('ed').className = 'back'; ED = null; }
-$('ed').addEventListener('click', function (e) { if (e.target.id === 'ed') cierraEd(); });
+function cierraEd() {
+  $('ed').className = 'back'; ED = null; ED_FIRMA = '';
+  try { if (history.state && history.state.ficha) { ATRAS_IGNORA = true; history.back(); } } catch (e) {}
+}
+/* 💾 Cerrar la ficha sin perder lo escrito: si ha cambiado algo, se guarda */
+var ED_FIRMA = '', ATRAS_IGNORA = false;
+function firmaEd() {
+  if (!ED) return '';
+  try { leeEd(); } catch (e) {}
+  var o = {};
+  ['titulo', 'notas', 'enlace', 'prioridad', 'estado', 'etiquetas', 'fecha', 'hora', 'hora_fin', 'repetir', 'foco', 'fase', 'tablero', 'aviso', 'espera_quien', 'espera_reclamar', 'lista', 'tipo', 'padre', 'elegido', 'nuevasSub']
+    .forEach(function (k) { o[k] = ED[k]; });
+  return JSON.stringify(o);
+}
+function cierraEdGuardando() {
+  if (!ED || $('ed').className.indexOf('on') < 0) { cierraEd(); return; }
+  if (!ED_FIRMA || firmaEd() === ED_FIRMA) { cierraEd(); return; }
+  if (!String(ED.titulo || '').trim()) {
+    if (confirm('Sin título no se puede guardar.\n¿Descartar lo escrito?')) { cierraEd(); return; }
+    try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (e) {}
+    $('eT').focus(); return;
+  }
+  guardarEd().catch(function () {});
+}
+window.addEventListener('popstate', function () {
+  if (ATRAS_IGNORA) { ATRAS_IGNORA = false; return; }
+  if (ED && $('ed').className.indexOf('on') >= 0) cierraEdGuardando();   // botón Atrás del móvil: cierra la ficha (no la app)
+});
+$('ed').addEventListener('click', function (e) { if (e.target.id === 'ed') cierraEdGuardando(); });
 $('md').addEventListener('click', function (e) { if (e.target.id === 'md') $('md').className = 'back'; });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && NV) { cierraNotas(true); return; } if (e.key === 'Escape') { cierraEd(); $('md').className = 'back'; cierraPop(); } });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && NV) { cierraNotas(true); return; } if (e.key === 'Escape') { if (ED && $('ed').className.indexOf('on') >= 0) cierraEdGuardando(); else cierraEd(); $('md').className = 'back'; cierraPop(); } });
 
 // ===================== Etiquetas =====================
 $('bTags').onclick = function () { pintaTags(); $('md').className = 'back on'; };
@@ -7653,7 +7838,9 @@ function alternaFamilia(id) {
     toast(on ? '👨‍👩‍👧 «' + n.nombre + '» compartida con la familia (con todo lo que tiene dentro)' : '🔒 «' + n.nombre + '» ya no se comparte con la familia');
   });
 }
-function salir() { SBC.auth.signOut().then(function () { location.href = location.origin + location.pathname; }); }
+function salir() {
+  SERVIDOR.borraCopia().then(function () { return SBC.auth.signOut(); }).then(function () { location.href = location.origin + location.pathname; });
+}
 document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'oSalir') salir(); });
 /* Algo ha cambiado fuera (el móvil, Claude, la app de Apps Script…): se repinta cuando no estés editando */
 var REF_T = null;
@@ -7783,14 +7970,23 @@ function ofrecerPin() {
   setTimeout(function () { if (confirm('🔒 ¿Quieres proteger Mis Tareas con un PIN en este ordenador?\n\nSe pedirá al abrir la app y tras ' + PIN_MIN + ' minutos sin usarla. En el móvil no se pide.\n(Luego lo puedes cambiar en Opciones › Cuenta.)')) gestionaPin(); }, 1200);
 }
 var ARRANCADA = false;
+/* No se han podido traer los datos (sin red, Supabase caído…): se dice y se puede reintentar */
+function pantallaErrorCarga(e) {
+  var el = $('entrada'); el.style.display = '';
+  el.innerHTML = '<div style="font-size:54px">📡</div><h1>No he podido cargar tus tareas</h1><p>' + esc(e && e.message ? e.message : e || 'Revisa la conexión') + '</p>' +
+    '<button class="google" id="bRe" style="justify-content:center;min-width:190px">🔄 Reintentar</button>';
+  $('bRe').onclick = function () { location.reload(); };
+}
 function arrancar() {
-  SBC.auth.getSession().then(function (r) {
+  SBC.auth.getSession().catch(function (e) { pantallaErrorCarga(e); return null; }).then(function (r) {
+    if (r === null) return;
     var s = r && r.data && r.data.session;
     if (!s) { pantallaEntrar(); return; }
     var em = String(s.user && s.user.email || '').toLowerCase();
     if (em !== EMAIL_OK) {
       SBC.rpc('mt_familia').then(function (x) {
-        if (!x || x.error || !x.data) { pantallaSinAcceso(em); return; }
+        if (x && x.error) { pantallaErrorCarga(x.error); return; }
+        if (!x || !x.data) { pantallaSinAcceso(em); return; }
         FAMILIA = true; FAM_NOMBRE = x.data; document.body.classList.add('familia');
         sigue();
       });
@@ -7802,11 +7998,17 @@ function arrancar() {
     if (ARRANCADA) return; ARRANCADA = true;
     $('entrada').style.display = 'none';
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname);
-    SERVIDOR.iniciar({ url: SB_URL, key: SB_KEY, ayudante: AYUDANTE_URL, appUrl: location.origin + location.pathname, familia: FAMILIA }, SBC, refrescoDeFuera);
+    SERVIDOR.iniciar({ url: SB_URL, key: SB_KEY, ayudante: AYUDANTE_URL, appUrl: location.origin + location.pathname, familia: FAMILIA, usuario: em }, SBC, refrescoDeFuera);
+    // 💾 primero se pinta con la copia guardada en este dispositivo (al momento) y luego con los datos frescos de Supabase
+    var pintada = false;
+    SERVIDOR.desdeCopia().then(function (d) {
+      if (!d || pintada || (FAMILIA && !(d.listas && d.listas.length))) return;
+      pintada = true; setData(d); abreDeEnlace();
+    }).catch(function () {});
     run('getData').then(function (d) {
       if (FAMILIA && !(d && d.listas && d.listas.length)) { pantallaNadaCompartido(); return; }
-      setData(d); abreDeEnlace();
-    });
+      setData(d); if (!pintada) { pintada = true; abreDeEnlace(); }
+    }).catch(function (e) { if (!pintada) pantallaErrorCarga(e); });
     if (FAMILIA) return;
     cargaFamIds();
     ofrecerPin();
@@ -7843,7 +8045,17 @@ function rellenaMinis() {
     document.querySelectorAll('img[data-adj]').forEach(function (im) { var u = MINI[im.getAttribute('data-adj')]; if (u && im.getAttribute('src') !== u) im.src = u; });
   });
 }
-new MutationObserver(rellenaMinis).observe(document.body, { childList: true, subtree: true });
+// ⚡ como mucho una vez por fotograma (antes se buscaba en toda la página con cada cambio)
+var MINI_RAF = 0;
+new MutationObserver(function () { if (!MINI_RAF) MINI_RAF = requestAnimationFrame(function () { MINI_RAF = 0; rellenaMinis(); }); }).observe(document.body, { childList: true, subtree: true });
+/* 📲 La app se guarda en el dispositivo (service worker): abre sin esperar a descargarla. Si hay una versión nueva, avisa. */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+  navigator.serviceWorker.addEventListener('message', function (ev) {
+    if (!ev.data || ev.data.tipo !== 'nueva') return;
+    toast('✨ Hay una versión nueva de Mis Tareas', '🔄 Recargar', function () { location.reload(); });
+  });
+}
 /* Abrir un adjunto desde su enlace (…/mis-tareas-web/?adj=…), por ejemplo desde la app antigua */
 function abreAdjDeEnlace() {
   var q = new URLSearchParams(location.search), r = q.get('adj');
@@ -7882,7 +8094,7 @@ var OCULTA_DESDE = 0, ULT_CARGA = Date.now();
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { OCULTA_DESDE = Date.now(); return; }
   // al volver, solo se recarga si estuvo oculta un rato (así no se piden datos de más)
-  if (!ED && !UI.cargando && Date.now() - OCULTA_DESDE > 20000 && Date.now() - ULT_CARGA > 20000) { ULT_CARGA = Date.now(); run('recargar').then(setData); }
+  if (!ED && !UI.cargando && Date.now() - OCULTA_DESDE > 20000 && Date.now() - ULT_CARGA > 20000) { ULT_CARGA = Date.now(); run(SERVIDOR.hayQueRecargar(Date.now() - OCULTA_DESDE) ? 'recargar' : 'getData').then(setData); }
 });
 
 /* ================= 🔎 Búsquedas: lo encontrado en amarillo y moverse con ↓ ↑ Enter =================
@@ -7989,7 +8201,7 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '2f9f19b3';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HAB_VER = '498fb857';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
@@ -8056,7 +8268,7 @@ function habPintaFranja() {
   L.insertBefore(d, L.firstChild);
   $('habFrPl').onclick = function () { HABMT.plegada = !HABMT.plegada; try { localStorage.setItem('habFranja', HABMT.plegada ? 'plegada' : ''); } catch (e) {} habPintaFranja(); };
   $('habFrTodo').onclick = function () { habAbre(); };
-  $('habFrPeso').onclick = function () { habAbre('', '', 'peso'); };
+  if ($('habFrPeso')) $('habFrPeso').onclick = function () { habAbre('', '', 'peso'); };
   if ($('habFrCom')) $('habFrCom').onclick = function () { habAbre('', '', 'comida'); };
   d.querySelectorAll('[data-hab]').forEach(function (b) {
     var t = null, largo = false;
