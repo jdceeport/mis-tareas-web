@@ -74,6 +74,11 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .tgrp{border-top:1px solid var(--bd)}
 .pjtools{display:flex;gap:8px;margin:2px 0 -4px;position:sticky;top:var(--hdr,0px);z-index:8;background:var(--bg,#F5F6FA);padding:4px 0 6px}
 .pjtools .mini{white-space:nowrap}
+.ffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
+.ffbar select.mini{max-width:46vw;cursor:pointer}.ffbar .on{border-color:var(--ac);background:var(--acs);color:var(--ac);font-weight:600}
+.ffmapa{position:relative;z-index:0;height:min(62vh,540px);border-radius:12px;border:1px solid var(--bd);margin:0 0 10px;background:#EEF2F8}
+.ffmapa .ffpop b{font-size:14px}.ffmapa .ffpop div{color:var(--tx2);font-size:12px;margin:2px 0}.ffmapa .ffpop button{margin-top:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}.ffmapa .ffpop a{margin-left:8px;font-size:12px}
+.ffnota{font-size:12px;color:var(--tx2);margin:-4px 0 8px}
 @media (max-width:520px){.pjtools .lg{display:none}.pjtools .mini{flex:1;justify-content:center;text-align:center}}
 .list>.tgrp:first-child{border-top:0}
 /* cada tarea (con sus subtareas) en su propia tarjeta, con hueco entre una y otra */
@@ -3534,6 +3539,98 @@ function portadaHtml(t, cls) {
   var a = portadaAdj(t);
   return a ? '<img class="' + cls + '" src="' + miniSrc(a) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>🖼️</span>\'">' : '<span class="' + cls + ' fvac">' + (esOpcion(t) ? '🔹' : '📇') + '</span>';
 }
+// 🔎 Filtros y 🗺️ mapa de fichas (restaurantes…): usan las líneas «Zona: …», «Tipo: …» y «Precio: …» de las notas,
+// y la ubicación de la línea «Ubicación: lat, lng» o de un enlace de Google Maps con coordenadas
+var FF_CLAVES = ['Zona', 'Tipo', 'Precio'];
+var FFM = { map: null, cargando: false, fallo: false, vista: null, nodo: '' };
+function datoFicha(t, clave) {
+  var m = String(t.notas || '').match(new RegExp('(?:^|\\n)' + clave + ':[ \\t]*([^\\n]+)'));
+  return m ? m[1].trim() : '';
+}
+function ubicFicha(t) {
+  var s = String(t.notas || '') + '\n' + String(t.enlace || '');
+  var m = s.match(/(?:^|\n)Ubicación:[ \t]*(-?\d{1,2}\.\d+)[ \t]*,[ \t]*(-?\d{1,3}\.\d+)/) ||
+    s.match(/[?&](?:query|q|ll|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/) || s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+  return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
+}
+function hayFF() { UI.ff = UI.ff || {}; return FF_CLAVES.some(function (k) { return UI.ff[k]; }); }
+function pasaFF(t) {
+  if (!esFicha(t) || !hayFF()) return true;
+  return FF_CLAVES.every(function (k) { var v = UI.ff[k], d = datoFicha(t, k); return !v || (v === '__sin' ? !d : d === v); });
+}
+// la barra sale dentro de una lista del árbol (en Todo) con al menos 2 fichas que tengan alguno de esos datos
+function barFF(todas) {
+  UI.ff = UI.ff || {};
+  var fs = todas.filter(esFicha);
+  if (UI.vista !== 'todo' || !hayNodo() || UI.q || fs.length < 2) { UI.ff = {}; UI.ffMapa = false; return ''; }
+  var h = '', alguno = false;
+  FF_CLAVES.forEach(function (k) {
+    var cnt = {}, sin = 0;
+    fs.forEach(function (t) { var v = datoFicha(t, k); if (v) cnt[v] = (cnt[v] || 0) + 1; else sin++; });
+    var vals = Object.keys(cnt).sort(function (a, b) {
+      if (k === 'Precio') { var na = (a.match(/€/g) || []).length, nb = (b.match(/€/g) || []).length; if (na !== nb) return na - nb; }
+      return a.localeCompare(b, 'es');
+    });
+    if (UI.ff[k] && UI.ff[k] !== '__sin' && !cnt[UI.ff[k]]) UI.ff[k] = '';
+    if (UI.ff[k] === '__sin' && !sin) UI.ff[k] = '';
+    if (!vals.length) return;
+    alguno = true;
+    h += '<select class="mini' + (UI.ff[k] ? ' on' : '') + '" data-ff="' + k + '" title="Filtrar por ' + k.toLowerCase() + '">' +
+      '<option value="">' + k + ': todas</option>' +
+      vals.map(function (v) { return '<option value="' + esc(v) + '"' + (UI.ff[k] === v ? ' selected' : '') + '>' + esc(v) + ' (' + cnt[v] + ')</option>'; }).join('') +
+      (sin ? '<option value="__sin"' + (UI.ff[k] === '__sin' ? ' selected' : '') + '>Sin ' + k.toLowerCase() + ' (' + sin + ')</option>' : '') + '</select>';
+  });
+  var conUb = fs.filter(ubicFicha).length;
+  if (!alguno && !conUb) { UI.ff = {}; UI.ffMapa = false; return ''; }
+  if (!conUb) UI.ffMapa = false;
+  if (hayFF()) h += '<button class="mini" id="ffLimpia" title="Quitar los filtros">✕ Quitar filtros</button>';
+  if (conUb) h += '<button class="mini' + (UI.ffMapa ? ' on' : '') + '" id="ffMapaB" title="Ver en un mapa las fichas que tienen ubicación">🗺️ Mapa</button>';
+  return '<div class="ffbar">' + h + '</div>';
+}
+function enlazaFF() {
+  document.querySelectorAll('select[data-ff]').forEach(function (s) {
+    s.onchange = function () { UI.ff[s.dataset.ff] = s.value; FFM.vista = null; pintaLista(); };
+  });
+  if ($('ffLimpia')) $('ffLimpia').onclick = function () { UI.ff = {}; FFM.vista = null; pintaLista(); };
+  if ($('ffMapaB')) $('ffMapaB').onclick = function () { UI.ffMapa = !UI.ffMapa; FFM.vista = null; pintaLista(); };
+}
+var LEAFLET_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.';
+function cargaLeaflet() {
+  if (window.L && window.L.map) return true;
+  if (FFM.cargando) return false;
+  FFM.cargando = true;
+  var c = document.createElement('link'); c.rel = 'stylesheet'; c.href = LEAFLET_URL + 'css'; document.head.appendChild(c);
+  var s = document.createElement('script'); s.src = LEAFLET_URL + 'js';
+  s.onload = function () { FFM.cargando = false; FFM.fallo = false; if (UI.ffMapa) pintaLista(); };
+  s.onerror = function () { FFM.cargando = false; FFM.fallo = true; s.remove(); if (UI.ffMapa) pintaLista(); };
+  document.head.appendChild(s);
+  return false;
+}
+// pinta el mapa en #ffmapa con las fichas que se ven (y que tienen ubicación)
+function pintaMapaFF(lista) {
+  var el = $('ffmapa'); if (!el) return;
+  if (FFM.map) { try { FFM.map.remove(); } catch (e) { } FFM.map = null; }
+  if (!cargaLeaflet()) { el.innerHTML = '<div class="empty" style="padding:30px">' + (FFM.fallo ? '⚠️ No se ha podido cargar el mapa. Revisa la conexión.' : '🗺️ Cargando el mapa…') + '</div>'; return; }
+  var pts = lista.filter(esFicha).map(function (t) { return { t: t, p: ubicFicha(t) }; }).filter(function (x) { return x.p; });
+  var map = L.map(el, { scrollWheelZoom: true });
+  FFM.map = map;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  var capa = L.featureGroup().addTo(map);
+  pts.forEach(function (x) {
+    var t = x.t, info = [datoFicha(t, 'Tipo'), datoFicha(t, 'Precio')].filter(Boolean).join(' · '), loc = datoFicha(t, 'Localidad') || datoFicha(t, 'Zona');
+    var ln = nodoDe(t.lista);
+    L.circleMarker(x.p, { radius: 8, color: '#fff', weight: 2, fillColor: '#4F46E5', fillOpacity: .9 }).addTo(capa)
+      .bindPopup('<div class="ffpop"><b>' + esc(t.titulo) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + (loc ? '<div>📍 ' + esc(loc) + '</div>' : '') +
+        (ln ? '<div>' + esc(ln.nombre) + '</div>' : '') +
+        '<button data-ffed="' + t.id + '">Abrir ficha</button><a href="https://www.google.com/maps/search/?api=1&query=' + x.p[0] + ',' + x.p[1] + '" target="_blank" rel="noopener">Cómo llegar ↗</a></div>');
+  });
+  if (FFM.vista && FFM.nodo === (UI.nodo + '|' + UI.nodos.join(','))) map.setView(FFM.vista[0], FFM.vista[1]);
+  else if (pts.length) map.fitBounds(capa.getBounds(), { padding: [30, 30], maxZoom: 14 });
+  else map.setView([37.98, -1.13], 9);
+  map.on('moveend', function () { FFM.vista = [map.getCenter(), map.getZoom()]; FFM.nodo = UI.nodo + '|' + UI.nodos.join(','); });
+  el.onclick = function (e) { var b = e.target.closest('[data-ffed]'); if (b) { e.stopPropagation(); editar(b.dataset.ffed); } };
+  setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
+}
 // una lista «de fichas»: tiene alguna ficha y ninguna tarea normal (al crear algo ahí, sale como ficha)
 function listaDeFichas(lid) {
   if (!lid) return false;
@@ -3633,13 +3730,15 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'matriz') { pintaMatriz(); return; }
   if (UI.vista === 'resumen') { pintaResumen(); return; }
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
-  var lista = visibles().sort(ordenar);
+  var todas = visibles(), ffh = barFF(todas);   // 🔎 filtros de fichas (Zona, Tipo, Precio) y 🗺️ mapa
+  var lista = todas.filter(pasaFF).sort(ordenar);
   if (!lista.length) {
     var msg = { notas: ['📝', 'Aún no tienes notas. Guarda aquí lo que no es una tarea: claves, datos de un cliente, manuales, cómo se hace algo… Escríbela arriba o pulsa ＋, y ponla en una lista del árbol.'], espera: ['⏸️', 'No estás esperando nada de nadie. Cuando algo dependa de otro, ponle el estado ⏸️ En espera (o escribe @nombre).'], foco: ['⭐', 'Nada en foco. Toca la ☆ de una tarea para marcar lo que tienes que hacer ya.'], hoy: ['☀️', 'Nada para hoy. ¡A disfrutar!'], atrasadas: ['🎉', 'Nada atrasado'], hechas: ['📭', 'Aún no hay tareas hechas'], curso: ['🔵', 'Nada en curso'] }[UI.vista] || ['📝', 'No hay tareas aquí'];
     if (UI.etiq.length || UI.prio.length || (UI.vista === 'hechas' ? UI.hf.q : UI.q)) msg = ['🔎', 'Nada con estos filtros'];
     if (UI.vista === 'hechas' && !UI.etiq.length && !UI.prio.length && !UI.hf.q) msg = ['📭', 'No hay tareas hechas en estas fechas'];
-    $('lista').innerHTML = barHechas(0) + '<div class="empty"><div>' + msg[0] + '</div>' + msg[1] + '</div>';
-    enlazaBarHechas([]);
+    if (hayFF()) msg = ['🔎', 'Nada con estos filtros'];
+    $('lista').innerHTML = barHechas(0) + ffh + '<div class="empty"><div>' + msg[0] + '</div>' + msg[1] + '</div>';
+    enlazaBarHechas([]); enlazaFF();
     return;
   }
   var modo = modoGrupo();
@@ -3650,7 +3749,11 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     grupos[g.k].l.push(t);
   });
   orden.sort();
-  var h = '';
+  var h = ffh;
+  if (UI.ffMapa) {
+    var nFi = lista.filter(esFicha).length, nUb = lista.filter(function (t) { return esFicha(t) && ubicFicha(t); }).length;
+    h += '<div id="ffmapa" class="ffmapa"></div>' + (nFi > nUb ? '<div class="ffnota">' + (nFi - nUb) + ' sin ubicación: no salen en el mapa</div>' : '');
+  }
   if (UI.vista === 'hechas') h += barHechas(lista.length, lista);
   if (UI.vista === 'atrasadas') { var nAt = idsAtrasadas().length; if (nAt > 1) h += '<div class="posbar"><span>⚠️ ' + nAt + ' tareas atrasadas</span><button class="mini" id="posAll">⏩ Posponer todas…</button></div>'; }
   var conSubs = lista.some(function (t) { return !t.padre && hijas(t.id).length; });
@@ -3666,6 +3769,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   });
   $('lista').innerHTML = h;
   try { marcaPegadas(); } catch (e) { }
+  enlazaFF(); if (UI.ffMapa) pintaMapaFF(lista);
   if (UI.vista === 'hechas') enlazaBarHechas(lista);
   enlazaAddSub();
   if ($('posAll')) $('posAll').onclick = function (e) { e.stopPropagation(); popPosponer(this, idsAtrasadas()); };
