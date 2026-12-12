@@ -3561,7 +3561,7 @@ function portadaHtml(t, cls) {
 }
 // 🔎 Filtros y 🗺️ mapa de fichas (restaurantes…): usan las líneas «Zona: …», «Tipo: …» y «Precio: …» de las notas,
 // y la ubicación de la línea «Ubicación: lat, lng» o de un enlace de Google Maps con coordenadas
-var FF_CLAVES = ['Zona', 'Tipo', 'Precio'];
+var FF_CLAVES = ['Zona', 'Tipo', 'Precio', 'Estado'];
 var FFM = { map: null, cargando: false, fallo: false, vista: null, nodo: '' };
 function datoFicha(t, clave) {
   var m = String(t.notas || '').match(new RegExp('(?:^|\\n)' + clave + ':[ \\t]*([^\\n]+)'));
@@ -3690,7 +3690,7 @@ function camposDe(ed, propias) {
       if (k === 'Fecha' || (vs.length && vs.filter(function (v) { return DRE.test(v); }).length * 2 > vs.length)) return { k: k, fecha: true };
       var op = Object.keys(fr).sort(function (a, b) { return fr[b] - fr[a]; });
       if (/qui[eé]n va/i.test(k)) op = DP_FAM.concat(op.filter(function (x) { return DP_FAM.indexOf(x) < 0; }));
-      if (DP_DEF[k] && (k === 'Estado' || op.some(function (x) { return DP_DEF[k].indexOf(x) >= 0; }))) op = DP_DEF[k].concat(op.filter(function (x) { return DP_DEF[k].indexOf(x) < 0; }));
+      if (DP_DEF[k] && (!op.length || op.some(function (x) { return DP_DEF[k].indexOf(x) >= 0; }))) op = DP_DEF[k].concat(op.filter(function (x) { return DP_DEF[k].indexOf(x) < 0; }));
       if (k === 'Valoración' && !op.length) op = ['⭐', '⭐⭐', '⭐⭐⭐', '⭐⭐⭐⭐', '⭐⭐⭐⭐⭐'];
       var chips = multi ? op.length <= 40 : op.length <= 24 && op.every(function (x) { return x.length <= 30; });
       return { k: k, multi: multi, chips: chips, op: chips ? op.slice(0, multi ? 16 : 24) : op.slice(0, 60) };
