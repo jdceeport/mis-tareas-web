@@ -1,0 +1,3 @@
+# Librerías con huella comprobada en build.js: Git no debe cambiar sus finales de línea
+supabase.js -text
+vis-network.min.js -text
