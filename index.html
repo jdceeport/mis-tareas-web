@@ -2693,7 +2693,7 @@ function dbFilaABase_(nombre, cab, fila) {
 /* ---------- cargar ---------- */
 function dbPeticionesCarga_(nombre, desde) {
   const def = DB_DEF_[nombre];
-  return dbPet_('GET', def.tabla + '?select=*&order=pos.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) });
+  return dbPet_('GET', def.tabla + '?select=*&order=pos.asc,' + (def.pk || 'id') + '.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) });
 }
 function dbMeter_(nombre, filasBase) {
   const def = DB_DEF_[nombre], cab = HOJAS[nombre].slice();
@@ -3024,7 +3024,7 @@ function bajarTabla_(nombre) {
   var def = DB_DEF_[nombre], kc = 'mt_filas_' + def.tabla, prev = 0;
   try { prev = Number(localStorage.getItem(kc)) || 0; } catch (e) {}
   function trozo(desde) {
-    return rest_('GET', def.tabla + '?select=*&order=pos.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) }).then(function (t) { return JSON.parse(t || '[]'); });
+    return rest_('GET', def.tabla + '?select=*&order=pos.asc,' + (def.pk || 'id') + '.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) }).then(function (t) { return JSON.parse(t || '[]'); });
   }
   function resto(desde, acum) {   // si la tabla ha crecido, se siguen pidiendo trozos hasta el final
     return trozo(desde).then(function (L) { acum = acum.concat(L); return L.length === 1000 ? resto(desde + 1000, acum) : acum; });
