@@ -6087,7 +6087,13 @@ function anadir() {
   pinta();
   var ids = lista.map(function (t) { return t.id; });
   irANueva(ids, true);
-  run('anadirVarias', lista).then(function (d) { setData(d); irANueva(ids, false); toast(lista.length > 1 ? lista.length + ' tareas añadidas' : 'Tarea añadida'); });
+  // 📇 una ficha nueva se abre sola para rellenarla (cuando ya está guardada)
+  var fichaNueva = lista.length === 1 && lista[0].tipo === 'ficha' ? lista[0].id : '';
+  run('anadirVarias', lista).then(function (d) {
+    setData(d); irANueva(ids, false);
+    if (fichaNueva) { toast('📇 Ficha creada'); if (porId(fichaNueva) && !(ED && $('ed').classList.contains('on'))) editar(fichaNueva); return; }
+    toast(lista.length > 1 ? lista.length + ' tareas añadidas' : 'Tarea añadida');
+  });
 }
 // ⤵ al crear una tarea, la lista baja sola hasta ella y la resalta un momento (si hay varias, va a la última)
 function irANueva(ids, resaltar) {
