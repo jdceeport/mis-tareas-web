@@ -3553,6 +3553,18 @@ function ubicFicha(t) {
     s.match(/[?&](?:query|q|ll|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/) || s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
   return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
 }
+// ficha nueva: empieza con las líneas que usan las demás fichas de su lista (o de sus listas hermanas), listas para rellenar
+function plantillaFicha(lid) {
+  var n = nodoDe(lid); if (!n) return '';
+  var ids = {}; ids[lid] = 1;
+  var fs = function () { return S.tareas.filter(function (t) { return esFicha(t) && ids[t.lista]; }); };
+  if (fs().length < 3) hijosNodo(n.padre).forEach(function (x) { ids[x.id] = 1; });
+  var l = fs(); if (l.length < 2) return '';
+  return ['Tipo', 'Zona', 'Precio', 'Ubicación'].filter(function (k) {
+    var c = l.filter(function (t) { return k === 'Ubicación' ? ubicFicha(t) : datoFicha(t, k); }).length;
+    return c * 2 >= l.length;
+  }).map(function (k) { return k + ': '; }).join('\n');
+}
 function hayFF() { UI.ff = UI.ff || {}; return FF_CLAVES.some(function (k) { return UI.ff[k]; }); }
 function pasaFF(t) {
   if (!esFicha(t) || !hayFF()) return true;
@@ -6670,6 +6682,7 @@ function editar(id, padre) {
   if (id && !t) return;
   UI.etqEd = false;
   ED = t ? JSON.parse(JSON.stringify(t)) : { id: '', padre: padre || '', titulo: '', notas: '', enlace: '', prioridad: 0, estado: 'pendiente', etiquetas: padre ? (porId(padre) || {}).etiquetas || [] : UI.etiq.slice(), fecha: '', hora: '', hora_fin: '', repetir: '', foco: UI.vista === 'foco', fase: '', tablero: '', aviso: '', lista: padre ? '' : listaActual(), tipo: !padre && UI.vista === 'notas' ? 'nota' : !padre && listaDeFichas(listaActual()) ? 'ficha' : '', portada: '', elegido: false };
+  if (!t && ED.tipo === 'ficha') ED.notas = plantillaFicha(ED.lista);
   ED.nuevasSub = []; ED.nid = t ? '' : nuevoIdCli();
   if (t) apuntaReciente(t.id);
   pintaEd();
@@ -6810,7 +6823,7 @@ function enlazaEd() {
   $('eX').onclick = cierraEd;
   if ($('ePlG')) $('ePlG').onclick = function () { guardarEd(true).then(function (id) { var t = porId(id); var nom = prompt('Nombre de la plantilla:', t ? t.titulo : ''); if (nom === null) return; cierraEd(); toast('📋 Guardando plantilla…'); run('guardarComoPlantilla', id, nuevoIdCli(), nom.trim()).then(function (d) { setData(d); toast('📋 Plantilla «' + (nom.trim() || t.titulo) + '» guardada'); }); }); };
   if ($('ePlUsa')) $('ePlUsa').onclick = function () { var id = ED.id; guardarEd(true).then(function () { cierraEd(); usaPlantilla(id); }); };
-  if ($('eTipo')) $('eTipo').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.tipo = b.dataset.v; pintaEd(); }; });
+  if ($('eTipo')) $('eTipo').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.tipo = b.dataset.v; if (ED.tipo === 'ficha' && !ED.id && !ED.padre && !String(ED.notas || '').trim()) ED.notas = plantillaFicha(ED.lista); pintaEd(); }; });
   if ($('eElg')) $('eElg').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.elegido = b.dataset.v === '1'; pintaEd(); }; });
   enlazaHoras();
   $('eP').querySelectorAll('button').forEach(function (b) { b.onclick = function () { leeEd(); ED.prioridad = +b.dataset.v; pintaEd(); }; });
