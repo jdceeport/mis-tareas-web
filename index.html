@@ -193,6 +193,9 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .ccard.drag{opacity:.4}
 .ccard .chk{width:17px;height:17px;border-radius:5px;margin-top:0;font-size:11px}
 .ccard .cmain{flex:1;min-width:0}
+.dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
+.dpr{display:flex;gap:8px;align-items:flex-start;padding:4px 0}.dpr>b{font-size:12px;font-weight:600;color:var(--tx2);min-width:78px;padding-top:6px}.dpr .dpc{display:flex;flex-wrap:wrap;gap:5px;flex:1}
+.dpc .chip{cursor:pointer;font-size:12.5px;padding:4px 9px}.dpc .chip.act{background:var(--ac);border-color:var(--ac);color:#fff}.dpc .dpo{border:1px dashed var(--bd);border-radius:999px;padding:3px 9px;font-size:12.5px;width:110px;background:#fff}.dpr .dpi{flex:1;padding:6px 9px;border:1px solid var(--bd);border-radius:9px;font-size:13.5px}
 .ccard.plan{background:#F8FAFC;color:var(--tx2);border-left-color:#CBD5E1}.ccard.plan .pico{font-size:12px;min-width:17px;text-align:center}
 .ccard .cmain .ct{word-break:break-word}
 .ccard .cm{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;font-size:11px;color:var(--tx2)}
@@ -3606,6 +3609,89 @@ function cardPlan(t, conFecha) {
   return '<div class="ccard plan" title="Plan ya hecho (ficha de la Agenda)"><span class="pico">📅</span>' +
     '<div class="cmain" data-ed="' + t.id + '"><div class="ct">' + titHtml(t.titulo, '') + '</div><div class="cm">' + cm.join('') + '</div></div></div>';
 }
+// 🧩 datos de la tarea o ficha («Tipo: …», «Quién va: …»…): los que usan las demás de su lista, para elegir con un toque
+var DP_FAM = ['Juan Diego', 'Toñi', 'Alba', 'Sofía'];
+var DP_DEF = { 'Estado': ['Idea', 'Previsto', 'Pendiente de confirmar', 'Confirmado', 'Hecho', 'Cancelado'],
+  'Tipo': ['Comida', 'Cena', 'Aperitivo', 'Desayuno / almuerzo', 'Cine', 'Teatro', 'Concierto', 'Excursión', 'Escapada', 'Viaje', 'Cumpleaños', 'Celebración', 'Fiesta', 'Deporte', 'Reunión', 'Otro'] };
+var DP_NO = /^(Ubicación|Maps|Dirección|Teléfono|Web|Enlace|Carta|Especialidades|Situación|Lo mejor que probamos)$/;
+function leeDatos(notas) {
+  var o = {};
+  String(notas || '').split('\n').forEach(function (l) { var m = l.match(/^([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{1,24}):[ \t]*(.*)$/); if (m && o[m[1]] === undefined) o[m[1]] = m[2].trim(); });
+  return o;
+}
+function ponDato(notas, k, v) {
+  var ls = String(notas || '').split('\n'), re = new RegExp('^' + k.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&') + ':');
+  for (var i = 0; i < ls.length; i++) if (re.test(ls[i])) { if (v) ls[i] = k + ': ' + v; else ls.splice(i, 1); return ls.join('\n').replace(/^\n+/, ''); }
+  if (!v) return ls.join('\n');
+  var j = 0; while (j < ls.length && /^[A-ZÁÉÍÓÚÑ][^:\n]{1,24}:/.test(ls[j])) j++;   // al final del bloque de datos de arriba
+  if (j === 0 && ls.length && ls[0].trim()) { ls.splice(0, 0, k + ': ' + v, ''); return ls.join('\n'); }
+  ls.splice(j, 0, k + ': ' + v); return ls.join('\n').replace(/\n+$/, '\n');
+}
+function camposDe(ed) {
+  var n = nodoDe(ed.lista); if (!n || ed.padre) return [];
+  var fic = ed.tipo === 'ficha', ids = {}; ids[ed.lista] = 1;
+  var her = function () { return S.tareas.filter(function (t) { return !t.padre && ids[t.lista] && t.id !== ed.id && !esNota(t) && esFicha(t) === fic; }); };
+  var l = her(); if (l.length < 3) { hijosNodo(n.padre).forEach(function (x) { ids[x.id] = 1; }); }
+  ids = {}; ids[ed.lista] = 1; hijosNodo(n.padre).forEach(function (x) { ids[x.id] = 1; });
+  var todas = S.tareas.filter(function (t) { return !t.padre && ids[t.lista] && t.id !== ed.id && !esNota(t); });   // valores: de toda la familia de listas
+  if (l.length < 3) l = todas.filter(function (t) { return esFicha(t) === fic; });
+  if (l.length < 2) return [];
+  var cnt = {}, pos = {}, vals = {};
+  l.forEach(function (t) { Object.keys(leeDatos(t.notas)).forEach(function (k, i) { cnt[k] = (cnt[k] || 0) + 1; pos[k] = (pos[k] || 0) + i; }); });
+  todas.forEach(function (t) { var d = leeDatos(t.notas); Object.keys(d).forEach(function (k) { if (d[k]) (vals[k] = vals[k] || []).push(d[k]); }); });
+  return Object.keys(cnt).filter(function (k) { return cnt[k] >= 2 && cnt[k] * 4 >= l.length && !DP_NO.test(k) && !(k === 'Fecha' && !fic); })
+    .sort(function (a, b) { return pos[a] / cnt[a] - pos[b] / cnt[b]; }).slice(0, 9).map(function (k) {
+      var vs = vals[k] || [], multi = /qui[eé]n/i.test(k) || vs.some(function (v) { return /, /.test(v); });
+      var fr = {}; vs.forEach(function (v) { (multi ? v.split(/\s*,\s*/) : [v]).forEach(function (x) { x = x.trim(); if (x) fr[x] = (fr[x] || 0) + 1; }); });
+      var enl = vs.length && vs.filter(function (v) { return /^\[\[.*\]\]$/.test(v); }).length * 2 > vs.length;
+      var op = Object.keys(fr).sort(function (a, b) { return fr[b] - fr[a]; });
+      if (/qui[eé]n va/i.test(k)) op = DP_FAM.concat(op.filter(function (x) { return DP_FAM.indexOf(x) < 0; }));
+      if (DP_DEF[k] && op.some(function (x) { return DP_DEF[k].indexOf(x) >= 0; })) op = DP_DEF[k].concat(op.filter(function (x) { return DP_DEF[k].indexOf(x) < 0; }));
+      var chips = !enl && (multi ? op.length <= 40 : op.length <= 16 && op.every(function (x) { return x.length <= 30; }));
+      return { k: k, multi: multi, chips: chips, enl: enl, op: chips ? op.slice(0, multi ? 14 : 16) : op.slice(0, 60) };
+    });
+}
+function pintaDP() {
+  var box = $('eDP'), nta = $('eN'); if (!box || !nta || !ED) return;
+  var cs = camposDe(ED); if (!cs.length) { box.innerHTML = ''; return; }
+  var d = leeDatos(nta.value), h = '<div class="dpan"><div class="dph">🧩 Datos · se guardan en las notas</div>';
+  cs.forEach(function (c, ci) {
+    var v = d[c.k] || '', sel = c.multi ? v.split(/\s*,\s*/).filter(Boolean) : [v];
+    h += '<div class="dpr"><b>' + esc(c.k) + '</b>';
+    if (c.chips) {
+      var op = c.op.slice(); sel.forEach(function (x) { if (x && op.indexOf(x) < 0) op.push(x); });
+      h += '<div class="dpc">' + op.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' act' : '') + '" data-dpk="' + ci + '" data-dpv="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
+        '<input class="dpo" data-dpo="' + ci + '" placeholder="＋ otro"></div>';
+    } else {
+      var vv = c.enl ? v.replace(/^\[\[|\]\]$/g, '') : v;
+      h += '<input class="dpi" data-dpt="' + ci + '" list="dpl' + ci + '" value="' + esc(vv) + '"><datalist id="dpl' + ci + '">' +
+        c.op.map(function (x) { return '<option value="' + esc(c.enl ? x.replace(/^\[\[|\]\]$/g, '') : x) + '">'; }).join('') + '</datalist>';
+    }
+    h += '</div>';
+  });
+  box.innerHTML = h + '</div>';
+  var pon = function (c, v) { nta.value = ponDato(nta.value, c.k, v); ED.notas = nta.value; nta.dispatchEvent(new Event('input')); };
+  box.querySelectorAll('[data-dpk]').forEach(function (b) {
+    b.onclick = function () {
+      var c = cs[+b.dataset.dpk], x = b.dataset.dpv, cur = leeDatos(nta.value)[c.k] || '';
+      if (c.multi) { var l = cur.split(/\s*,\s*/).filter(Boolean), i = l.indexOf(x); if (i >= 0) l.splice(i, 1); else l.push(x); pon(c, l.join(', ')); }
+      else pon(c, cur === x ? '' : x);
+      pintaDP();
+    };
+  });
+  box.querySelectorAll('[data-dpo]').forEach(function (i) {
+    i.onkeydown = function (e) {
+      if (e.key !== 'Enter') return; e.preventDefault();
+      var c = cs[+i.dataset.dpo], x = i.value.trim().replace(/,/g, ' '); if (!x) return;
+      var cur = leeDatos(nta.value)[c.k] || '';
+      if (c.multi) { var l = cur.split(/\s*,\s*/).filter(Boolean); if (l.indexOf(x) < 0) l.push(x); pon(c, l.join(', ')); } else pon(c, x);
+      pintaDP();
+    };
+  });
+  box.querySelectorAll('[data-dpt]').forEach(function (i) {
+    i.onchange = function () { var c = cs[+i.dataset.dpt], x = i.value.trim(); pon(c, x && c.enl ? '[[' + x + ']]' : x); };
+  });
+}
 function hayFF() { UI.ff = UI.ff || {}; return FF_CLAVES.some(function (k) { return UI.ff[k]; }); }
 function pasaFF(t) {
   if (!esFicha(t) || !hayFF()) return true;
@@ -6807,6 +6893,7 @@ function pintaEd() {
     '<button class="mini" id="eLk">🔗 Enlace</button></div>' +
     '<div class="line" id="eLkB" style="margin-top:8px;display:none"><input class="in" id="eLu" placeholder="Pega el enlace (correo, Drive, web…)"><button class="mini" id="eLa">Añadir</button></div>' +
     '<div class="note">Fotos, PDF, planos (DWG, SKP…), Excel… hasta 25 MB. Se guardan en tu Supabase, junto con Mis Tareas.</div></div>';
+  if (!esSub) h += '<div id="eDP"></div>';
   h += '<div class="fl"><label style="display:flex;align-items:center;gap:8px">Notas<span style="flex:1"></span>' +
     '<button class="mini" id="eNe" type="button">＋ Entrada</button><button class="mini" id="eNa" type="button">⤢ Ampliar</button></label>' +
     '<textarea class="in nta" id="eN" placeholder="Detalles, teléfonos, lo hablado, correos…  ·  [[ para enlazar otra tarea o nota">' + esc(t.notas) + '</textarea><div class="wlbox" id="eWL"></div></div>';
@@ -6975,7 +7062,8 @@ function enlazaEd() {
   var nta = $('eN'), crece = function () { nta.style.height = 'auto'; nta.style.height = Math.min(nta.scrollHeight + 2, 320) + 'px'; };
   nta.addEventListener('input', crece); setTimeout(crece, 0);
   var wlT; nta.addEventListener('input', function () { clearTimeout(wlT); wlT = setTimeout(pintaWL, 350); });
-  acEnlaces(nta); pintaWL();
+  acEnlaces(nta); pintaWL(); pintaDP();
+  var dpT; nta.addEventListener('input', function (e) { if (!e.isTrusted) return; clearTimeout(dpT); dpT = setTimeout(pintaDP, 500); });
   $('eNa').onclick = function () { leeEd(); abreNotas({ ed: true }); };
   $('eNe').onclick = function () { leeEd(); abreNotas({ ed: true, entrada: true }); };
   $('eOk').onclick = function () { guardarEd(); };
