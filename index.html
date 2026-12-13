@@ -475,6 +475,7 @@ body.ancho .wrap{max-width:none}
 .fbtn.late{color:var(--late);font-weight:600}
 .fbtn.today{color:var(--ac);font-weight:600}
 .fbtn.add{border:1px dashed #CBD2DC;border-radius:999px;padding:0 7px;line-height:17px}
+#lista .list>.row,#lista .list>.tgrp{content-visibility:auto;contain-intrinsic-size:auto 66px}
 .acts{display:flex;flex-direction:column;gap:2px;margin:-4px -6px -4px 0;flex:none}
 .renin{width:100%;font:inherit;font-weight:600;padding:3px 6px;margin:-4px 0}
 .act{width:26px;height:22px;border-radius:6px;color:#9AA3B2;font-size:14px;display:flex;align-items:center;justify-content:center}
@@ -3082,6 +3083,27 @@ function fetchT_(url, o, ms) {
     throw e && e.name === 'AbortError' ? new Error('el servidor no responde (sin conexión o muy lenta)') : e;
   });
 }
+/* ⚡ Leer una tabla como lista de objetos sin rehacerlos todos cada vez: el objeto de cada fila se guarda y solo se rehace
+   si la fila ha cambiado (se compara celda a celda, que es muy rápido). Antes, cada guardado rehacía los de las ~4.500 tareas,
+   y al cambiar muchas tareas a la vez se rehacían una o dos veces por tarea. */
+var LEER_C_ = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+function leer_(nombre) {
+  if (LC_ && LC_[nombre]) return LC_[nombre];
+  var st = dbStore_(nombre), cab = st.cab, nc = cab.length, rows = st.rows, res = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], c = LEER_C_ ? LEER_C_.get(r) : null, igual = !!c && c.k.length === r.length && c.cab === cab;
+    if (igual) { var k = c.k; for (var j = 0; j < r.length; j++) if (k[j] !== r[j]) { igual = false; break; } }
+    if (!igual) {
+      var o = { _fila: i + 2 }, vacio = true;
+      for (var x = 0; x < nc; x++) { var col = cab[x]; if (col) { var v = r[x] === undefined ? '' : r[x]; o[col] = v; if (v !== '') vacio = false; } }
+      c = { k: r.slice(), cab: cab, o: vacio ? null : o };
+      if (LEER_C_) LEER_C_.set(r, c);
+    }
+    if (c.o) { c.o._fila = i + 2; res.push(c.o); }
+  }
+  if (LC_) LC_[nombre] = res;
+  return res;
+}
 /* Identificadores: los creados en el mismo milisegundo (varias subtareas de golpe) no se repiten */
 var ID_BASE_ = Math.floor(Math.random() * 1296), ID_N_ = 0;
 function nuevoId_() { ID_N_++; return 't' + Date.now().toString(36) + ('0' + ((ID_BASE_ + ID_N_) % 1296).toString(36)).slice(-2); }
@@ -4212,7 +4234,8 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     if (G.g.n) h += '<div class="grp plg' + (G.g.late ? ' late' : '') + (ab ? '' : ' cerr') + '" data-grp="' + esc(k) + '" title="' + (ab ? 'Plegar' : 'Desplegar') + '"><span class="car">▾</span>' + (G.g.c ? '<i style="width:9px;height:9px;border-radius:50%;background:' + G.g.c + ';display:inline-block"></i>' : '') + esc(G.g.n) + ' <em>' + G.l.length + '</em></div>';
     if (ab) h += '<div class="list">' + G.l.map(filaHtml).join('') + '</div>';
   });
-  $('lista').innerHTML = h;
+  if (h !== LISTA_H || UI.ffMapa || listaTocada_()) $('lista').innerHTML = h;
+  LISTA_H = h; LISTA_PINTADA = true;
   try { marcaPegadas(); } catch (e) { }
   enlazaFF(); if (UI.ffMapa) pintaMapaFF(lista);
   if (UI.vista === 'hechas') enlazaBarHechas(lista);
@@ -6636,8 +6659,26 @@ function editaNombre(id, texto) {
   });
 }
 var REN_ = null, REN_T = null, REN_AB = null;
+/* ⚡ La lista solo se vuelve a montar si cambia su contenido o si algo la ha tocado desde el último pintado
+   (el campo del nombre, «¿Seguro?» al borrar…). Lo vigila un MutationObserver; la marca «pegada» de las cabeceras no cuenta */
+var LISTA_H = null, LISTA_PINTADA = false, LISTA_SUCIA = false, LISTA_OBS = null;
+function listaCambios_(rs) {
+  var q = function (s) { return String(s || '').replace(/\bpegada\b/, '').replace(/\s+/g, ' ').trim(); };
+  return rs.some(function (m) { return m.type !== 'attributes' || m.attributeName !== 'class' || q(m.oldValue) !== q(m.target.className); });
+}
+function listaTocada_() { return !LISTA_OBS || LISTA_SUCIA || listaCambios_(LISTA_OBS.takeRecords()); }
+try {
+  LISTA_OBS = new MutationObserver(function (rs) { if (listaCambios_(rs)) LISTA_SUCIA = true; });
+  LISTA_OBS.observe($('lista'), { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true });
+} catch (e) { LISTA_OBS = null; }
 var pintaListaSinRen_ = pintaLista;
-pintaLista = function () { pintaListaSinRen_.apply(this, arguments); if (REN_) REN_.sigue(); };
+pintaLista = function () {
+  LISTA_PINTADA = false;
+  pintaListaSinRen_.apply(this, arguments);
+  if (!LISTA_PINTADA) LISTA_H = null;                       // otra vista (tablero, calendario…) o lista vacía
+  if (LISTA_OBS) LISTA_OBS.takeRecords(); LISTA_SUCIA = false;
+  if (REN_) REN_.sigue();
+};
 document.addEventListener('click', function (e) {
   if (!e.target || !e.target.closest) return;
   clearTimeout(REN_T); REN_T = null;                                 // cualquier otro clic anula la apertura pendiente
