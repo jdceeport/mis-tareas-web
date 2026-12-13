@@ -1477,15 +1477,23 @@ function cambiarVarias(ids, cambios) {
 
 function siguienteFecha_(desde, regla, hoy) {
   const d = new Date(desde + 'T12:00:00Z');
+  // meses: se cuenta siempre desde la fecha original y, si el mes no tiene ese día (31, 30, 29), se queda en su último día
+  const base = new Date(d.getTime()), dia0 = d.getUTCDate(); let meses = 0;
+  const masMeses = n => {
+    meses += n;
+    const x = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + meses, 1, 12));
+    const ultimo = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0, 12)).getUTCDate();
+    x.setUTCDate(Math.min(dia0, ultimo)); d.setTime(x.getTime());
+  };
   const paso = () => {
     switch (regla) {
       case 'diaria': d.setUTCDate(d.getUTCDate() + 1); break;
       case 'laborables': do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6); break;
       case 'semanal': d.setUTCDate(d.getUTCDate() + 7); break;
       case 'quincenal': d.setUTCDate(d.getUTCDate() + 14); break;
-      case 'mensual': d.setUTCMonth(d.getUTCMonth() + 1); break;
-      case 'trimestral': d.setUTCMonth(d.getUTCMonth() + 3); break;
-      case 'anual': d.setUTCFullYear(d.getUTCFullYear() + 1); break;
+      case 'mensual': masMeses(1); break;
+      case 'trimestral': masMeses(3); break;
+      case 'anual': masMeses(12); break;
       default: d.setUTCDate(d.getUTCDate() + 1);
     }
   };
@@ -2743,6 +2751,7 @@ function dbRecargar_() { if (!dbActivo_()) return; dbFlush_(); DB_ = {}; }
 /* ---------- guardar: solo lo que ha cambiado ---------- */
 function dbFlush_() {
   if (!dbActivo_()) return;
+  const borrados = [];
   Object.keys(DB_).forEach(nombre => {
     const st = DB_[nombre], def = DB_DEF_[nombre];
     if (!st || st.local || !def.tabla) return;
@@ -2782,14 +2791,15 @@ function dbFlush_() {
       const vuelta = JSON.parse(r.getContentText() || '[]');
       vuelta.forEach((row, j) => { const i = insertIdx[j]; st.ids[i] = row.id; const o = dbFilaABase_(nombre, st.cab, st.rows[i]); if (o) ahora[String(row.id)] = JSON.stringify(o); });
     }
-    for (let i = 0; i < borrar.length; i += 50) {
+    for (let i = 0; i < borrar.length; i += 50) borrados.push(() => {
       const trozo = borrar.slice(i, i + 50);
       const lista = def.pk ? trozo.map(v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"').join(',') : trozo.join(',');
       const p = dbPet_('DELETE', def.tabla + '?' + pk + '=in.' + encodeURIComponent('(' + lista + ')'), undefined, { Prefer: 'return=minimal' });
       dbComprueba_(UrlFetchApp.fetch(p.url, p), 'borrar ' + nombre);
-    }
+    });
     st.orig = ahora;
   });
+  borrados.forEach(f => f());
 }
 
 /* ---------- la «pestaña» y sus «rangos» (lo justo que usa Code.gs) ---------- */
@@ -2985,7 +2995,7 @@ function migrarListas_() {}
 function ayudante_(acciones) {
   if (!CONF.ayudante) return Promise.reject(new Error('Falta la dirección del Ayudante (Calendar y Drive)'));
   return token_().then(function (tk) {
-    return fetch(CONF.ayudante, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tk, acciones: acciones }), redirect: 'follow' });
+    return fetchT_(CONF.ayudante, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tk, acciones: acciones }), redirect: 'follow' }, 60000);
   }).then(function (r) { return r.text(); }).then(function (txt) {
     var j; try { j = JSON.parse(txt); } catch (e) { throw new Error('El Ayudante no responde bien'); }
     if (j.error) throw new Error(j.error);
@@ -3002,7 +3012,7 @@ function hacerTrabajos_(lista) {
     var a = lista[i], k = a.accion + '|' + (a.id || a.evento_id || a.file_id);
     if (vistos[k]) continue; vistos[k] = 1; acciones.unshift(a);
   }
-  var rutas = acciones.filter(function (x) { return x.accion === 'storageBorrar'; }).map(function (x) { return x.ruta; });
+  var rutas = acciones.filter(function (x) { return x.accion === 'storageBorrar'; }).map(function (x) { return x.ruta; }).filter(function (r) { return !rutaEnUso_(r); });
   acciones = acciones.filter(function (x) { return x.accion !== 'storageBorrar'; });
   var pS = rutas.length ? SB.storage.from(BUCKET_).remove(rutas).then(function (r) { if (r && r.error) aviso_('📎 ' + r.error.message); }) : Promise.resolve();
   if (!acciones.length) return pS;
@@ -3063,12 +3073,31 @@ function token_() {
     return s.access_token;
   });
 }
+function fetchT_(url, o, ms) {
+  var c = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (c) o.signal = c.signal;
+  var t = setTimeout(function () { if (c) c.abort(); }, ms);
+  return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) {
+    clearTimeout(t);
+    throw e && e.name === 'AbortError' ? new Error('el servidor no responde (sin conexión o muy lenta)') : e;
+  });
+}
+/* Identificadores: los creados en el mismo milisegundo (varias subtareas de golpe) no se repiten */
+var ID_BASE_ = Math.floor(Math.random() * 1296), ID_N_ = 0;
+function nuevoId_() { ID_N_++; return 't' + Date.now().toString(36) + ('0' + ((ID_BASE_ + ID_N_) % 1296).toString(36)).slice(-2); }
+/* ¿Otro adjunto (una copia: tarea duplicada, plantilla…) sigue usando ese archivo de Storage? Ante la duda, no se borra */
+function rutaEnUso_(ruta) {
+  try {
+    var clave = 'adj=' + encodeURIComponent(ruta);
+    return leer_('Adjuntos').some(function (a) { return String(a.file_id || '') === 'sb:' + ruta || String(a.url || '').indexOf(clave) >= 0; });
+  } catch (e) { return true; }
+}
 function rest_(metodo, ruta, cuerpo, extra) {
   return token_().then(function (tk) {
     var h = Object.assign({ apikey: CONF.key, Authorization: 'Bearer ' + tk }, extra || {});
     var o = { method: metodo, headers: h };
     if (cuerpo !== undefined) { h['Content-Type'] = 'application/json'; o.body = JSON.stringify(cuerpo); }
-    return fetch(CONF.url + '/rest/v1/' + ruta, o);
+    return fetchT_(CONF.url + '/rest/v1/' + ruta, o, 45000);
   }).then(function (r) {
     if (r.status >= 300) return r.text().then(function (t) { throw new Error('Base de datos ' + r.status + ': ' + t.slice(0, 300)); });
     return r.status === 204 ? '' : r.text();
@@ -3114,6 +3143,8 @@ function enParalelo_(tareas, n) {   // ejecuta las peticiones de n en n
 }
 function enviar_() {
   var lista = SALIDA_; SALIDA_ = [];
+  // los borrados, al final: al archivar, primero se guarda en «archivo» y después se quita de «tareas» (si falla, no se pierde nada)
+  lista = lista.filter(function (x) { return x.tipo !== 'borrar'; }).concat(lista.filter(function (x) { return x.tipo === 'borrar'; }));
   var p = Promise.resolve();
   lista.forEach(function (x) {
     if (x.tipo === 'upsert') {
@@ -3350,6 +3381,10 @@ function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') |
 var COLA = Promise.resolve();
 function run(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
+  if (COPIA_IDS && fn === 'guardarTarea' && args[0] && COPIA_IDS[args[0].id] && (args[0].notas !== undefined || args[0].etiquetas !== undefined)) {
+    toast('⏳ Aún estoy actualizando tus datos. Vuelve a intentarlo en unos segundos.');
+    return Promise.reject(new Error('aún se están actualizando los datos'));
+  }
   UI.cargando++; $('load').className = 'load on';
   var seq = ++SEQ;
   var p = COLA.then(function () {
@@ -3367,7 +3402,7 @@ function run(fn) {
     }
   }
 }
-var SEQ = 0, SEQ_PINTADO = 0, DATO_GUARDADO = null, ULT_RECIBIDO = 0;
+var SEQ = 0, SEQ_PINTADO = 0, DATO_GUARDADO = null, ULT_RECIBIDO = 0, COPIA_IDS = null;
 /* 🗑 Borrar con «Deshacer»: la tarea desaparece al momento y solo se borra de verdad si pasan unos segundos sin deshacerlo.
    Si cierras la app o cambias a otra mientras tanto, el borrado se hace en ese momento. */
 var BORR_ = {};   // id → { timer, hazlo }
@@ -3417,9 +3452,12 @@ function setData(d) {
     if (PULSANDO) { PINTA_PEND = d; return; }               // se pinta al soltar
     SEQ_PINTADO = d.__seq;
   }
+  var eraCopia = !!COPIA_IDS; COPIA_IDS = null;
+  if (d.deCopia) { COPIA_IDS = {}; (d.tareas || []).forEach(function (x) { COPIA_IDS[x.id] = 1; }); }
   S = sinPendientes_(d);
   limpiaSel();
   pinta();
+  if (eraCopia && !COPIA_IDS) { try { alDiaTrasCopia_(); } catch (e) {} }
   clearTimeout(PB_T); PB_T = setTimeout(precalBusca_, 1200);   // ⚡ prepara la búsqueda en segundo plano
   if (CRONO && !(($('cronoBar') || {}).className)) pintaCrono();   // cronómetro que quedó en marcha
   if (d.aviso) toast(d.aviso);
@@ -4438,7 +4476,7 @@ document.addEventListener('click', function (ev) {
   if (d.fh) { ev.stopPropagation(); popFecha(el, d.fh); return; }
   if (d.pos) { ev.stopPropagation(); popPosponer(el, [d.pos]); return; }
   if (d.tm) { ev.stopPropagation(); popTiempo(el, d.tm); return; }
-  if (d.caladd) { ev.stopPropagation(); editar(); ED.fecha = d.caladd; pintaEd(); return; }
+  if (d.caladd) { ev.stopPropagation(); editar('', '', { fecha: d.caladd }); return; }
   if (d.addsub) { ev.stopPropagation(); UI.addSub = d.addsub; UI.addSubTxt = ''; pintaLista(); return; }
   if (d.del) {
     ev.stopPropagation();
@@ -6130,7 +6168,7 @@ function popPlantillas(el) {
   colocaPopArriba(el);
   pop.querySelectorAll('[data-plu]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); cierraPop(); usaPlantilla(b.dataset.plu); }; });
   pop.querySelectorAll('[data-ple]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); cierraPop(); editar(b.dataset.ple); }; });
-  $('plNueva').onclick = function (e) { e.stopPropagation(); cierraPop(); editar(); ED.tipo = 'plantilla'; ED.lista = ''; ED.foco = false; pintaEd(); };
+  $('plNueva').onclick = function (e) { e.stopPropagation(); cierraPop(); editar('', '', { tipo: 'plantilla', lista: '', foco: false }); };
 }
 function usaPlantilla(plId) {
   var pl = porId(plId); if (!pl) return;
@@ -6141,11 +6179,11 @@ function usaPlantilla(plId) {
   if (UI.vista === 'hoy' || UI.vista === 'atrasadas') c.fecha = S.hoy;
   if (UI.vista === 'foco') c.foco = true;
   var nid = nuevoIdCli();
-  c.titulo = conSello(c.titulo || pl.titulo);
+  c.titulo = c.titulo ? conSello(c.titulo) : selloDe(new Date()) + ' ' + sinSello(pl.titulo);   // el sello es el de hoy, no el de la plantilla
   S.tareas.push(Object.assign({}, pl, { id: nid, tipo: '', num: '', titulo: c.titulo, lista: c.lista || pl.lista, fecha: c.fecha || '', foco: !!c.foco, orden: Date.now(), completada: '' }));
   pinta();
   toast('📋 Creando «' + (c.titulo || pl.titulo) + '»…');
-  run('usarPlantilla', plId, nid, c).then(function (d) { setData(d); if (porId(nid)) editar(nid); });
+  run('usarPlantilla', plId, nid, c).then(function (d) { setData(d); if (porId(nid) && !ED) editar(nid); });
 }
 // ===================== 🗓️ Calendario semanal =====================
 function lunesDe(f) { var d = diaSem(f); return sumaDias(f, d === 0 ? -6 : 1 - d); }
@@ -6561,48 +6599,68 @@ document.addEventListener('click', function (e) {
   popSello(b, t.titulo, function (sello) { cambiaSelloLista(t.id, sello); });
 }, true);
 /* ✏️ Cambiar el nombre en la propia fila. Enter o tocar fuera guarda; Esc cancela; vacío no se guarda */
-function editaNombre(id) {
+function editaNombre(id, texto) {
   var fila = document.querySelector('#lista .row[data-id="' + id + '"]'), tit = fila && fila.querySelector('.main .tit'), t = porId(id);
   if (!tit || !t || tit.querySelector('.renin')) return;
   var drag = fila.getAttribute('draggable'); fila.removeAttribute('draggable');
-  tit.innerHTML = '<input class="in renin" value="' + esc(t.titulo) + '" autocomplete="off" enterkeyhint="done">';
+  tit.innerHTML = '<input class="in renin" value="' + esc(texto == null ? t.titulo : texto) + '" autocomplete="off" enterkeyhint="done">';
   var i = tit.querySelector('.renin'), hecho = false;
   i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
   var fin = function (guardar) {
-    if (hecho) return; hecho = true;
-    if (drag !== null) fila.setAttribute('draggable', drag);
-    var v = i.value.replace(/\s+/g, ' ').trim(), antes = t.titulo;
+    if (hecho) return; hecho = true; REN_ = null;
+    if (drag !== null && fila.isConnected) fila.setAttribute('draggable', drag);
+    var x = porId(id); if (!x) { pinta(); return; }
+    var v = i.value.replace(/\s+/g, ' ').trim(), antes = x.titulo;
     if (!guardar || v === antes || !sinSello(v)) { if (guardar && v !== antes && !sinSello(v)) toast('El nombre no puede quedar vacío'); pinta(); return; }
-    t.titulo = v; pinta();
-    run('guardarTarea', { id: t.id, titulo: v }).then(function (d) {
+    x.titulo = v; pinta();
+    run('guardarTarea', { id: id, titulo: v }).then(function (d) {
       setData(d);
       toast('✏️ Nombre cambiado', 'Deshacer', function () {
-        var x = porId(t.id); if (x) { x.titulo = antes; pinta(); }
-        run('guardarTarea', { id: t.id, titulo: antes }).then(setData);
+        var y = porId(id); if (y) { y.titulo = antes; pinta(); }
+        run('guardarTarea', { id: id, titulo: antes }).then(setData);
       });
-    }, function (e) { t.titulo = antes; pinta(); toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e)); });
+    }, function (e) { var y = porId(id); if (y) y.titulo = antes; pinta(); toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e)); });
   };
+  // si la lista se repinta mientras escribes (un cambio que llega de otro dispositivo), el campo vuelve con lo escrito
+  REN_ = { i: i, sigue: function () { if (hecho || i.isConnected) return; hecho = true; REN_ = null; editaNombre(id, i.value); } };
   i.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); fin(true); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(false); }
   });
-  i.addEventListener('blur', function () { fin(true); });
+  i.addEventListener('blur', function () {
+    setTimeout(function () {
+      if (hecho || !i.isConnected) return;                                   // ya está, o lo ha quitado un repintado (lo repone REN_)
+      if (!document.hasFocus() || document.activeElement === i) return;      // has cambiado de ventana: se sigue editando al volver
+      fin(true);
+    }, 0);
+  });
 }
-var REN_T = null;
+var REN_ = null, REN_T = null, REN_AB = null;
+var pintaListaSinRen_ = pintaLista;
+pintaLista = function () { pintaListaSinRen_.apply(this, arguments); if (REN_) REN_.sigue(); };
 document.addEventListener('click', function (e) {
   if (!e.target || !e.target.closest) return;
+  clearTimeout(REN_T); REN_T = null;                                 // cualquier otro clic anula la apertura pendiente
   if (e.target.closest('.renin')) { e.stopPropagation(); return; }   // escribiendo el nombre: no abre la tarea
+  // doble clic despacio: la tarea ya se había abierto con el primer clic; se cierra (sin cambios) y se edita el nombre
+  var ab = REN_AB; REN_AB = null;
+  if (e.detail >= 2 && ab && Date.now() - ab.t < 700 && ED && ED.id === ab.id && $('ed').classList.contains('on') && firmaEd() === ED_FIRMA) {
+    e.preventDefault(); e.stopPropagation(); cierraEd(); editaNombre(ab.id); return;
+  }
   var b = e.target.closest('[data-ren]');
   if (b) { e.preventDefault(); e.stopPropagation(); if (!UI.modoSel) editaNombre(b.dataset.ren); return; }
   // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea, como siempre, tras un instante)
   var tit = e.target.closest('#lista .row .main[data-ed] .tit');
-  if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],a,button,[data-wl]')) return;
+  if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],[data-fest],a,button,[data-wl]')) return;
   if (!(window.matchMedia && matchMedia('(pointer: fine)').matches)) return;
   var id = tit.parentNode.dataset.ed;
   e.stopPropagation();
-  clearTimeout(REN_T);
-  if (e.detail >= 2) { REN_T = null; if (ED && $('ed').classList.contains('on')) return; editaNombre(id); return; }
-  REN_T = setTimeout(function () { REN_T = null; editar(id); }, 260);
+  if (e.detail >= 2) { if (ED && $('ed').classList.contains('on')) return; editaNombre(id); return; }
+  REN_T = setTimeout(function () {
+    REN_T = null;
+    if (ED && $('ed').classList.contains('on')) return;              // ya hay una ficha abierta: no se pisa
+    editar(id); REN_AB = { id: id, t: Date.now() };
+  }, 260);
 }, true);
 function cambiaSelloLista(id, v) {
   var t = porId(id); if (!t) return;
@@ -6620,8 +6678,9 @@ function cambiaSelloLista(id, v) {
 }
 function sinSello(t) { return String(t || '').replace(SELLO_RE, '').trim(); }
 function conSello(t) { t = String(t || '').trim(); return SELLO_RE.test(t) ? t : selloDe(new Date()) + (t ? ' ' + t : ''); }
-function conDefectos(t) {
-  var o = { titulo: conSello(t.titulo), etiquetas: t.etiquetas.slice(), prioridad: t.prioridad == null ? 0 : t.prioridad, fecha: t.fecha || '', hora: t.hora || '', hora_fin: t.hora ? sumaMin(t.hora, 30) : '', repetir: t.repetir || '' };
+function conDefectos(t) { var o = conDefectos0_(t); if (!o.tipo) o.titulo = conSello(o.titulo); return o; }
+function conDefectos0_(t) {
+  var o = { titulo: String(t.titulo || '').trim(), etiquetas: t.etiquetas.slice(), prioridad: t.prioridad == null ? 0 : t.prioridad, fecha: t.fecha || '', hora: t.hora || '', hora_fin: t.hora ? sumaMin(t.hora, 30) : '', repetir: t.repetir || '' };
   UI.etiq.forEach(function (e) { if (!o.etiquetas.some(function (x) { return norm(x) === norm(e); })) o.etiquetas.push(e); });
   if (UI.prio.length === 1 && t.prioridad == null) o.prioridad = UI.prio[0];
   if (!o.fecha && (UI.vista === 'hoy' || UI.vista === 'atrasadas')) o.fecha = S.hoy;
@@ -6892,7 +6951,7 @@ function pintaBloques() {
 function abreNotas(o) {
   var t = o.ed ? ED : porId(o.id);
   if (!t) return;
-  NV = { id: t.id || ED && (ED.id || ED.nid), ed: !!o.ed, titulo: t.titulo || 'Nueva tarea', texto: t.notas || '', modo: o.entrada || !t.notas ? 'editar' : 'leer', q: '', i: 0, cambiado: false, abiertos: {}, inv: NV_INV };
+  NV = { id: t.id || ED && (ED.id || ED.nid), ed: !!o.ed, titulo: t.titulo || 'Nueva tarea', texto: t.notas || '', modo: o.entrada || !t.notas ? 'editar' : 'leer', base: t.notas || '', q: '', i: 0, cambiado: false, abiertos: {}, inv: NV_INV };
   if (o.entrada) { NV.texto = NV.texto.replace(/\s+$/, '') + (NV.texto.trim() ? '\n\n' : '') + marcaAhora() + ' '; NV.cambiado = true; }
   pintaNotas();
   $('nv').className = 'back nvb on';
@@ -6959,6 +7018,7 @@ function salta(d) {
 function leeNV() { if ($('nvT')) NV.texto = $('nvT').value; }
 function cierraNotas(guardar) {
   leeNV();
+  if (guardar && NV.cambiado && !NV.ed && COPIA_IDS && COPIA_IDS[NV.id]) { toast('⏳ Aún estoy actualizando tus datos. Cierra las notas en unos segundos.'); return; }
   var nv = NV; NV = null; $('nv').className = 'back nvb';
   if (!guardar || !nv.cambiado) return;
   if (nv.ed) {
@@ -7266,14 +7326,16 @@ function pintaFases() {
 }
 
 // ===================== Ficha de tarea =====================
-var ED = null;
-function editar(id, padre) {
+var ED = null, ED_BASE = null;
+function editar(id, padre, extra) {
   var t = id ? porId(id) : null;
   if (id && !t) return;
   UI.etqEd = false;
   ED = t ? JSON.parse(JSON.stringify(t)) : { id: '', padre: padre || '', titulo: '', notas: '', enlace: '', prioridad: 0, estado: 'pendiente', etiquetas: padre ? (porId(padre) || {}).etiquetas || [] : UI.etiq.slice(), fecha: '', hora: '', hora_fin: '', repetir: '', foco: UI.vista === 'foco', fase: '', tablero: '', aviso: '', lista: padre ? '' : listaActual(), tipo: !padre && UI.vista === 'notas' ? 'nota' : !padre && listaDeFichas(listaActual()) ? 'ficha' : '', portada: '', elegido: false };
+  if (!t && extra) Object.assign(ED, extra);
   if (!t && ED.tipo === 'ficha') ED.notas = plantillaFicha(ED.lista);
-  if (!t && !padre && !ED.titulo) ED.titulo = selloDe(new Date()) + ' ';
+  if (!t && !padre && !ED.titulo && !ED.tipo) ED.titulo = selloDe(new Date()) + ' ';
+  ED_BASE = t ? JSON.parse(JSON.stringify(t)) : null;
   ED.nuevasSub = []; ED.nid = t ? '' : nuevoIdCli();
   if (t) apuntaReciente(t.id);
   pintaEd();
@@ -7548,8 +7610,8 @@ function enlazaEd() {
     var id = ED.id; leeEd();
     run('quitarDeCalendar', id).then(function (d) { setData(d); if (ED && ED.id === id) { ED.evento_id = ''; pintaEd(); } });
   };
-  if ($('eArc')) $('eArc').onclick = function () { var id = ED.id; cierraEd(); archivar([id]); };
-  if ($('eDup')) $('eDup').onclick = function () { var id = ED.id; cierraEd(); duplicarRapido(id); };
+  if ($('eArc')) $('eArc').onclick = function () { guardaSiCambia_().then(function (id) { cierraEd(); archivar([id]); }, function () {}); };
+  if ($('eDup')) $('eDup').onclick = function () { guardaSiCambia_().then(function (id) { cierraEd(); duplicarRapido(id); }, function () {}); };
   if ($('eDel')) $('eDel').onclick = function () {
     var b = $('eDel');
     if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = hijas(ED.id).length ? '¿Borrar con sus subtareas?' : '¿Seguro?'; return; }
@@ -7557,6 +7619,7 @@ function enlazaEd() {
     borrarConDeshacer(id);
   };
 }
+function guardaSiCambia_() { var id = ED.id; return ED_FIRMA && firmaEd() !== ED_FIRMA ? guardarEd(true).then(function () { return id; }) : Promise.resolve(id); }
 function guardarEd(seguir) {
   leeEd();
   if (!sinSello(ED.titulo)) { $('eT').focus(); toast('Pon un título'); return Promise.reject(); }
@@ -7573,17 +7636,18 @@ function guardarEd(seguir) {
   // al momento en la lista
   if (!nueva) { var t = porId(ED.id); if (t) Object.assign(t, o); }
   else S.tareas.push(Object.assign({ orden: Date.now(), completada: '' }, o));
-  var copiaEd = JSON.parse(JSON.stringify(ED));
+  var copiaEd = JSON.parse(JSON.stringify(ED)), baseEd = ED_BASE;
   if (!seguir) cierraEd();
   else { ED.id = o.id; ED.nuevasSub = []; ED_FIRMA = firmaEd(); }
   pinta();
   return run('guardarTarea', o).then(function (d) { setData(d); if (!seguir) toast(nueva ? (o.tipo === 'nota' ? '📝 Nota guardada' : o.tipo === 'ficha' ? '📇 Ficha guardada' : o.tipo === 'plantilla' ? '📋 Plantilla guardada' : 'Tarea creada') : 'Guardada'); return o.id; }, function (e) {
     // ⚠️ no se ha guardado: la ficha se vuelve a abrir con lo escrito (para no perderlo) y la lista vuelve a como está guardada
     if (!seguir && !ED) {
-      ED = copiaEd; if (nueva) { ED.id = ''; ED.nid = o.id; }
+      ED = copiaEd; ED_BASE = baseEd; if (nueva) { ED.id = ''; ED.nid = o.id; }
       pintaEd(); $('ed').className = 'back on'; ED_FIRMA = 'sin guardar';
       try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (x) {}
     }
+    if (seguir && ED && (ED.id || ED.nid) === o.id) ED_FIRMA = 'sin guardar';   // sigue abierta: que no se dé por guardada
     toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e) + '. Vuelve a pulsar Guardar.');
     run('getData').then(setData);
     throw e;
@@ -7733,7 +7797,7 @@ function preparar(f) {
   });
 }
 function cierraEd() {
-  $('ed').className = 'back'; ED = null; ED_FIRMA = '';
+  $('ed').className = 'back'; ED = null; ED_BASE = null; ED_FIRMA = '';
   try { if (history.state && history.state.ficha) { ATRAS_IGNORA = true; history.back(); } } catch (e) {}
 }
 /* 💾 Cerrar la ficha sin perder lo escrito: si ha cambiado algo, se guarda */
@@ -7745,6 +7809,42 @@ function firmaEd() {
   ['titulo', 'notas', 'enlace', 'prioridad', 'estado', 'etiquetas', 'fecha', 'hora', 'hora_fin', 'repetir', 'foco', 'fase', 'tablero', 'aviso', 'espera_quien', 'espera_reclamar', 'lista', 'tipo', 'padre', 'elegido', 'nuevasSub']
     .forEach(function (k) { o[k] = ED[k]; });
   return JSON.stringify(o);
+}
+/* Llegan los datos frescos con una ficha (o unas notas) abierta desde la copia guardada: lo que no has tocado se pone al día;
+   en las notas, si solo has añadido texto al final, se añade a la nota fresca */
+function unirNotas_(base, mia, fresca) {
+  if (mia === base) return fresca;
+  if (fresca === base) return mia;
+  var b = String(base).replace(/\s+$/, '');
+  if (String(mia).indexOf(b) === 0) return String(fresca).replace(/\s+$/, '') + String(mia).slice(b.length);
+  return null;
+}
+function alDiaTrasCopia_() {
+  if (NV && !NV.ed && NV.base !== undefined) {
+    var tn = porId(NV.id);
+    if (tn && (tn.notas || '') !== NV.base) {
+      leeNV();
+      var u = unirNotas_(NV.base, NV.texto, tn.notas || '');
+      if (u === null) toast('⚠️ Esta nota ha cambiado en otro dispositivo: copia lo que has escrito antes de guardar');
+      else { NV.texto = u; NV.base = tn.notas || ''; pintaNotas(); }
+    }
+  }
+  if (!ED || !ED.id || !ED_BASE || $('ed').className.indexOf('on') < 0) return;
+  var t = porId(ED.id); if (!t) return;
+  try { leeEd(); } catch (e) {}
+  var igual = ED_FIRMA && ED_FIRMA !== 'sin guardar' && firmaEd() === ED_FIRMA, cambio = false;
+  ['titulo', 'notas', 'enlace', 'prioridad', 'estado', 'etiquetas', 'fecha', 'hora', 'hora_fin', 'repetir', 'foco', 'fase', 'tablero', 'aviso', 'espera_quien', 'espera_reclamar', 'lista', 'tipo', 'elegido'].forEach(function (k) {
+    var a = JSON.stringify(ED[k]), b = JSON.stringify(ED_BASE[k]), c = JSON.stringify(t[k]);
+    if (c === undefined || c === b) return;
+    if (a === b) { ED[k] = JSON.parse(c); cambio = true; }
+    else if (k === 'notas') {
+      var u = unirNotas_(ED_BASE.notas || '', ED.notas || '', t.notas || '');
+      if (u === null) toast('⚠️ Las notas han cambiado en otro dispositivo: revisa antes de guardar');
+      else { ED.notas = u; cambio = true; }
+    }
+  });
+  ED_BASE = JSON.parse(JSON.stringify(t));
+  if (cambio) { pintaEd(); if (igual) ED_FIRMA = firmaEd(); }
 }
 function cierraEdGuardando() {
   if (!ED || $('ed').className.indexOf('on') < 0) { cierraEd(); return; }
@@ -7758,7 +7858,14 @@ function cierraEdGuardando() {
 }
 window.addEventListener('popstate', function () {
   if (ATRAS_IGNORA) { ATRAS_IGNORA = false; return; }
-  if (ED && $('ed').className.indexOf('on') >= 0) cierraEdGuardando();   // botón Atrás del móvil: cierra la ficha (no la app)
+  var fichaOn = ED && $('ed').className.indexOf('on') >= 0;
+  if (NV || $('pop').classList.contains('on') || $('md').className.indexOf('on') >= 0) {
+    if (NV) cierraNotas(true);
+    cierraPop(); $('md').className = 'back';
+    if (fichaOn) { try { history.pushState({ ficha: 1 }, ''); } catch (e) {} }
+    return;
+  }
+  if (fichaOn) cierraEdGuardando();   // botón Atrás del móvil: cierra la ficha (no la app)
 });
 $('ed').addEventListener('click', function (e) { if (e.target.id === 'ed') cierraEdGuardando(); });
 $('md').addEventListener('click', function (e) { if (e.target.id === 'md') $('md').className = 'back'; });
