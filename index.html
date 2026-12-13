@@ -270,7 +270,7 @@ mark.hq{background:#FDE047;color:#1f2937;border-radius:3px;padding:0 1px;box-sha
 .ttl{width:100%;font-size:19px;font-weight:600;border:0;outline:0;padding:6px 0;border-bottom:1px solid var(--bd);background:transparent}
 .ttlrow{display:flex;align-items:center;gap:4px;position:relative}.ttlrow .ttl{flex:1;min-width:0}
 .ttlrow .sello{flex:none;font-size:17px}
-.sellot{cursor:pointer;border-bottom:1px dashed currentColor;font-variant-numeric:tabular-nums}.sellot:hover{color:var(--ac,#4F46E5)}.selF.fija{position:fixed}.selF{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.sellot{cursor:pointer;border-bottom:1px dashed currentColor;font-variant-numeric:tabular-nums}.sellot:hover{color:var(--ac,#4F46E5)}
 .fl{margin-top:14px}
 .fl>label{display:block;font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -6523,29 +6523,51 @@ function listaActual() {
 var SELLO_RE = /^(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?(?=\s|$)\s*/;
 function dos(n) { return (n < 10 ? '0' : '') + n; }
 function selloDe(d) { return d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + '-' + dos(d.getHours()) + dos(d.getMinutes()); }
-var SELLO_ID = '';
+/* Panel para elegir el sello: fecha (con Hoy / Ayer) y hora con la lista de cada 15 minutos; también se puede escribir cualquier hora.
+   alElegir(sello) recibe 'AAAAMMDD-HHMM', 'AAAAMMDD' (sin hora) o '' (quitar el sello) */
+function popSello(el, titulo, alElegir) {
+  var m = String(titulo || '').trim().match(SELLO_RE), d = new Date();
+  var fecha = m ? m[1] + '-' + m[2] + '-' + m[3] : d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate());
+  var hora = m ? (m[4] ? m[4] + ':' + m[5] : '') : dos(d.getHours()) + ':' + dos(d.getMinutes());
+  var pop = $('pop');
+  pop.innerHTML = '<div class="pform"><div class="pt">📅 Fecha del sello</div><input type="date" class="in" id="psD" value="' + fecha + '">' +
+    '<div class="line" style="margin-top:6px"><button class="mini" data-psq="0">Hoy</button><button class="mini" data-psq="-1">Ayer</button><button class="mini" id="psAh">Ahora</button></div>' +
+    '<div class="pt" style="margin-top:8px">🕒 Hora</div><div class="hrs" style="margin-top:0"><div class="hcombo"><input class="in hin" id="psH" placeholder="Hora" value="' + hora + '" inputmode="numeric" autocomplete="off"><div class="hlist" id="psHl"></div></div>' +
+    '<button class="mini" id="psHx" title="Sin hora (solo la fecha)">✕</button></div>' +
+    '<div class="line" style="margin-top:10px;justify-content:space-between"><button class="mini" id="psX">Quitar sello</button><span><button class="mini" id="psC">Cancelar</button> <button class="mini pri" id="psOk">Guardar</button></span></div></div>';
+  colocaPop(el, true);
+  var dia = function (n) { var x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + dos(x.getMonth() + 1) + '-' + dos(x.getDate()); };
+  pop.querySelectorAll('[data-psq]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); $('psD').value = dia(+b.dataset.psq); }; });
+  $('psAh').onclick = function (e) { e.stopPropagation(); var x = new Date(); $('psD').value = dia(0); $('psH').value = dos(x.getHours()) + ':' + dos(x.getMinutes()); };
+  $('psHx').onclick = function (e) { e.stopPropagation(); $('psH').value = ''; $('psH').defaultValue = ''; };
+  combo($('psH'), $('psHl'), function () { var l = []; for (var i = 0; i < 1440; i += 15) l.push({ v: deMin(i), t: deMin(i) }); return l; }, function () {});
+  var ok = function () {
+    var f = $('psD').value, h = $('psH').value.trim() ? parseHora($('psH').value) : '';
+    if (!f) { toast('Elige una fecha'); return; }
+    if (h === null) { toast('No entiendo esa hora. Escribe por ejemplo 10:25 o 1025'); $('psH').focus(); return; }
+    cierraPop(); alElegir(f.replace(/-/g, '') + (h ? '-' + h.replace(':', '') : ''));
+  };
+  $('psOk').onclick = function (e) { e.stopPropagation(); ok(); };
+  $('psH').addEventListener('keydown', function (e) { if (e.key === 'Enter') setTimeout(ok, 150); });
+  $('psX').onclick = function (e) { e.stopPropagation(); cierraPop(); alElegir(''); };
+  $('psC').onclick = function (e) { e.stopPropagation(); cierraPop(); };
+}
 document.addEventListener('click', function (e) {
   var b = e.target && e.target.closest ? e.target.closest('[data-sello]') : null;
   if (!b || UI.modoSel) return;
   e.preventDefault(); e.stopPropagation();
-  var t = porId(b.dataset.sello), m = t && String(t.titulo).match(SELLO_RE); if (!m) return;
-  var f = $('selloLista');
-  if (!f) { f = document.createElement('input'); f.type = 'datetime-local'; f.id = 'selloLista'; f.className = 'selF fija'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); document.body.appendChild(f); f.onchange = cambiaSelloLista; }
-  var r = b.getBoundingClientRect(), d = new Date();
-  f.style.left = r.left + 'px'; f.style.top = r.bottom + 'px';
-  f.value = m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] ? m[4] + ':' + m[5] : dos(d.getHours()) + ':' + dos(d.getMinutes()));
-  SELLO_ID = t.id;
-  try { f.showPicker(); } catch (x) { f.focus(); f.click(); }
+  var t = porId(b.dataset.sello); if (!t || !SELLO_RE.test(String(t.titulo))) return;
+  popSello(b, t.titulo, function (sello) { cambiaSelloLista(t.id, sello); });
 }, true);
-function cambiaSelloLista() {
-  var t = porId(SELLO_ID), v = this.value; if (!t) return;
+function cambiaSelloLista(id, v) {
+  var t = porId(id); if (!t) return;
   var resto = sinSello(t.titulo);
-  var nuevo = v ? v.slice(0, 4) + v.slice(5, 7) + v.slice(8, 10) + '-' + v.slice(11, 13) + v.slice(14, 16) + (resto ? ' ' + resto : '') : resto;
+  var nuevo = v ? v + (resto ? ' ' + resto : '') : resto;
   if (!nuevo || nuevo === t.titulo) return;
   var antes = t.titulo; t.titulo = nuevo; pinta();
   run('guardarTarea', { id: t.id, titulo: nuevo }).then(function (d) {
     setData(d);
-    toast('🕐 ' + (v ? nuevo.slice(6, 8) + '/' + nuevo.slice(4, 6) + '/' + nuevo.slice(0, 4) + ' ' + nuevo.slice(9, 11) + ':' + nuevo.slice(11, 13) : 'Sello quitado'), 'Deshacer', function () {
+    toast('🕐 ' + (v ? v.slice(6, 8) + '/' + v.slice(4, 6) + '/' + v.slice(0, 4) + (v.length > 8 ? ' ' + v.slice(9, 11) + ':' + v.slice(11, 13) : '') : 'Sello quitado'), 'Deshacer', function () {
       var x = porId(t.id); if (x) { x.titulo = antes; pinta(); }
       run('guardarTarea', { id: t.id, titulo: antes }).then(setData);
     });
@@ -7223,7 +7245,7 @@ function pintaEd() {
   else if (!esSub) h += '<div class="fl" style="margin:0 0 8px"><div class="seg" id="eTipo"><button data-v="" class="' + (nota || ficha ? '' : 'on') + '">✅ Tarea</button><button data-v="nota" class="' + (nota ? 'on' : '') + '">📝 Nota</button><button data-v="ficha" class="' + (ficha ? 'on' : '') + '" title="Coche, seguro, mascota, compra…: datos, historial, adjuntos y portada">📇 Ficha</button></div></div>';
   if (opc) h += '<div class="fl" style="margin:0 0 8px"><div class="seg" id="eElg"><button data-v="1" class="' + (t.elegido ? 'on' : '') + '">✓ Elegida</button><button data-v="0" class="' + (t.elegido ? '' : 'on') + '">○ No elegida</button></div></div>';
   h += '<input class="ttl" id="eT" placeholder="' + (nota ? '¿Qué quieres guardar? (claves Factusol, datos de…)' : ficha ? 'Nombre de la ficha (Kia Sportage, Mapfre Hogar, Rizo…)' : opc ? 'Opción (modelo, tienda, precio…)' : '¿Qué hay que hacer?') + '" value="' + esc(t.titulo) + '">';
-  if (!esSub) h = h.replace(/(<input class="ttl" id="eT"[^>]*>)$/, '<div class="ttlrow">$1<button class="ib sello" id="eSel" type="button" title="Fecha y hora del título">🕐</button><input type="datetime-local" id="eSelF" class="selF" tabindex="-1" aria-hidden="true"></div>');
+  if (!esSub) h = h.replace(/(<input class="ttl" id="eT"[^>]*>)$/, '<div class="ttlrow">$1<button class="ib sello" id="eSel" type="button" title="Fecha y hora del título">🕐</button></div>');
   h += '<div class="etl" id="eTL">' + enlacesTit(t.titulo) + '</div>';
   h = h.replace('<button class="ib" id="eX">', '<button class="ib star' + (t.foco ? ' on' : '') + '" id="eFo" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="ib" id="eX">');
   h += '<div class="fl"><label>Prioridad</label><div class="seg" id="eP">' + PRIO.map(function (p) { return '<button data-v="' + p.v + '" class="' + (t.prioridad === p.v ? 'on' : '') + '"><i style="background:' + p.c + '"></i>' + p.n + '</button>'; }).join('') + '</div></div>';
@@ -7460,15 +7482,14 @@ function enlazaEd() {
   $('eOk').onclick = function () { guardarEd().catch(function () {}); };
   $('eT').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); guardarEd().catch(function () {}); } };
   if ($('eSel')) {
-    $('eSel').onclick = function () {
-      var f = $('eSelF'), m = $('eT').value.trim().match(SELLO_RE), d = new Date();
-      f.value = m ? m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] ? m[4] + ':' + m[5] : dos(d.getHours()) + ':' + dos(d.getMinutes())) : d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) + 'T' + dos(d.getHours()) + ':' + dos(d.getMinutes());
-      try { f.showPicker(); } catch (e) { f.focus(); f.click(); }
-    };
-    $('eSelF').onchange = function () {
-      var v = this.value, resto = sinSello($('eT').value);
-      $('eT').value = v ? v.slice(0, 4) + v.slice(5, 7) + v.slice(8, 10) + '-' + v.slice(11, 13) + v.slice(14, 16) + ' ' + resto : resto;
-      $('eT').dispatchEvent(new Event('input'));
+    $('eSel').onclick = function (e) {
+      e.stopPropagation();
+      popSello(this, $('eT').value, function (sello) {
+        if (!ED) return;
+        var resto = sinSello($('eT').value);
+        $('eT').value = sello ? sello + ' ' + resto : resto;
+        $('eT').dispatchEvent(new Event('input'));
+      });
     };
   }
   if ($('eCal')) $('eCal').onclick = function () {
