@@ -7814,7 +7814,10 @@ function subirArchivos(files) {
     siguiente();
   }).catch(function () {});
 }
-// fotos grandes del móvil se reducen (máx. 2400 px) para que suban rápido
+/* 📷 Fotos y capturas: se guardan más ligeras para no llenar el espacio de Supabase (1 GB en el plan gratuito).
+   Fotos: como mucho 1600 px por el lado largo. Capturas de pantalla (PNG): 2560 px, para que el texto se siga leyendo (también en pantallas anchas).
+   Se pasan a JPG (calidad 0,82). Si así no quedan más pequeñas, se sube el original. GIF y SVG no se tocan. */
+var FOTO_MAX = 1600, CAPTURA_MAX = 2560, FOTO_MIN_KB = 300;
 function preparar(f) {
   return new Promise(function (ok, ko) {
     var lee = function (blob, nombre, mime) {
@@ -7823,14 +7826,17 @@ function preparar(f) {
       r.onerror = function () { toast('No he podido leer ' + nombre); ko(); };
       r.readAsDataURL(blob);
     };
-    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || f.size < 1.5 * 1048576) { lee(f, f.name, f.type || 'application/octet-stream'); return; }
+    if (!/^image\/(jpeg|png|webp|heic|heif|bmp)$/i.test(f.type) || f.size < FOTO_MIN_KB * 1024) { lee(f, f.name, f.type || 'application/octet-stream'); return; }
     var img = new Image(), url = URL.createObjectURL(f);
     img.onload = function () {
-      var max = 2400, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+      var max = /png|bmp/i.test(f.type) ? CAPTURA_MAX : FOTO_MAX, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
       var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var cx = c.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);   // lo transparente de un PNG queda blanco (en JPG saldría negro)
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      c.toBlob(function (b) { if (!b || b.size >= f.size) lee(f, f.name, f.type); else lee(b, f.name.replace(/\.[^.]+$/, '') + '.jpg', 'image/jpeg'); }, 'image/jpeg', 0.85);
+      c.toBlob(function (b) { if (!b || b.size >= f.size * 0.9) lee(f, f.name, f.type); else lee(b, f.name.replace(/\.[^.]+$/, '') + '.jpg', 'image/jpeg'); }, 'image/jpeg', 0.82);
     };
     img.onerror = function () { URL.revokeObjectURL(url); lee(f, f.name, f.type); };
     img.src = url;
