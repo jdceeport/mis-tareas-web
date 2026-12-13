@@ -269,7 +269,8 @@ mark.hq{background:#FDE047;color:#1f2937;border-radius:3px;padding:0 1px;box-sha
 .sh-top .sp{flex:1;font-size:13px;color:var(--tx2)}
 .ttl{width:100%;font-size:19px;font-weight:600;border:0;outline:0;padding:6px 0;border-bottom:1px solid var(--bd);background:transparent}
 .ttlrow{display:flex;align-items:center;gap:4px;position:relative}.ttlrow .ttl{flex:1;min-width:0}
-.ttlrow .sello{flex:none;font-size:17px}.selF{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.ttlrow .sello{flex:none;font-size:17px}
+.sellot{cursor:pointer;border-bottom:1px dashed currentColor;font-variant-numeric:tabular-nums}.sellot:hover{color:var(--ac,#4F46E5)}.selF.fija{position:fixed}.selF{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 .fl{margin-top:14px}
 .fl>label{display:block;font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -3507,6 +3508,13 @@ function enlacesTit(texto) {
   RE_URL.lastIndex = 0;
   return l.map(function (u) { return '<a class="tlink" href="' + esc(/^https?:/i.test(u) ? u : 'https://' + u) + '" target="_blank" rel="noopener" title="Abrir ' + esc(u) + '">🔗 Abrir ' + esc(urlCorta(u)) + ' ↗</a>'; }).join('');
 }
+/* 🕐 En la lista, el sello del principio del título se puede tocar para cambiar fecha y hora sin abrir la tarea (no en subtareas) */
+function titFila(t) {
+  var m = !t.padre && String(t.titulo || '').match(SELLO_RE);
+  if (!m) return titHtml(t.titulo);
+  var sello = m[0].trim();
+  return '<span class="sellot" data-sello="' + t.id + '" title="Cambiar fecha y hora">' + resaltaQ(sello) + '</span> ' + titHtml(String(t.titulo).slice(m[0].length));
+}
 function titHtml(texto, q) {
   texto = String(texto == null ? '' : texto);
   RE_URL.lastIndex = 0;
@@ -4255,7 +4263,7 @@ function filaUna(t, esSub, subs, hechasN) {
   return '<div class="row' + (esSub ? ' sub' : '') + (t.estado === 'hecha' ? ' done' : '') + (t.nolohare ? ' nlh' : '') + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && (esSub || !t.padre) ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>'
       : '<button class="' + cls + '" data-chk="' + t.id + '">' + (t.nolohare ? '🚫' : t.estado === 'hecha' ? '✓' : t.estado === 'en_espera' ? '⏸️' : '') + '</button>') +
-    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titHtml(t.titulo) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
+    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
     (esSub ? '' : UI.vista === 'hechas' && t.estado === 'hecha' ? '<button class="mini arcb" data-arc="' + t.id + '" title="Archivar">🗄️</button>' : '<button class="star' + (t.foco ? ' on' : '') + '" data-star="' + t.id + '" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="dot" data-dot="' + t.id + '" title="Prioridad: ' + p.n + '"><span style="background:' + p.c + '"></span></button>') +
     '<span class="acts">' + (!esSub && t.estado !== 'hecha' ? '<button class="act" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
     '<button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span>' +
@@ -4332,7 +4340,7 @@ function filaFicha(t, subs, ab) {
   }
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="fpw" data-ed="' + t.id + '">' + portadaHtml(t, 'fpor') + '</span>') +
-    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titHtml(t.titulo) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
+    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
     '<span class="acts"><button class="act" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // 🔹 opción de una comparativa: miniatura, título y ✓ si es la elegida
@@ -4373,7 +4381,7 @@ function filaNota(t) {
   }
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="chk nota" title="Nota">📝</span>') +
-    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titHtml(t.titulo) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
+    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
     '<span class="acts"><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // filas de pestañas y etiquetas: degradado si hay más a la derecha
@@ -6515,6 +6523,34 @@ function listaActual() {
 var SELLO_RE = /^(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?(?=\s|$)\s*/;
 function dos(n) { return (n < 10 ? '0' : '') + n; }
 function selloDe(d) { return d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + '-' + dos(d.getHours()) + dos(d.getMinutes()); }
+var SELLO_ID = '';
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('[data-sello]') : null;
+  if (!b || UI.modoSel) return;
+  e.preventDefault(); e.stopPropagation();
+  var t = porId(b.dataset.sello), m = t && String(t.titulo).match(SELLO_RE); if (!m) return;
+  var f = $('selloLista');
+  if (!f) { f = document.createElement('input'); f.type = 'datetime-local'; f.id = 'selloLista'; f.className = 'selF fija'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); document.body.appendChild(f); f.onchange = cambiaSelloLista; }
+  var r = b.getBoundingClientRect(), d = new Date();
+  f.style.left = r.left + 'px'; f.style.top = r.bottom + 'px';
+  f.value = m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] ? m[4] + ':' + m[5] : dos(d.getHours()) + ':' + dos(d.getMinutes()));
+  SELLO_ID = t.id;
+  try { f.showPicker(); } catch (x) { f.focus(); f.click(); }
+}, true);
+function cambiaSelloLista() {
+  var t = porId(SELLO_ID), v = this.value; if (!t) return;
+  var resto = sinSello(t.titulo);
+  var nuevo = v ? v.slice(0, 4) + v.slice(5, 7) + v.slice(8, 10) + '-' + v.slice(11, 13) + v.slice(14, 16) + (resto ? ' ' + resto : '') : resto;
+  if (!nuevo || nuevo === t.titulo) return;
+  var antes = t.titulo; t.titulo = nuevo; pinta();
+  run('guardarTarea', { id: t.id, titulo: nuevo }).then(function (d) {
+    setData(d);
+    toast('🕐 ' + (v ? nuevo.slice(6, 8) + '/' + nuevo.slice(4, 6) + '/' + nuevo.slice(0, 4) + ' ' + nuevo.slice(9, 11) + ':' + nuevo.slice(11, 13) : 'Sello quitado'), 'Deshacer', function () {
+      var x = porId(t.id); if (x) { x.titulo = antes; pinta(); }
+      run('guardarTarea', { id: t.id, titulo: antes }).then(setData);
+    });
+  }, function (e) { t.titulo = antes; pinta(); toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e)); });
+}
 function sinSello(t) { return String(t || '').replace(SELLO_RE, '').trim(); }
 function conSello(t) { t = String(t || '').trim(); return SELLO_RE.test(t) ? t : selloDe(new Date()) + (t ? ' ' + t : ''); }
 function conDefectos(t) {
