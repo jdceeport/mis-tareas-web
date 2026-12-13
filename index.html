@@ -476,6 +476,7 @@ body.ancho .wrap{max-width:none}
 .fbtn.today{color:var(--ac);font-weight:600}
 .fbtn.add{border:1px dashed #CBD2DC;border-radius:999px;padding:0 7px;line-height:17px}
 .acts{display:flex;flex-direction:column;gap:2px;margin:-4px -6px -4px 0;flex:none}
+.renin{width:100%;font:inherit;font-weight:600;padding:3px 6px;margin:-4px 0}
 .act{width:26px;height:22px;border-radius:6px;color:#9AA3B2;font-size:14px;display:flex;align-items:center;justify-content:center}
 .act:hover{background:#EEF0F5;color:var(--tx)}
 .act.del.sure{width:auto;padding:0 6px;background:var(--late);color:#fff;font-size:11.5px;font-weight:700}
@@ -4265,7 +4266,7 @@ function filaUna(t, esSub, subs, hechasN) {
       : '<button class="' + cls + '" data-chk="' + t.id + '">' + (t.nolohare ? '🚫' : t.estado === 'hecha' ? '✓' : t.estado === 'en_espera' ? '⏸️' : '') + '</button>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
     (esSub ? '' : UI.vista === 'hechas' && t.estado === 'hecha' ? '<button class="mini arcb" data-arc="' + t.id + '" title="Archivar">🗄️</button>' : '<button class="star' + (t.foco ? ' on' : '') + '" data-star="' + t.id + '" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="dot" data-dot="' + t.id + '" title="Prioridad: ' + p.n + '"><span style="background:' + p.c + '"></span></button>') +
-    '<span class="acts">' + (!esSub && t.estado !== 'hecha' ? '<button class="act" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
+    '<span class="acts"><button class="act" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button>' + (!esSub && t.estado !== 'hecha' ? '<button class="act" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
     '<button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span>' +
     '</div>';
 }
@@ -4341,7 +4342,7 @@ function filaFicha(t, subs, ab) {
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="fpw" data-ed="' + t.id + '">' + portadaHtml(t, 'fpor') + '</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // 🔹 opción de una comparativa: miniatura, título y ✓ si es la elegida
 function filaOpcion(s) {
@@ -4354,7 +4355,7 @@ function filaOpcion(s) {
   return '<div class="row sub esopc' + (s.elegido ? ' elegida' : '') + '" data-id="' + s.id + '"' + (DND_OK ? ' draggable="true"' : '') + '>' +
     '<span class="fpw" data-ed="' + s.id + '">' + portadaHtml(s, 'fpor mini') + '</span>' +
     '<div class="main" data-ed="' + s.id + '"><div class="tit">' + titHtml(s.titulo) + '</div><div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act" data-ren="' + s.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
 }
 // ✓ elegir una opción: solo una elegida por comparativa (se puede quitar)
 function eligeOpcion(id) {
@@ -4382,7 +4383,7 @@ function filaNota(t) {
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="chk nota" title="Nota">📝</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // filas de pestañas y etiquetas: degradado si hay más a la derecha
 function bordeFila(el) { el.classList.toggle('fin', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }
@@ -6558,6 +6559,50 @@ document.addEventListener('click', function (e) {
   e.preventDefault(); e.stopPropagation();
   var t = porId(b.dataset.sello); if (!t || !SELLO_RE.test(String(t.titulo))) return;
   popSello(b, t.titulo, function (sello) { cambiaSelloLista(t.id, sello); });
+}, true);
+/* ✏️ Cambiar el nombre en la propia fila. Enter o tocar fuera guarda; Esc cancela; vacío no se guarda */
+function editaNombre(id) {
+  var fila = document.querySelector('#lista .row[data-id="' + id + '"]'), tit = fila && fila.querySelector('.main .tit'), t = porId(id);
+  if (!tit || !t || tit.querySelector('.renin')) return;
+  var drag = fila.getAttribute('draggable'); fila.removeAttribute('draggable');
+  tit.innerHTML = '<input class="in renin" value="' + esc(t.titulo) + '" autocomplete="off" enterkeyhint="done">';
+  var i = tit.querySelector('.renin'), hecho = false;
+  i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+  var fin = function (guardar) {
+    if (hecho) return; hecho = true;
+    if (drag !== null) fila.setAttribute('draggable', drag);
+    var v = i.value.replace(/\s+/g, ' ').trim(), antes = t.titulo;
+    if (!guardar || v === antes || !sinSello(v)) { if (guardar && v !== antes && !sinSello(v)) toast('El nombre no puede quedar vacío'); pinta(); return; }
+    t.titulo = v; pinta();
+    run('guardarTarea', { id: t.id, titulo: v }).then(function (d) {
+      setData(d);
+      toast('✏️ Nombre cambiado', 'Deshacer', function () {
+        var x = porId(t.id); if (x) { x.titulo = antes; pinta(); }
+        run('guardarTarea', { id: t.id, titulo: antes }).then(setData);
+      });
+    }, function (e) { t.titulo = antes; pinta(); toast('⚠️ No se ha guardado: ' + (e && e.message ? e.message : e)); });
+  };
+  i.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); fin(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(false); }
+  });
+  i.addEventListener('blur', function () { fin(true); });
+}
+var REN_T = null;
+document.addEventListener('click', function (e) {
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest('.renin')) { e.stopPropagation(); return; }   // escribiendo el nombre: no abre la tarea
+  var b = e.target.closest('[data-ren]');
+  if (b) { e.preventDefault(); e.stopPropagation(); if (!UI.modoSel) editaNombre(b.dataset.ren); return; }
+  // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea, como siempre, tras un instante)
+  var tit = e.target.closest('#lista .row .main[data-ed] .tit');
+  if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],a,button,[data-wl]')) return;
+  if (!(window.matchMedia && matchMedia('(pointer: fine)').matches)) return;
+  var id = tit.parentNode.dataset.ed;
+  e.stopPropagation();
+  clearTimeout(REN_T);
+  if (e.detail >= 2) { REN_T = null; if (ED && $('ed').classList.contains('on')) return; editaNombre(id); return; }
+  REN_T = setTimeout(function () { REN_T = null; editar(id); }, 260);
 }, true);
 function cambiaSelloLista(id, v) {
   var t = porId(id); if (!t) return;
