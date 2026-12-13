@@ -268,6 +268,8 @@ mark.hq{background:#FDE047;color:#1f2937;border-radius:3px;padding:0 1px;box-sha
 .sh-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .sh-top .sp{flex:1;font-size:13px;color:var(--tx2)}
 .ttl{width:100%;font-size:19px;font-weight:600;border:0;outline:0;padding:6px 0;border-bottom:1px solid var(--bd);background:transparent}
+.ttlrow{display:flex;align-items:center;gap:4px;position:relative}.ttlrow .ttl{flex:1;min-width:0}
+.ttlrow .sello{flex:none;font-size:17px}.selF{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 .fl{margin-top:14px}
 .fl>label{display:block;font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -6130,7 +6132,8 @@ function usaPlantilla(plId) {
   if (UI.vista === 'hoy' || UI.vista === 'atrasadas') c.fecha = S.hoy;
   if (UI.vista === 'foco') c.foco = true;
   var nid = nuevoIdCli();
-  S.tareas.push(Object.assign({}, pl, { id: nid, tipo: '', num: '', titulo: c.titulo || pl.titulo, lista: c.lista || pl.lista, fecha: c.fecha || '', foco: !!c.foco, orden: Date.now(), completada: '' }));
+  c.titulo = conSello(c.titulo || pl.titulo);
+  S.tareas.push(Object.assign({}, pl, { id: nid, tipo: '', num: '', titulo: c.titulo, lista: c.lista || pl.lista, fecha: c.fecha || '', foco: !!c.foco, orden: Date.now(), completada: '' }));
   pinta();
   toast('📋 Creando «' + (c.titulo || pl.titulo) + '»…');
   run('usarPlantilla', plId, nid, c).then(function (d) { setData(d); if (porId(nid)) editar(nid); });
@@ -6508,8 +6511,14 @@ function listaActual() {
   if (ns.length === 1 && ns.length === (UI.nodos || []).length) return ns[0].id;
   return '';
 }
+/* 🕐 Sello de fecha y hora al principio del título (AAAAMMDD-HHMM): lo llevan todas las tareas nuevas y se puede cambiar o quitar */
+var SELLO_RE = /^(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?(?=\s|$)\s*/;
+function dos(n) { return (n < 10 ? '0' : '') + n; }
+function selloDe(d) { return d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + '-' + dos(d.getHours()) + dos(d.getMinutes()); }
+function sinSello(t) { return String(t || '').replace(SELLO_RE, '').trim(); }
+function conSello(t) { t = String(t || '').trim(); return SELLO_RE.test(t) ? t : selloDe(new Date()) + (t ? ' ' + t : ''); }
 function conDefectos(t) {
-  var o = { titulo: t.titulo, etiquetas: t.etiquetas.slice(), prioridad: t.prioridad == null ? 0 : t.prioridad, fecha: t.fecha || '', hora: t.hora || '', hora_fin: t.hora ? sumaMin(t.hora, 30) : '', repetir: t.repetir || '' };
+  var o = { titulo: conSello(t.titulo), etiquetas: t.etiquetas.slice(), prioridad: t.prioridad == null ? 0 : t.prioridad, fecha: t.fecha || '', hora: t.hora || '', hora_fin: t.hora ? sumaMin(t.hora, 30) : '', repetir: t.repetir || '' };
   UI.etiq.forEach(function (e) { if (!o.etiquetas.some(function (x) { return norm(x) === norm(e); })) o.etiquetas.push(e); });
   if (UI.prio.length === 1 && t.prioridad == null) o.prioridad = UI.prio[0];
   if (!o.fecha && (UI.vista === 'hoy' || UI.vista === 'atrasadas')) o.fecha = S.hoy;
@@ -7161,13 +7170,14 @@ function editar(id, padre) {
   UI.etqEd = false;
   ED = t ? JSON.parse(JSON.stringify(t)) : { id: '', padre: padre || '', titulo: '', notas: '', enlace: '', prioridad: 0, estado: 'pendiente', etiquetas: padre ? (porId(padre) || {}).etiquetas || [] : UI.etiq.slice(), fecha: '', hora: '', hora_fin: '', repetir: '', foco: UI.vista === 'foco', fase: '', tablero: '', aviso: '', lista: padre ? '' : listaActual(), tipo: !padre && UI.vista === 'notas' ? 'nota' : !padre && listaDeFichas(listaActual()) ? 'ficha' : '', portada: '', elegido: false };
   if (!t && ED.tipo === 'ficha') ED.notas = plantillaFicha(ED.lista);
+  if (!t && !padre && !ED.titulo) ED.titulo = selloDe(new Date()) + ' ';
   ED.nuevasSub = []; ED.nid = t ? '' : nuevoIdCli();
   if (t) apuntaReciente(t.id);
   pintaEd();
   $('ed').className = 'back on';
   ED_FIRMA = firmaEd();
   try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (e) {}
-  if (!id) setTimeout(function () { $('eT').focus(); }, 60);
+  if (!id) setTimeout(function () { var e = $('eT'); e.focus(); try { e.setSelectionRange(e.value.length, e.value.length); } catch (x) {} }, 60);
 }
 function pintaEd() {
   var t = ED, esSub = !!t.padre, madre = esSub ? porId(t.padre) : null;
@@ -7177,6 +7187,7 @@ function pintaEd() {
   else if (!esSub) h += '<div class="fl" style="margin:0 0 8px"><div class="seg" id="eTipo"><button data-v="" class="' + (nota || ficha ? '' : 'on') + '">✅ Tarea</button><button data-v="nota" class="' + (nota ? 'on' : '') + '">📝 Nota</button><button data-v="ficha" class="' + (ficha ? 'on' : '') + '" title="Coche, seguro, mascota, compra…: datos, historial, adjuntos y portada">📇 Ficha</button></div></div>';
   if (opc) h += '<div class="fl" style="margin:0 0 8px"><div class="seg" id="eElg"><button data-v="1" class="' + (t.elegido ? 'on' : '') + '">✓ Elegida</button><button data-v="0" class="' + (t.elegido ? '' : 'on') + '">○ No elegida</button></div></div>';
   h += '<input class="ttl" id="eT" placeholder="' + (nota ? '¿Qué quieres guardar? (claves Factusol, datos de…)' : ficha ? 'Nombre de la ficha (Kia Sportage, Mapfre Hogar, Rizo…)' : opc ? 'Opción (modelo, tienda, precio…)' : '¿Qué hay que hacer?') + '" value="' + esc(t.titulo) + '">';
+  if (!esSub) h = h.replace(/(<input class="ttl" id="eT"[^>]*>)$/, '<div class="ttlrow">$1<button class="ib sello" id="eSel" type="button" title="Fecha y hora del título">🕐</button><input type="datetime-local" id="eSelF" class="selF" tabindex="-1" aria-hidden="true"></div>');
   h += '<div class="etl" id="eTL">' + enlacesTit(t.titulo) + '</div>';
   h = h.replace('<button class="ib" id="eX">', '<button class="ib star' + (t.foco ? ' on' : '') + '" id="eFo" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="ib" id="eX">');
   h += '<div class="fl"><label>Prioridad</label><div class="seg" id="eP">' + PRIO.map(function (p) { return '<button data-v="' + p.v + '" class="' + (t.prioridad === p.v ? 'on' : '') + '"><i style="background:' + p.c + '"></i>' + p.n + '</button>'; }).join('') + '</div></div>';
@@ -7412,6 +7423,18 @@ function enlazaEd() {
   $('eNe').onclick = function () { leeEd(); abreNotas({ ed: true, entrada: true }); };
   $('eOk').onclick = function () { guardarEd().catch(function () {}); };
   $('eT').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); guardarEd().catch(function () {}); } };
+  if ($('eSel')) {
+    $('eSel').onclick = function () {
+      var f = $('eSelF'), m = $('eT').value.trim().match(SELLO_RE), d = new Date();
+      f.value = m ? m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] ? m[4] + ':' + m[5] : dos(d.getHours()) + ':' + dos(d.getMinutes())) : d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) + 'T' + dos(d.getHours()) + ':' + dos(d.getMinutes());
+      try { f.showPicker(); } catch (e) { f.focus(); f.click(); }
+    };
+    $('eSelF').onchange = function () {
+      var v = this.value, resto = sinSello($('eT').value);
+      $('eT').value = v ? v.slice(0, 4) + v.slice(5, 7) + v.slice(8, 10) + '-' + v.slice(11, 13) + v.slice(14, 16) + ' ' + resto : resto;
+      $('eT').dispatchEvent(new Event('input'));
+    };
+  }
   if ($('eCal')) $('eCal').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '📆 Enviando…';
     guardarEd(true).then(function (id) { return run('enviarACalendar', id); }).then(function (d) {
@@ -7434,7 +7457,7 @@ function enlazaEd() {
 }
 function guardarEd(seguir) {
   leeEd();
-  if (!ED.titulo) { $('eT').focus(); toast('Pon un título'); return Promise.reject(); }
+  if (!sinSello(ED.titulo)) { $('eT').focus(); toast('Pon un título'); return Promise.reject(); }
   var nueva = !ED.id;
   var o = { id: ED.id || ED.nid, padre: ED.padre || '', titulo: ED.titulo, notas: ED.notas, enlace: ED.enlace || '', prioridad: ED.prioridad, estado: ED.estado, etiquetas: ED.etiquetas, fecha: ED.fecha, hora: ED.hora, hora_fin: ED.hora ? (ED.hora_fin || '') : '', repetir: ED.repetir || '',
     foco: !!ED.foco, fase: ED.fase || '', tablero: ED.fase ? ED.tablero || '' : '', aviso: ED.fecha && ED.aviso !== undefined ? ED.aviso : '',
@@ -7533,7 +7556,7 @@ function pintaAdj() {
 function asegurarGuardada() {
   if (ED.id) return Promise.resolve(ED.id);
   leeEd();
-  if (!ED.titulo) { $('eT').focus(); toast('Pon primero un título a la tarea'); return Promise.reject(); }
+  if (!sinSello(ED.titulo)) { $('eT').focus(); toast('Pon primero un título a la tarea'); return Promise.reject(); }
   return guardarEd(true);
 }
 // 📋 Pegar capturas de pantalla (botón o Ctrl+V con la ficha de la tarea abierta)
@@ -7624,7 +7647,7 @@ function firmaEd() {
 function cierraEdGuardando() {
   if (!ED || $('ed').className.indexOf('on') < 0) { cierraEd(); return; }
   if (!ED_FIRMA || firmaEd() === ED_FIRMA) { cierraEd(); return; }
-  if (!String(ED.titulo || '').trim()) {
+  if (!sinSello(ED.titulo)) {
     if (confirm('Sin título no se puede guardar.\n¿Descartar lo escrito?')) { cierraEd(); return; }
     try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (e) {}
     $('eT').focus(); return;
