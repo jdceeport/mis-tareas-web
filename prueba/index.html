@@ -7815,9 +7815,9 @@ function subirArchivos(files) {
   }).catch(function () {});
 }
 /* 📷 Fotos y capturas: se guardan más ligeras para no llenar el espacio de Supabase (1 GB en el plan gratuito).
-   Fotos: como mucho 1600 px por el lado largo. Capturas de pantalla (PNG): 2000 px, para que el texto se siga leyendo.
+   Fotos: como mucho 1600 px por el lado largo. Capturas de pantalla (PNG): 2560 px, para que el texto se siga leyendo (también en pantallas anchas).
    Se pasan a JPG (calidad 0,82). Si así no quedan más pequeñas, se sube el original. GIF y SVG no se tocan. */
-var FOTO_MAX = 1600, CAPTURA_MAX = 2000, FOTO_MIN_KB = 300;
+var FOTO_MAX = 1600, CAPTURA_MAX = 2560, FOTO_MIN_KB = 300;
 function preparar(f) {
   return new Promise(function (ok, ko) {
     var lee = function (blob, nombre, mime) {
