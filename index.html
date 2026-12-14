@@ -5734,7 +5734,7 @@ function pintaWL() {
   if (ent.length) h += '<div class="wlrow"><span class="wlk">↩ Enlazado desde</span>' + ent.map(function (t) { return chipEnl(t); }).join('') + '</div>';
   var men = id ? mencionesSin(porId(id)) : [];
   if (men.length) h += '<div class="wlrow"><span class="wlk">💡 Te mencionan sin enlace</span>' + men.map(function (m) { return '<span class="wlmen">' + chipEnl(m.o) + '<button class="mini wlen" data-wlen="' + m.o.id + '" title="Convertir la mención en un enlace [[ ]] en sus notas">🔗 Enlazar</button></span>'; }).join('') + '</div>';
-  if (!h) h = '<div class="note" style="margin:4px 0 0">💡 Escribe <b>[[</b> en las notas para enlazar otra tarea o nota. Se verá en el 🧠 Grafo. <b>Ctrl+Enter</b> guarda la tarea sin cerrarla.</div>';
+  if (!h) h = '<div class="note" style="margin:4px 0 0">💡 Escribe <b>[[</b> en las notas para enlazar otra tarea o nota. Se verá en el 🧠 Grafo. <b>Ctrl+Enter</b> guarda y cierra.</div>';
   box.innerHTML = h;
   box.querySelectorAll('[data-wlen]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); enlazaMencion(id, b.dataset.wlen); }; });
 }
@@ -7084,10 +7084,10 @@ function pintaNotas() {
     (NV.modo === 'leer' && conEntradas(NV.texto) ? '<div class="nvbar nvacc"><span class="note" id="nvCnt" style="margin:0;flex:1"></span><button class="mini" id="nvAll" title="Expandir todo">⊕<span class="lg"> Expandir todo</span></button><button class="mini" id="nvNone" title="Contraer todo">⊖<span class="lg"> Contraer todo</span></button><button class="mini" id="nvInv" title="Cambiar el orden">⇅ ' + (NV.inv ? 'Recientes' : 'Antiguas') + '<span class="lg"> primero</span></button></div>' : '');
   h += NV.modo === 'leer'
     ? '<div class="nvbody nread" id="nvB">' + (NV.texto.trim() ? '' : '<div class="empty">Sin notas todavía. Pulsa ✏️ Editar o ＋ Entrada.</div>') + '</div>'
-    : '<div class="note" style="margin:0 0 6px">💡 Escribe el resumen de la entrada en la misma línea de la hora. Si debajo pegas un correo y no escribes nada, se usa su asunto. <b>Ctrl+Enter</b> guarda.</div>' +
+    : '<div class="note" style="margin:0 0 6px">💡 Escribe el resumen de la entrada en la misma línea de la hora. Si debajo pegas un correo y no escribes nada, se usa su asunto. <b>Ctrl+Enter</b> guarda y cierra.</div>' +
       '<textarea class="in nvta" id="nvT" placeholder="Escribe aquí… (# Título, - lista, --- separador)">' + esc(NV.texto) + '</textarea>';
-  h += '<div class="btns" style="margin-top:10px"><button class="btn pri" id="nvOk" title="Guarda y vuelve a la ficha (Ctrl+Enter guarda sin salir)">' + (NV.ed ? 'Hecho' : 'Guardar') + '</button>' +
-    (NV.ed ? '<button class="btn" id="nvOkC" title="Guarda las notas y la tarea, y cierra todo">💾 Guardar y cerrar</button>' : '') + '<button class="btn" id="nvC">Cerrar</button></div>';
+  h += '<div class="btns" style="margin-top:10px"><button class="btn pri" id="nvOk" title="Guarda y vuelve a la ficha">' + (NV.ed ? 'Hecho' : 'Guardar') + '</button>' +
+    (NV.ed ? '<button class="btn" id="nvOkC" title="Guarda las notas y la tarea, y cierra todo (Ctrl+Enter)">💾 Guardar y cerrar</button>' : '') + '<button class="btn" id="nvC">Cerrar</button></div>';
   $('nvS').innerHTML = h;
   document.querySelectorAll('.nvmodo [data-m]').forEach(function (b) { b.onclick = function () { leeNV(); NV.modo = b.dataset.m; pintaNotas(); }; });
   $('nvX').onclick = $('nvC').onclick = function () { cierraNotas(false); };
@@ -7164,27 +7164,16 @@ function nvGuardaYCierra() {
   if (!sinSello($('eT') ? $('eT').value : ED.titulo)) { $('eT').focus(); toast('Pon un título y vuelve a guardar'); return; }
   guardarEd().catch(function () {});
 }
-// ⌨️ Ctrl+Enter (⌘+Enter en Mac): guarda la tarea con sus notas sin cerrar nada (en la ficha y en el editor ampliado)
+// ⌨️ Ctrl+Enter (⌘+Enter en Mac): guarda la tarea con sus notas y cierra (en la ficha y en el editor ampliado), como «Guardar y cerrar»
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
   var enNV = NV && $('nv').classList.contains('on') && e.target.closest && e.target.closest('#nv');
   var enED = !enNV && ED && $('ed').classList.contains('on') && e.target.closest && e.target.closest('#ed');
   if (!enNV && !enED) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (enNV) {
-    leeNV();
-    if (!NV.ed) {   // notas abiertas desde la lista (sin ficha)
-      if (!NV.cambiado) { toast('Sin cambios'); return; }
-      if (COPIA_IDS && COPIA_IDS[NV.id]) { toast('⏳ Aún estoy actualizando tus datos. Prueba en unos segundos.'); return; }
-      var t = porId(NV.id), txt = NV.texto; if (t) t.notas = txt; NV.cambiado = false; pintaLista();
-      run('guardarTarea', { id: NV.id, notas: txt }).then(function (d) { setData(d); toast('Notas guardadas'); });
-      return;
-    }
-    if (!ED) return;
-    if (NV.cambiado) nvAlForm(NV.texto);
-  }
-  var nueva = !ED.id;
-  guardarEd(true).then(function () { if (NV) NV.cambiado = false; toast(nueva ? 'Tarea creada' : 'Guardada'); }, function () {});
+  if (enNV) { if (NV.ed) nvGuardaYCierra(); else cierraNotas(true); return; }
+  if (!sinSello($('eT') ? $('eT').value : ED.titulo)) { $('eT').focus(); toast('Pon un título y vuelve a guardar'); return; }
+  guardarEd().catch(function () {});
 }, true);
 
 // personas de las que has esperado algo (para sugerir al escribir)
