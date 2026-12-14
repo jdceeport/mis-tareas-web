@@ -3742,15 +3742,17 @@ function trozosBusca_(q) {
 }
 /* 🎯 cuánto encaja una tarea con la búsqueda: cuántas palabras tiene (en cualquier sitio) y cuántas en el título o el código */
 function relevancia_(t, trozos) {
-  var txt = txtBusca_(t), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0 };
-  trozos.forEach(function (p) { if (txt.indexOf(p) >= 0) r.n++; if (ti.indexOf(p) >= 0) r.ti++; });
+  var txt = txtBusca_(t), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0, su: 0 };
+  var su = norm(hijas(t.id).map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' '));
+  trozos.forEach(function (p) { if (txt.indexOf(p) >= 0) r.n++; if (ti.indexOf(p) >= 0) r.ti++; else if (su.indexOf(p) >= 0) r.su++; });
   return r;
 }
-/* 🎯 orden de los resultados del buscador: primero las que tienen todas las palabras, y dentro, las que las tienen en el título */
+/* 🎯 orden de los resultados del buscador: primero las que tienen todas las palabras; dentro, las que tienen más en títulos
+   (y a igualdad, antes en el de la tarea que en el de una subtarea) y al final las que solo las tienen en notas o adjuntos */
 function ordenBusca_(lista) {
   var tr = trozosBusca_(UI.q), R = {};
   lista.forEach(function (t) { R[t.id] = relevancia_(t, tr); });
-  lista.sort(function (a, b) { return (R[b.id].n - R[a.id].n) || (R[b.id].ti - R[a.id].ti) || ordenar(a, b); });
+  lista.sort(function (a, b) { return (R[b.id].n - R[a.id].n) || (R[b.id].ti + R[b.id].su - R[a.id].ti - R[a.id].su) || (R[b.id].ti - R[a.id].ti) || ordenar(a, b); });
   return { tr: tr, R: R };
 }
 /* texto de búsqueda de una tarea ya normalizado: se guarda y solo se rehace si cambia algo de ella */
