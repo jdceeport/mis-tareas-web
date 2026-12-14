@@ -6143,6 +6143,8 @@ function planoMap(txt) {
   }
   return { plano: plano, mapa: mapa };
 }
+// ⚡ lo mismo que planoMap(txt).plano pero de una vez (sin el mapa): para descartar rápido las notas que no lo mencionan
+function planoRapido(txt) { return txt.replace(/\s+/g, ' ').replace(/^ /, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function planoTxt(s) { return planoMap(String(s || '').trim()).plano; }
 var CACHE_MEN = { k: '', l: [] };
 function mencionesSin(t) {
@@ -6156,7 +6158,7 @@ function mencionesSin(t) {
     if (o.id === t.id || !o.notas || esPlantilla(o) || esPlantilla(porId(o.padre)) || l.length >= 8) return;
     var nt = String(o.notas), hit = null, m;
     if (reC && (m = reC.exec(nt))) { var ini = m.index + m[1].length; hit = [ini, ini + m[2].length]; }
-    if (!hit && usaTit) {
+    if (!hit && usaTit && planoRapido(nt).indexOf(tn) >= 0) {        // ⚡ el mapa letra a letra solo si el título aparece
       var P = planoMap(nt), pos = P.plano.indexOf(tn);
       while (pos >= 0) {
         var antes = P.plano.charAt(pos - 1), desp = P.plano.charAt(pos + tn.length);
@@ -6766,18 +6768,15 @@ document.addEventListener('click', function (e) {
   if (e.detail >= 2 && ab && Date.now() - ab.t < 700 && ED && ED.id === ab.id && $('ed').classList.contains('on') && firmaEd() === ED_FIRMA) {
     e.preventDefault(); e.stopPropagation(); cierraEd(); editaNombre(ab.id); return;
   }
-  // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea, como siempre, tras un instante)
+  // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea al momento; si llega el segundo clic, se cierra sin cambios y se edita el nombre)
   var tit = e.target.closest('#lista .row .main[data-ed] .tit');
   if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],[data-fest],a,button,[data-wl]')) return;
   if (!(window.matchMedia && matchMedia('(pointer: fine)').matches)) return;
   var id = tit.parentNode.dataset.ed;
   e.stopPropagation();
   if (e.detail >= 2) { if (ED && $('ed').classList.contains('on')) return; editaNombre(id); return; }
-  REN_T = setTimeout(function () {
-    REN_T = null;
-    if (ED && $('ed').classList.contains('on')) return;              // ya hay una ficha abierta: no se pisa
-    editar(id); REN_AB = { id: id, t: Date.now() };
-  }, 260);
+  if (ED && $('ed').classList.contains('on')) return;                // ya hay una ficha abierta: no se pisa
+  editar(id); REN_AB = { id: id, t: Date.now() };                     // ⚡ sin esperar: antes esperaba 260 ms por si era doble clic
 }, true);
 function cambiaSelloLista(id, v) {
   var t = porId(id); if (!t) return;
