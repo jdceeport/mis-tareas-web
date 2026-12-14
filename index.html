@@ -61,6 +61,15 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .search{display:none;margin:4px 0}
 .search.on{display:flex;gap:6px}
 .search input{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)}
+.search{position:relative}
+.qrec{position:absolute;left:0;right:44px;top:100%;margin-top:4px;z-index:55;background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:6px;display:none}
+.qrec.on{display:block}
+.qrec .qrt{font-size:12px;color:#64748B;padding:2px 8px 4px}
+.qrec .qri{display:flex;align-items:center;gap:6px;border-radius:8px}
+.qrec .qri:hover{background:#EEF2FF}
+.qrec .qri button{background:none;border:0;cursor:pointer;text-align:left;padding:7px 8px;font:inherit;color:inherit}
+.qrec .qri .qrq{flex:1}
+.qrec .qri .qrx{color:#94A3B8;padding:4px 8px}
 .grp{margin:14px 4px 6px;font-size:13px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;display:flex;align-items:center;gap:8px}
 .grp.late{color:var(--late)}
 .grp.plg{cursor:pointer;user-select:none;border-radius:8px;padding:4px 6px;margin-left:0}
@@ -711,7 +720,7 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
       <button class="ib" id="bBloq" title="Bloquear ahora (pide el PIN)" style="display:none">🔒</button>
       <button class="ib" id="bCfg" title="Opciones">⚙️</button>
     </div>
-    <div class="search" id="search"><input id="q" placeholder="Buscar en títulos, notas y subtareas…" autocomplete="off"><button class="mini" id="qx">✕</button></div>
+    <div class="search" id="search"><input id="q" placeholder="Buscar en títulos, notas y subtareas…" autocomplete="off"><button class="mini" id="qx">✕</button><div class="qrec" id="qrec"></div></div>
     <div class="migas" id="migas" style="display:none"></div>
     <div class="tabs" id="tabs"></div>
     <div class="chips" id="chips"></div>
@@ -8121,6 +8130,37 @@ function cierraBusca() { UI.busca = false; UI.q = ''; $('q').value = ''; guardaU
 var Q_T = null;
 $('q').addEventListener('input', function () { var v = $('q').value; UI.q = norm(v).length >= 2 ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(pintaLista, 180); });   // ⚡ se busca al parar de teclear un momento
 $('qx').onclick = function () { if (UI.q) { UI.q = ''; $('q').value = ''; pintaLista(); $('q').focus(); } else cierraBusca(); };
+/* 🕘 Búsquedas recientes: al pinchar en el buscador vacío salen las 5 últimas (se guardan en este dispositivo) */
+var QREC_K = 'mt_busq_recientes', QREC_T = null;
+function qRecientes() { try { return JSON.parse(localStorage.getItem(QREC_K) || '[]').filter(function (x) { return typeof x === 'string' && x.trim(); }); } catch (e) { return []; } }
+function qRecGuarda(L) { try { localStorage.setItem(QREC_K, JSON.stringify(L.slice(0, 5))); } catch (e) {} }
+function qRecApunta(v) {
+  v = String(v || '').replace(/\s+/g, ' ').trim(); if (norm(v).length < 2) return;
+  var L = qRecientes(), u = L[0] && norm(L[0]), n = norm(v);
+  if (u && (n.indexOf(u) === 0 || u.indexOf(n) === 0)) L.shift();   // seguías escribiendo la misma búsqueda: se queda la última versión
+  L = L.filter(function (x) { return norm(x) !== n; }); L.unshift(v); qRecGuarda(L);
+}
+function qRecPinta() {
+  var box = $('qrec'), L = qRecientes();
+  if ($('q').value.trim() || !L.length || document.activeElement !== $('q')) { box.className = 'qrec'; box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="qrt">🕘 Búsquedas recientes</div>' + L.map(function (x, i) {
+    return '<div class="qri"><button class="qrq" data-qr="' + i + '">🔎 ' + esc(x) + '</button><button class="qrx" data-qrx="' + i + '" title="Quitar de recientes">✕</button></div>';
+  }).join('');
+  box.className = 'qrec on';
+}
+$('q').addEventListener('focus', qRecPinta);
+$('q').addEventListener('click', qRecPinta);
+$('q').addEventListener('input', function () { qRecPinta(); clearTimeout(QREC_T); var v = $('q').value; QREC_T = setTimeout(function () { qRecApunta(v); }, 1500); });
+$('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') qRecApunta($('q').value); if (e.key === 'Escape') { $('qrec').className = 'qrec'; } });
+$('q').addEventListener('blur', function () { qRecApunta($('q').value); setTimeout(qRecPinta, 150); });
+$('qrec').addEventListener('mousedown', function (e) { e.preventDefault(); });   // que el buscador no pierda el foco al pinchar
+$('qrec').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-qr],[data-qrx]'); if (!b) return; e.stopPropagation();
+  var L = qRecientes();
+  if (b.dataset.qrx !== undefined) { L.splice(+b.dataset.qrx, 1); qRecGuarda(L); qRecPinta(); return; }
+  var v = L[+b.dataset.qr]; if (!v) return;
+  $('q').value = v; $('q').dispatchEvent(new Event('input')); qRecApunta(v); qRecPinta();
+});
 
 // ===================== 🔐 Nivel 2: entrar con Google y hablar directamente con Supabase =====================
 var SB_URL = 'https://dpfmkwdoyoqyiiuvbubk.supabase.co';
