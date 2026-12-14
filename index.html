@@ -62,7 +62,10 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .search.on{display:flex;gap:6px}
 .search input{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)}
 .search{position:relative}
-.qrec{position:absolute;left:0;right:44px;top:100%;margin-top:4px;z-index:55;background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:6px;display:none}
+.search .qtit{font-weight:700;white-space:nowrap}
+.search .qtit.on{background:var(--ac);border-color:var(--ac);color:#fff}
+@media (max-width:520px){.search .qtit .lg{display:none}}
+.qrec{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:55;background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:6px;display:none}
 .qrec.on{display:block}
 .qrec .qrt{font-size:12px;color:#64748B;padding:2px 8px 4px}
 .qrec .qri{display:flex;align-items:center;gap:6px;border-radius:8px}
@@ -720,7 +723,7 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
       <button class="ib" id="bBloq" title="Bloquear ahora (pide el PIN)" style="display:none">🔒</button>
       <button class="ib" id="bCfg" title="Opciones">⚙️</button>
     </div>
-    <div class="search" id="search"><input id="q" placeholder="Buscar en títulos, notas y subtareas…" autocomplete="off"><button class="mini" id="qx">✕</button><div class="qrec" id="qrec"></div></div>
+    <div class="search" id="search"><input id="q" placeholder="Buscar en títulos, notas y subtareas…" autocomplete="off"><button class="mini qtit" id="qtit" title="Buscar solo en los títulos (o escribe t: delante)">T<span class="lg"> Solo títulos</span></button><button class="mini" id="qx">✕</button><div class="qrec" id="qrec"></div></div>
     <div class="migas" id="migas" style="display:none"></div>
     <div class="tabs" id="tabs"></div>
     <div class="chips" id="chips"></div>
@@ -2256,10 +2259,13 @@ function buscarArchivo(f) {
     const fc = (t.completada || t.archivada).slice(0, 10);
     if (fc < desde || fc > hasta) return false;
     if (!q) return true;
-    const txt = sinTildes((t.num && !t.padre ? 't-' + t.num + ' t' + t.num + ' ' : '') + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' ') + ' ' + (adj[t.id] || []).map(a => a.nombre).join(' '));
+    // t: delante = solo en los títulos (de la tarea y de sus subtareas)
+    const soloTit = /^\s*t:\s*/i.test(q), qq = q.replace(/^\s*t:\s*/i, '');
+    const txt = soloTit ? sinTildes((t.num && !t.padre ? 't-' + t.num + ' t' + t.num + ' ' : '') + t.titulo + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' '))
+      : sinTildes((t.num && !t.padre ? 't-' + t.num + ' t' + t.num + ' ' : '') + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' ') + ' ' + (adj[t.id] || []).map(a => a.nombre).join(' '));
     // "frase exacta" entre comillas y -palabra para quitar lo que la tenga
     const partes = [], re = /(-?)"([^"]*)"?|(\S+)/g; let m;
-    while ((m = re.exec(q))) { let neg = !!m[1], w = m[2] !== undefined ? m[2] : m[3]; if (m[2] === undefined && w.length > 1 && w[0] === '-') { neg = true; w = w.slice(1); } w = w.replace(/"/g, '').replace(/\s+/g, ' ').trim(); if (w && w !== '-') partes.push({ w, neg }); }
+    while ((m = re.exec(qq))) { let neg = !!m[1], w = m[2] !== undefined ? m[2] : m[3]; if (m[2] === undefined && w.length > 1 && w[0] === '-') { neg = true; w = w.slice(1); } w = w.replace(/"/g, '').replace(/\s+/g, ' ').trim(); if (w && w !== '-') partes.push({ w, neg }); }
     const plano = txt.replace(/\s+/g, ' ');
     return partes.every(p => (plano.indexOf(p.w) >= 0) !== p.neg);
   }).sort((a, b) => (b.completada || b.archivada).localeCompare(a.completada || a.archivada));
@@ -3607,7 +3613,7 @@ function titHtml(texto, q) {
 }
 // si lo buscado está en las notas (y no en el título), se enseña el trozo de nota donde sale
 function trozoQ(t, q) {
-  if (!q || !t.notas) return '';
+  if (!q || !t.notas || Q_TIT_RE.test(q)) return '';   // buscando solo en títulos no se enseña el trozo de las notas
   if (rangosQ(t.titulo, q).length) return '';
   var n = String(t.notas).replace(/\s+/g, ' '), rs = rangosQ(n, q); if (!rs.length) return '';
   var ini = Math.max(0, rs[0][0] - 35), fin = Math.min(n.length, rs[0][0] + 90);
@@ -3702,6 +3708,7 @@ function visibles(vista, conFiltros) {
   var q = norm(vista === 'hechas' ? UI.hf.q : UI.q);
   if (q.length < 2) q = '';   // ⚡ con una sola letra no se filtra (saldría casi todo y tardaría en pintarse)
   var trozos = q ? trozosBusca_(vista === 'hechas' ? UI.hf.q : UI.q) : [];
+  if (q && !trozos.length && !trozos.no.length) { q = ''; trozos = []; }   // solo «t:» o comillas vacías: aún no se busca nada
   // 🔎 con varias palabras, en las listas salen también las que tienen solo alguna (van detrás: ver ordenBusca_)
   var alguna = trozos.length > 1 && vista !== 'hechas' && vista !== 'tablero';
   return S.tareas.filter(function (t) {
@@ -3740,18 +3747,20 @@ function visibles(vista, conFiltros) {
     if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
     if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
     if (q) {
-      var txt = txtBusca_(t);
-      if (!pasaBusca_(txt, trozos, alguna)) return false;
+      if (!pasaBusca_(txtQ_(t, trozos), trozos, alguna)) return false;
     }
     return true;
   });
 }
-/* 🔎 Cómo se escribe una búsqueda: palabras sueltas, "frase exacta" entre comillas y -palabra (o -"frase") para quitar lo que la tenga.
+var Q_TIT_RE = /^\s*t:\s*/i;
+/* 🔎 Cómo se escribe una búsqueda: t: delante para buscar solo en los títulos, palabras sueltas, "frase exacta" entre comillas y -palabra (o -"frase") para quitar lo que la tenga.
    Devuelve { si: [...], no: [...] } en minúsculas, sin tildes y con un solo espacio entre palabras; las frases van marcadas con fr */
 function partesBusca_(q) {
   var sinT = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); };
-  var r = { si: [], no: [] }, re = /(-?)"([^"]*)"?|(\S+)/g, m;
-  while ((m = re.exec(String(q || '')))) {
+  var r = { si: [], no: [], tit: false }, re = /(-?)"([^"]*)"?|(\S+)/g, m;
+  q = String(q || '');
+  if (Q_TIT_RE.test(q)) { r.tit = true; q = q.replace(Q_TIT_RE, ''); }   // t: delante = solo en los títulos
+  while ((m = re.exec(q))) {
     var neg = !!m[1], fr = m[2] !== undefined, w = fr ? m[2] : m[3];
     if (!fr && w.length > 1 && w.charAt(0) === '-') { neg = true; w = w.slice(1); }
     w = sinT(w.replace(/"/g, '')); if (!w || w === '-') continue;
@@ -3764,10 +3773,16 @@ function partesBusca_(q) {
 /* palabras de una búsqueda ya normalizadas como el texto de las tareas (sin espacios); en .no, las que hay que quitar */
 function trozosBusca_(q) {
   var P = partesBusca_(q), tr = P.si.map(function (x) { return norm(x.t); });
-  tr.no = P.no.map(function (x) { return norm(x.t); });
+  tr.no = P.no.map(function (x) { return norm(x.t); }); tr.tit = P.tit;
   return tr;
 }
 /* ¿un texto (ya pasado por norm) encaja con la búsqueda? alguna = basta con una de las palabras */
+/* 🔤 solo títulos: código y título de la tarea y de sus subtareas (sin notas, etiquetas ni adjuntos) */
+function txtTitulos_(t) {
+  var cod = codigo(t);
+  return norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo + ' ' + hijas(t.id).map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' '));
+}
+function txtQ_(t, tr) { return tr.tit ? txtTitulos_(t) : txtBusca_(t); }
 function pasaBusca_(txt, tr, alguna) {
   var esta = function (p) { return txt.indexOf(p) >= 0; };
   if ((tr.no || []).some(esta)) return false;
@@ -3777,7 +3792,7 @@ function pasaBusca_(txt, tr, alguna) {
 function marcasBusca_(q) { return partesBusca_(q).si.map(function (x) { return x.t; }); }
 /* 🎯 cuánto encaja una tarea con la búsqueda: cuántas palabras tiene (en cualquier sitio) y cuántas en el título o el código */
 function relevancia_(t, trozos) {
-  var txt = txtBusca_(t), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0, su: 0 };
+  var txt = txtQ_(t, trozos), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0, su: 0 };
   var su = norm(hijas(t.id).map(function (s) { return codigo(s) + ' ' + codigo(s).replace('-', '') + ' ' + s.titulo; }).join(' '));
   trozos.forEach(function (p) { if (txt.indexOf(p) >= 0) r.n++; if (ti.indexOf(p) >= 0) r.ti++; else if (su.indexOf(p) >= 0) r.su++; });
   return r;
@@ -3885,7 +3900,7 @@ function planesCal() {
     if (hayNodo() && !enNodo(t)) return false;
     if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
     if (UI.prio.length) return false;
-    if (q && !pasaBusca_(norm(t.titulo + ' ' + t.notas), trozosBusca_(UI.q))) return false;
+    if (q) { var trP = trozosBusca_(UI.q); if (!pasaBusca_(norm(t.titulo + (trP.tit ? '' : ' ' + t.notas)), trP)) return false; }
     return true;
   }).map(function (t) { var p = planDe(t); return { id: t.id, titulo: t.titulo, fecha: p.f, hora: p.h, hora_fin: '', prioridad: 0, orden: t.orden || 0, padre: '', esPlan: true }; });
 }
@@ -5603,7 +5618,7 @@ function enMat(t) {
   if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
   if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
   var q = norm(UI.q);
-  if (q && !pasaBusca_(norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas), trozosBusca_(UI.q))) return false;
+  if (q) { var trM = trozosBusca_(UI.q); if (!pasaBusca_(norm(codigo(t) + ' ' + t.titulo + (trM.tit ? '' : ' ' + t.notas)), trM)) return false; }
   return true;
 }
 var CUADS = [
@@ -6282,7 +6297,7 @@ function enCal(t) {
   if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
   if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
   var q = norm(UI.q);
-  if (q && !pasaBusca_(norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas + ' ' + (m ? m.titulo : '')), trozosBusca_(UI.q))) return false;
+  if (q) { var trC = trozosBusca_(UI.q); if (!pasaBusca_(norm(codigo(t) + ' ' + t.titulo + (trC.tit ? '' : ' ' + t.notas) + ' ' + (m ? m.titulo : '')), trC)) return false; }
   return true;
 }
 // 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
@@ -8126,16 +8141,24 @@ $('bSearch').onclick = function () {
   if (!UI.busca) { UI.busca = true; guardaUI(); pinta(); $('q').focus(); return; }
   cierraBusca();
 };
-function cierraBusca() { UI.busca = false; UI.q = ''; $('q').value = ''; guardaUI(); pinta(); }
+function cierraBusca() { UI.busca = false; UI.q = ''; $('q').value = ''; qTitSync(); guardaUI(); pinta(); }
+/* 🔤 Solo títulos: el botón T y escribir «t:» delante son lo mismo (el botón pone o quita el «t:» del cuadro) */
+function qTitSync() { var on = Q_TIT_RE.test($('q').value); $('qtit').classList.toggle('on', on); $('qtit').setAttribute('aria-pressed', on ? 'true' : 'false'); }
+$('qtit').onclick = function () {
+  var v = $('q').value;
+  $('q').value = Q_TIT_RE.test(v) ? v.replace(Q_TIT_RE, '') : 't:' + v.replace(/^\s+/, '');
+  $('q').dispatchEvent(new Event('input')); $('q').focus();
+};
 var Q_T = null;
-$('q').addEventListener('input', function () { var v = $('q').value; UI.q = norm(v).length >= 2 ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(pintaLista, 180); });   // ⚡ se busca al parar de teclear un momento
-$('qx').onclick = function () { if (UI.q) { UI.q = ''; $('q').value = ''; pintaLista(); $('q').focus(); } else cierraBusca(); };
+$('q').addEventListener('input', function () { var v = $('q').value; qTitSync(); var Pq = partesBusca_(v); UI.q = norm(v.replace(Q_TIT_RE, '')).length >= 2 && (Pq.si.length || Pq.no.length) ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(pintaLista, 180); });   // ⚡ se busca al parar de teclear un momento
+$('qx').onclick = function () { if (UI.q || $('q').value) { UI.q = ''; $('q').value = ''; qTitSync(); pintaLista(); $('q').focus(); } else cierraBusca(); };
 /* 🕘 Búsquedas recientes: al pinchar en el buscador vacío salen las 5 últimas (se guardan en este dispositivo) */
 var QREC_K = 'mt_busq_recientes', QREC_T = null;
 function qRecientes() { try { return JSON.parse(localStorage.getItem(QREC_K) || '[]').filter(function (x) { return typeof x === 'string' && x.trim(); }); } catch (e) { return []; } }
 function qRecGuarda(L) { try { localStorage.setItem(QREC_K, JSON.stringify(L.slice(0, 5))); } catch (e) {} }
 function qRecApunta(v) {
   v = String(v || '').replace(/\s+/g, ' ').trim(); if (norm(v).length < 2) return;
+  var P = partesBusca_(v); if (!P.si.length && !P.no.length) return;   // «t:» solo no es una búsqueda
   var L = qRecientes(), u = L[0] && norm(L[0]), n = norm(v);
   if (u && (n.indexOf(u) === 0 || u.indexOf(n) === 0)) L.shift();   // seguías escribiendo la misma búsqueda: se queda la última versión
   L = L.filter(function (x) { return norm(x) !== n; }); L.unshift(v); qRecGuarda(L);
@@ -8148,6 +8171,7 @@ function qRecPinta() {
   }).join('');
   box.className = 'qrec on';
 }
+qTitSync();
 $('q').addEventListener('focus', qRecPinta);
 $('q').addEventListener('click', qRecPinta);
 $('q').addEventListener('input', function () { qRecPinta(); clearTimeout(QREC_T); var v = $('q').value; QREC_T = setTimeout(function () { qRecApunta(v); }, 1500); });
