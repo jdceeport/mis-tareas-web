@@ -2248,7 +2248,11 @@ function buscarArchivo(f) {
     if (fc < desde || fc > hasta) return false;
     if (!q) return true;
     const txt = sinTildes((t.num && !t.padre ? 't-' + t.num + ' t' + t.num + ' ' : '') + t.titulo + ' ' + t.notas + ' ' + t.etiquetas.join(' ') + ' ' + (hijas[t.id] || []).map(s => s.titulo).join(' ') + ' ' + (adj[t.id] || []).map(a => a.nombre).join(' '));
-    return q.split(/\s+/).every(p => txt.indexOf(p) >= 0);
+    // "frase exacta" entre comillas y -palabra para quitar lo que la tenga
+    const partes = [], re = /(-?)"([^"]*)"?|(\S+)/g; let m;
+    while ((m = re.exec(q))) { let neg = !!m[1], w = m[2] !== undefined ? m[2] : m[3]; if (m[2] === undefined && w.length > 1 && w[0] === '-') { neg = true; w = w.slice(1); } w = w.replace(/"/g, '').replace(/\s+/g, ' ').trim(); if (w && w !== '-') partes.push({ w, neg }); }
+    const plano = txt.replace(/\s+/g, ' ');
+    return partes.every(p => (plano.indexOf(p.w) >= 0) !== p.neg);
   }).sort((a, b) => (b.completada || b.archivada).localeCompare(a.completada || a.archivada));
   return {
     total: lista.length,
@@ -3535,7 +3539,7 @@ function rangosQ(texto, q) {
     if (!c.length) { plano += ' '; mapa.push(i); }
   }
   var rs = [];
-  q.split(/\s+/).map(function (p) { return p.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }).filter(Boolean).forEach(function (p) {
+  marcasBusca_(q).forEach(function (p) {
     for (var k = plano.indexOf(p); k >= 0; k = plano.indexOf(p, k + p.length)) rs.push([mapa[k], mapa[k + p.length - 1] + 1]);
   });
   rs.sort(function (a, b) { return a[0] - b[0]; });
@@ -3728,18 +3732,40 @@ function visibles(vista, conFiltros) {
     if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
     if (q) {
       var txt = txtBusca_(t);
-      var esta = function (p) { return txt.indexOf(p) >= 0; };
-      if (!(alguna ? trozos.some(esta) : trozos.every(esta))) return false;
+      if (!pasaBusca_(txt, trozos, alguna)) return false;
     }
     return true;
   });
 }
-/* 🔎 palabras de una búsqueda, ya normalizadas; con varias, las de una sola letra no cuentan (saldría todo) */
-function trozosBusca_(q) {
-  var ws = String(q || '').trim().split(/\s+/).map(norm).filter(Boolean);
-  var largas = ws.filter(function (w) { return w.length >= 2; });
-  return largas.length ? largas : ws;
+/* 🔎 Cómo se escribe una búsqueda: palabras sueltas, "frase exacta" entre comillas y -palabra (o -"frase") para quitar lo que la tenga.
+   Devuelve { si: [...], no: [...] } en minúsculas, sin tildes y con un solo espacio entre palabras; las frases van marcadas con fr */
+function partesBusca_(q) {
+  var sinT = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); };
+  var r = { si: [], no: [] }, re = /(-?)"([^"]*)"?|(\S+)/g, m;
+  while ((m = re.exec(String(q || '')))) {
+    var neg = !!m[1], fr = m[2] !== undefined, w = fr ? m[2] : m[3];
+    if (!fr && w.length > 1 && w.charAt(0) === '-') { neg = true; w = w.slice(1); }
+    w = sinT(w.replace(/"/g, '')); if (!w || w === '-') continue;
+    (neg ? r.no : r.si).push({ t: w, fr: fr });
+  }
+  // con varias palabras, las de una sola letra no cuentan (saldría todo)
+  if (r.si.length > 1) { var l = r.si.filter(function (x) { return x.fr || x.t.length >= 2; }); if (l.length) r.si = l; }
+  return r;
 }
+/* palabras de una búsqueda ya normalizadas como el texto de las tareas (sin espacios); en .no, las que hay que quitar */
+function trozosBusca_(q) {
+  var P = partesBusca_(q), tr = P.si.map(function (x) { return norm(x.t); });
+  tr.no = P.no.map(function (x) { return norm(x.t); });
+  return tr;
+}
+/* ¿un texto (ya pasado por norm) encaja con la búsqueda? alguna = basta con una de las palabras */
+function pasaBusca_(txt, tr, alguna) {
+  var esta = function (p) { return txt.indexOf(p) >= 0; };
+  if ((tr.no || []).some(esta)) return false;
+  return !tr.length || (alguna ? tr.some(esta) : tr.every(esta));
+}
+/* lo que se marca en amarillo: las palabras y frases buscadas, no las que se quitan con - */
+function marcasBusca_(q) { return partesBusca_(q).si.map(function (x) { return x.t; }); }
 /* 🎯 cuánto encaja una tarea con la búsqueda: cuántas palabras tiene (en cualquier sitio) y cuántas en el título o el código */
 function relevancia_(t, trozos) {
   var txt = txtBusca_(t), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0, su: 0 };
@@ -3850,7 +3876,7 @@ function planesCal() {
     if (hayNodo() && !enNodo(t)) return false;
     if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
     if (UI.prio.length) return false;
-    if (q && !String(q).split(/\s+/).every(function (p) { return norm(t.titulo + ' ' + t.notas).indexOf(p) >= 0; })) return false;
+    if (q && !pasaBusca_(norm(t.titulo + ' ' + t.notas), trozosBusca_(UI.q))) return false;
     return true;
   }).map(function (t) { var p = planDe(t); return { id: t.id, titulo: t.titulo, fecha: p.f, hora: p.h, hora_fin: '', prioridad: 0, orden: t.orden || 0, padre: '', esPlan: true }; });
 }
@@ -5568,7 +5594,7 @@ function enMat(t) {
   if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
   if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
   var q = norm(UI.q);
-  if (q && !String(q).split(/\s+/).every(function (p) { return norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas).indexOf(p) >= 0; })) return false;
+  if (q && !pasaBusca_(norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas), trozosBusca_(UI.q))) return false;
   return true;
 }
 var CUADS = [
@@ -6247,7 +6273,7 @@ function enCal(t) {
   if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
   if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
   var q = norm(UI.q);
-  if (q && !String(q).split(/\s+/).every(function (p) { return norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas + ' ' + (m ? m.titulo : '')).indexOf(p) >= 0; })) return false;
+  if (q && !pasaBusca_(norm(codigo(t) + ' ' + t.titulo + ' ' + t.notas + ' ' + (m ? m.titulo : '')), trozosBusca_(UI.q))) return false;
   return true;
 }
 // 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
@@ -8406,7 +8432,7 @@ document.addEventListener('visibilitychange', function () {
    Vale para el buscador principal, Hechas, Archivadas, el árbol y todas las ventanitas de elegir (lista, mover, etiquetas…) */
 (function () {
   var sinT = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
-  function palabras(q) { var ws = sinT(q).trim().split(/\s+/).filter(Boolean); return ws.length > 1 ? ws.filter(function (w) { return w.length >= 2; }) : ws; }
+  function palabras(q) { return marcasBusca_(q); }   // "frase exacta" entera; lo que se quita con - no se marca
   // marca en amarillo, sin distinguir mayúsculas ni acentos, el texto de los elementos «sel» dentro de «cont»
   function marcaEn(cont, q, sel) {
     if (!cont) return; var ws = palabras(q); if (!ws.length) return;
