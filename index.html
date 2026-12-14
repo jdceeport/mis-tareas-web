@@ -6738,10 +6738,10 @@ function editaNombre(id, texto) {
 }
 var REN_ = null, REN_T = null, REN_AB = null;
 /* ⚡ La lista solo se vuelve a montar si cambia su contenido o si algo la ha tocado desde el último pintado
-   (el campo del nombre, «¿Seguro?» al borrar…). Lo vigila un MutationObserver; la marca «pegada» de las cabeceras no cuenta */
+   (el campo del nombre, «¿Seguro?» al borrar…). Lo vigila un MutationObserver; la marca «pegada» de las cabeceras y el resaltado «recien» no cuentan */
 var LISTA_H = null, LISTA_PINTADA = false, LISTA_SUCIA = false, LISTA_OBS = null;
 function listaCambios_(rs) {
-  var q = function (s) { return String(s || '').replace(/\bpegada\b/, '').replace(/\s+/g, ' ').trim(); };
+  var q = function (s) { return String(s || '').replace(/\b(pegada|recien)\b/g, '').replace(/\s+/g, ' ').trim(); };
   return rs.some(function (m) { return m.type !== 'attributes' || m.attributeName !== 'class' || q(m.oldValue) !== q(m.target.className); });
 }
 function listaTocada_() { return !LISTA_OBS || LISTA_SUCIA || listaCambios_(LISTA_OBS.takeRecords()); }
@@ -6852,13 +6852,34 @@ function anadir() {
   });
 }
 // ⤵ al crear una tarea, la lista baja sola hasta ella y la resalta un momento (si hay varias, va a la última)
+/* Como el guardado ya es muy rápido, la respuesta llega mientras la lista aún está bajando y la vuelve a pintar:
+   por eso se recuerda la tarea nueva unos segundos, se vuelve a resaltar tras el repintado, no se corta el salto
+   si ya se ve, y al terminar se comprueba que de verdad ha quedado a la vista (no tapada por la cabecera ni la barra de abajo) */
+var NUEVA_ = null, NUEVA_T = null;
+function filaNueva_(ids) { for (var i = ids.length - 1; i >= 0; i--) { var f = document.querySelector('.row[data-id="' + ids[i] + '"]'); if (f) return f; } return null; }
+function filaAVista_(f) {
+  var r = f.getBoundingClientRect(), hd = document.querySelector('header'), qk = document.querySelector('.quick');
+  var arriba = hd ? Math.max(0, hd.getBoundingClientRect().bottom) : 0, abajo = qk ? qk.getBoundingClientRect().top : innerHeight;
+  return r.height > 0 && r.top >= arriba - 2 && r.bottom <= abajo + 2;
+}
 function irANueva(ids, resaltar) {
+  if (resaltar) NUEVA_ = { ids: ids.slice(), t: Date.now() };
+  var mismo = NUEVA_ && NUEVA_.ids.join() === ids.join() && Date.now() - NUEVA_.t < 2500;
   requestAnimationFrame(function () {
-    var fila = null;
-    for (var i = ids.length - 1; i >= 0 && !fila; i--) fila = document.querySelector('.row[data-id="' + ids[i] + '"]');
+    var fila = filaNueva_(ids);
     if (!fila) return;
-    fila.scrollIntoView({ behavior: 'smooth', block: resaltar ? 'center' : 'nearest' });
-    if (resaltar) ids.forEach(function (id) { var f = document.querySelector('.row[data-id="' + id + '"]'); if (f) { f.classList.remove('recien'); void f.offsetWidth; f.classList.add('recien'); } });
+    if (resaltar || !filaAVista_(fila)) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (resaltar || mismo) ids.forEach(function (id) { var f = document.querySelector('.row[data-id="' + id + '"]'); if (f && !f.classList.contains('recien')) { void f.offsetWidth; f.classList.add('recien'); } });
+    clearTimeout(NUEVA_T);
+    var intentos = 3;
+    (function comprueba() {   // comprobación final (con filas aún sin medir, el salto suave puede quedarse corto)
+      NUEVA_T = setTimeout(function () {
+        var f = filaNueva_(ids);
+        if (!f || filaAVista_(f)) return;
+        f.scrollIntoView({ behavior: 'auto', block: 'center' });
+        if (--intentos > 0) comprueba();
+      }, intentos === 3 ? 900 : 400);
+    })();
   });
 }
 function autoAlto() { var q = $('qt'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; }
