@@ -3688,7 +3688,9 @@ function visibles(vista, conFiltros) {
   vista = vista || UI.vista;
   var q = norm(vista === 'hechas' ? UI.hf.q : UI.q);
   if (q.length < 2) q = '';   // ⚡ con una sola letra no se filtra (saldría casi todo y tardaría en pintarse)
-  var trozos = q ? String(vista === 'hechas' ? UI.hf.q : UI.q).trim().split(/\s+/).map(norm) : [];
+  var trozos = q ? trozosBusca_(vista === 'hechas' ? UI.hf.q : UI.q) : [];
+  // 🔎 con varias palabras, en las listas salen también las que tienen solo alguna (van detrás: ver ordenBusca_)
+  var alguna = trozos.length > 1 && vista !== 'hechas' && vista !== 'tablero';
   return S.tareas.filter(function (t) {
     if (esPlantilla(t) || esPlantilla(porId(t.padre))) return false;   // 📋 las plantillas no son tareas
     if (t.padre) {
@@ -3726,10 +3728,30 @@ function visibles(vista, conFiltros) {
     if (UI.prio.length && UI.prio.indexOf(t.prioridad) < 0) return false;
     if (q) {
       var txt = txtBusca_(t);
-      if (!trozos.every(function (p) { return txt.indexOf(p) >= 0; })) return false;
+      var esta = function (p) { return txt.indexOf(p) >= 0; };
+      if (!(alguna ? trozos.some(esta) : trozos.every(esta))) return false;
     }
     return true;
   });
+}
+/* 🔎 palabras de una búsqueda, ya normalizadas; con varias, las de una sola letra no cuentan (saldría todo) */
+function trozosBusca_(q) {
+  var ws = String(q || '').trim().split(/\s+/).map(norm).filter(Boolean);
+  var largas = ws.filter(function (w) { return w.length >= 2; });
+  return largas.length ? largas : ws;
+}
+/* 🎯 cuánto encaja una tarea con la búsqueda: cuántas palabras tiene (en cualquier sitio) y cuántas en el título o el código */
+function relevancia_(t, trozos) {
+  var txt = txtBusca_(t), cod = codigo(t), ti = norm(cod + ' ' + cod.replace('-', '') + ' ' + t.titulo), r = { n: 0, ti: 0 };
+  trozos.forEach(function (p) { if (txt.indexOf(p) >= 0) r.n++; if (ti.indexOf(p) >= 0) r.ti++; });
+  return r;
+}
+/* 🎯 orden de los resultados del buscador: primero las que tienen todas las palabras, y dentro, las que las tienen en el título */
+function ordenBusca_(lista) {
+  var tr = trozosBusca_(UI.q), R = {};
+  lista.forEach(function (t) { R[t.id] = relevancia_(t, tr); });
+  lista.sort(function (a, b) { return (R[b.id].n - R[a.id].n) || (R[b.id].ti - R[a.id].ti) || ordenar(a, b); });
+  return { tr: tr, R: R };
 }
 /* texto de búsqueda de una tarea ya normalizado: se guarda y solo se rehace si cambia algo de ella */
 var BUSCA_C_ = {}, PB_T = null;
@@ -4211,8 +4233,11 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   }
   var modo = modoGrupo();
   var grupos = {}, orden = [];
+  // 🎯 buscando: por relevancia y no por secciones (Notas, fechas…). Con varias palabras, dos grupos: con todas / solo con alguna
+  var BQ = UI.q && UI.vista !== 'hechas' ? ordenBusca_(lista) : null;
   lista.forEach(function (t) {
-    var g = grupoFila(t, modo);
+    var g = !BQ ? grupoFila(t, modo) : BQ.tr.length < 2 ? { k: '0', n: '' } :
+      BQ.R[t.id].n >= BQ.tr.length ? { k: '1', n: '🎯 Con todas las palabras' } : { k: '2', n: '🔹 Solo con alguna palabra' };
     if (!grupos[g.k]) { grupos[g.k] = { g: g, l: [] }; orden.push(g.k); }
     grupos[g.k].l.push(t);
   });
