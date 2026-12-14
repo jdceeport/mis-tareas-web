@@ -3918,7 +3918,9 @@ function cardPlan(t, conFecha) {
 var DP_FAM = ['Juan Diego', 'Toñi', 'Alba', 'Sofía'];
 var DP_DEF = { 'Estado': ['Idea', 'Previsto', 'Pendiente de confirmar', 'Confirmado', 'Hecho', 'Cancelado'],
   'Tipo': ['Comida', 'Cena', 'Aperitivo', 'Desayuno / almuerzo', 'Cine', 'Teatro', 'Concierto', 'Excursión', 'Escapada', 'Viaje', 'Cumpleaños', 'Celebración', 'Fiesta', 'Deporte', 'Reunión', 'Otro'] };
-var DP_NO = /^(Ubicación|Maps|Dirección|Teléfono|Web|Enlace|Carta|Especialidades|Situación|Lo mejor que probamos|Venía de ClickUp)$/;
+var DP_NO = /^(Ubicación|Maps|Dirección|Teléfono|Web|Enlace|Carta|Especialidades|Situación|Lo mejor que probamos|Venía de ClickUp|De|Para|CC|CCO|Adjuntos|Asunto|Enviado)$/;
+// claves que salen más de una vez en unas notas (p. ej. De:/CC: de cada correo guardado): son parte del texto, no datos de la ficha
+function datosRepetidos(notas) { var v = {}, r = {}; String(notas || '').split('\n').forEach(function (l) { var m = l.match(/^([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{1,24}):/); if (m) { if (v[m[1]]) r[m[1]] = 1; v[m[1]] = 1; } }); return r; }
 function leeDatos(notas) {
   var o = {};
   String(notas || '').split('\n').forEach(function (l) { var m = l.match(/^([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{1,24}):[ \t]*(.*)$/); if (m && o[m[1]] === undefined) o[m[1]] = m[2].trim(); });
@@ -3959,14 +3961,15 @@ function camposDe(ed, propias) {
   var todas = S.tareas.filter(function (t) { return !t.padre && ids[t.lista] && t.id !== ed.id && !esNota(t); });   // valores: de toda la familia de listas
   if (l.length < 3) l = todas.filter(function (t) { return esFicha(t) === fic; });
   var cnt = {}, pos = {}, vals = {};
-  l.forEach(function (t) { Object.keys(leeDatos(t.notas)).forEach(function (k, i) { cnt[k] = (cnt[k] || 0) + 1; pos[k] = (pos[k] || 0) + i; }); });
+  l.forEach(function (t) { var rep = datosRepetidos(t.notas); Object.keys(leeDatos(t.notas)).forEach(function (k, i) { if (rep[k]) return; cnt[k] = (cnt[k] || 0) + 1; pos[k] = (pos[k] || 0) + i; }); });
+  var repMia = datosRepetidos(ED.dpk ? dpJunta($('eN') ? $('eN').value : ed.notas) : ed.notas);
   todas.forEach(function (t) { var d = leeDatos(t.notas); Object.keys(d).forEach(function (k) { if (d[k]) (vals[k] = vals[k] || []).push(d[k]); }); });
   var ks = l.length < 2 ? [] : Object.keys(cnt).filter(function (k) { return cnt[k] >= 2 && cnt[k] * 4 >= l.length && !DP_NO.test(k) && !(k === 'Fecha' && !fic); })
     .sort(function (a, b) { return pos[a] / cnt[a] - pos[b] / cnt[b]; }).slice(0, 9);
   // los datos «de la casa» (Quién va, Restaurante, Evento…) que ya usa alguna de su familia de listas salen en todas
   DP_EXTRA.forEach(function (k) { if (vals[k] && ks.indexOf(k) < 0 && !(k === 'Fecha' && !fic)) ks.push(k); });
   (propias || []).forEach(function (k) { if (DP_EXTRA.indexOf(k) >= 0 && ks.indexOf(k) < 0) ks.push(k); });
-  ks = ks.filter(function (k) { return !(vals[k] || []).some(function (v) { return /^https?:\/\//.test(v); }); });
+  ks = ks.filter(function (k) { return !repMia[k] && !(vals[k] || []).some(function (v) { return /^https?:\/\//.test(v); }); });
   return ks.map(function (k) {
       var vs = vals[k] || [];
       if (/qui[eé]n/i.test(k)) {   // personas: las que ya salen en cualquier parte de la app
@@ -4002,10 +4005,10 @@ function dpJunta(resto) {
 }
 // saca de la caja de notas las líneas que ya se ven en el panel
 function dpSaca(nta) {
-  var ks = ED.dpk || [], ls = nta.value.split('\n'), out = [], quita = false;
+  var ks = ED.dpk || [], ls = nta.value.split('\n'), out = [], quita = false, ya = {};
   ls.forEach(function (l) {
     var m = l.match(/^([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{1,24}):[ \t]*(.*)$/);
-    if (m && ks.indexOf(m[1]) >= 0) { ED.dp[m[1]] = m[2].trim(); quita = true; } else out.push(l);
+    if (m && ks.indexOf(m[1]) >= 0 && !ya[m[1]]) { ya[m[1]] = 1; ED.dp[m[1]] = m[2].trim(); quita = true; } else out.push(l);   // solo la primera de cada clave: las demás se quedan en el texto
   });
   if (quita) { var p = nta.selectionStart; nta.value = out.join('\n').replace(/^\n+/, ''); try { nta.selectionStart = nta.selectionEnd = Math.min(p, nta.value.length); } catch (e) { } }
 }
