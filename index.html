@@ -272,6 +272,8 @@ mark.hq{background:#FDE047;color:#1f2937;border-radius:3px;padding:0 1px;box-sha
 
 .back{position:fixed;inset:0;background:rgba(15,18,30,.38);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .back.on{display:flex}
+.back.on.suave{animation:edSuave .18s step-end}   /* ⚡ ficha abierta con un clic en el nombre: espera 0,18 s a verse; si llega el doble clic, se cierra sin llegar a verse */
+@keyframes edSuave{from{visibility:hidden}to{visibility:visible}}
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px 20px;animation:up .18s ease-out}
 @media(min-width:700px){.back{align-items:center}.sheet{border-radius:18px}}
 @keyframes up{from{transform:translateY(30px);opacity:.4}}
@@ -6777,7 +6779,25 @@ document.addEventListener('click', function (e) {
   if (e.detail >= 2) { if (ED && $('ed').classList.contains('on')) return; editaNombre(id); return; }
   if (ED && $('ed').classList.contains('on')) return;                // ya hay una ficha abierta: no se pisa
   editar(id); REN_AB = { id: id, t: Date.now() };                     // ⚡ sin esperar: antes esperaba 260 ms por si era doble clic
+  $('ed').classList.add('suave');                                     // entra en 0,18 s: el doble clic no hace parpadear la ficha
 }, true);
+// ⌨️ F2 = cambiar el nombre de la tarea que está bajo el ratón (ordenador), sin abrirla
+var REN_SOBRE = null;
+document.addEventListener('mouseover', function (e) {
+  var f = e.target && e.target.closest && e.target.closest('#lista .row[data-id]');
+  REN_SOBRE = f ? f.dataset.id : null;
+}, true);
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || UI.modoSel) return;
+  if (ED && $('ed').classList.contains('on')) return;                // con la ficha abierta, el nombre se cambia arriba
+  if (NV && $('nv').classList.contains('on')) return;
+  var a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
+  e.preventDefault();
+  var fila = REN_SOBRE && document.querySelector('#lista .row[data-id="' + CSS.escape(REN_SOBRE) + '"]');
+  if (!fila || !fila.querySelector('.main[data-ed] .tit')) { toast('⌨️ Pon el ratón sobre una tarea y pulsa F2 para cambiarle el nombre'); return; }
+  editaNombre(REN_SOBRE);
+});
 function cambiaSelloLista(id, v) {
   var t = porId(id); if (!t) return;
   var resto = sinSello(t.titulo);
