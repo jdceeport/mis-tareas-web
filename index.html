@@ -31,6 +31,10 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .top{display:flex;align-items:center;gap:8px}
 .top h1{font-size:21px;margin:0;flex:1;display:flex;align-items:center;gap:8px}
 .top h1 small{font-size:13px;color:var(--tx2);font-weight:500}
+/* móvil (15/12/2026): nada puede hacer la página más ancha que la pantalla; si algo se pasara, el móvil «ensanchaba» toda la página
+   (y con ella el panel de Hábitos, que se salía por la derecha en Peso y Comidas) */
+.top h1{min-width:0}.top h1 small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1049px){html,body{overflow-x:clip}}
 .ib{width:38px;height:38px;border-radius:10px;background:var(--card);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;font-size:17px}
 .ib.on{background:var(--acs);border-color:var(--ac)}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}
@@ -60,7 +64,7 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .sep{width:1px;height:18px;background:var(--bd);flex:none}
 .search{display:none;margin:4px 0}
 .search.on{display:flex;gap:6px}
-.search input{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)}
+.search input{flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)}
 .search{position:relative}
 .search .qtit{font-weight:700;white-space:nowrap}
 .search .qtit.on{background:var(--ac);border-color:var(--ac);color:#fff}
@@ -8664,12 +8668,14 @@ document.addEventListener('visibilitychange', function () {
 .habpanel{position:fixed;inset:0;z-index:46;background:var(--bg);display:none}
 .habpanel.on{display:block}
 .habpanel iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
+/* en el móvil, del ancho de la pantalla (100vw) aunque algo de Mis Tareas se pase de ancho */
+@media (max-width:1049px){ .habpanel{right:auto;width:100vw} }
 @media (min-width:1050px){ body.arbfijo .habpanel{left:272px;border-left:1px solid var(--bd)} }
 .arbol .nod.fijo.nhab .ncn{font-weight:600}
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '93c41cbf';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HAB_VER = '2ed5a821';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
