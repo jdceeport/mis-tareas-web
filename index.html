@@ -504,6 +504,8 @@ body.ancho .wrap{max-width:none}
 .acts.confirma .act.add{display:none}
 .acts.confirma .act.del.sure{height:34px;min-width:74px;padding:0 10px;font-size:14px;border-radius:8px}
 .acts.confirma .act.add + .act.del.sure{height:50px}
+/* 📱 móvil: el ＋ de añadir subtarea aún más grande (más fácil de ver y de pulsar con el dedo); «¿Borrar?» sigue ocupando su hueco y el de la papelera */
+@media (max-width:699px){.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
 .row.sub .acts{flex-direction:row}
 .addsub{align-items:center}
 .addsub .in{padding:6px 10px;font-size:14px}
