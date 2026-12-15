@@ -496,6 +496,10 @@ body.ancho .wrap{max-width:none}
 .act:hover{background:#EEF0F5;color:var(--tx)}
 .act.add{width:32px;height:26px;font-size:22px;font-weight:700;line-height:1;color:var(--ac)}
 .act.del.sure{width:auto;padding:0 6px;background:var(--late);color:#fff;font-size:11.5px;font-weight:700}
+/* Al confirmar el borrado el ＋ se esconde y «¿Borrar?» ocupa su sitio y el de la papelera: botón grande y sin ＋ al lado que se pueda pulsar sin querer */
+.acts.confirma .act.add{display:none}
+.acts.confirma .act.del.sure{height:34px;min-width:74px;padding:0 10px;font-size:14px;border-radius:8px}
+.acts.confirma .act.add + .act.del.sure{height:50px}
 .row.sub .acts{flex-direction:row}
 .addsub{align-items:center}
 .addsub .in{padding:6px 10px;font-size:14px}
@@ -4587,8 +4591,8 @@ document.addEventListener('click', function (ev) {
   if (d.del) {
     ev.stopPropagation();
     if (!el.classList.contains('sure')) {
-      el.classList.add('sure'); el.textContent = '¿Borrar?';
-      setTimeout(function () { if (document.body.contains(el)) { el.classList.remove('sure'); el.textContent = '🗑'; } }, 3000);
+      el.classList.add('sure'); el.textContent = '¿Borrar?'; el.parentNode.classList.add('confirma');
+      setTimeout(function () { if (document.body.contains(el)) { el.classList.remove('sure'); el.textContent = '🗑'; el.parentNode.classList.remove('confirma'); } }, 3000);
       return;
     }
     borrarConDeshacer(d.del);
