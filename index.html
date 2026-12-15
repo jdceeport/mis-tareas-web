@@ -564,6 +564,7 @@ a{color:var(--ac)}
 .selbar .sbb{padding:6px 10px;border-radius:9px;background:rgba(255,255,255,.1);font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
 .selbar .sbb:hover{background:rgba(255,255,255,.2)}
 .selbar .sbb:disabled{opacity:.35;cursor:default}
+.selbar .sbdel:not(:disabled):hover{background:#dc2626}
 .selbar .sbb i{width:12px;height:12px;border-radius:50%;display:inline-block}
 .selbar .sbsp{flex:1}
 body.selon .quick{display:none}
@@ -1546,6 +1547,22 @@ function borrarTarea(id) {
   } finally { if (lock.hasLock()) lock.releaseLock(); }
 }
 
+/* 🗑 Borrar varias tareas a la vez (selección múltiple), con sus subtareas, adjuntos, notas y eventos */
+function borrarVarias(ids) {
+  const set = {}; (ids || []).forEach(i => { set[String(i)] = 1; });
+  if (!Object.keys(set).length) return datosLibre_();
+  const lock = tomaLock_(20000);
+  try {
+    const sh = hoja_('Tareas');
+    const filas = leer_('Tareas').filter(f => set[String(f.id)] || set[String(f.padre)]);
+    filas.map(f => f._fila).sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
+    borrarAdjuntosDe_(filas.map(f => String(f.id)));
+    borrarNotaLarga_(filas.map(f => String(f.id)));
+    filas.forEach(f => { if (f.evento_id) borrarEvento_(String(f.evento_id)); });
+    return datosLibre_();
+  } finally { if (lock.hasLock()) lock.releaseLock(); }
+}
+
 /* ⧉ Duplicar una tarea con sus subtareas y adjuntos, en el mismo sitio (misma lista, tablero y fase) y justo debajo.
  * Rápido: la hoja se lee una sola vez y la copia (madre + subtareas) se escribe de golpe.
  * nuevoId: el id que ya le ha dado la app (así la copia sale al instante en pantalla y, si se reintenta, no se duplica dos veces). */
@@ -2169,7 +2186,7 @@ function enviarResumen() {
     '<td style="padding:4px 8px">' + (t.foco ? '⭐ ' : '') + (t.estado === 'en_espera' ? '⏸️ ' : '') + esc_(t.titulo) + (t.estado === 'en_espera' && t.espera_quien ? ' <span style="color:#B45309">· reclamar a ' + esc_(t.espera_quien) + '</span>' : '') + (t.hora ? ' <span style="color:#64748B">· ' + t.hora + (t.hora_fin ? '–' + t.hora_fin : '') + '</span>' : '') + '</td>' +
     '<td style="padding:4px 8px;color:#64748B">' + (t.estado === 'en_espera' && t.espera_reclamar && t.espera_reclamar <= hoy ? '⏰ reclamar' : !t.fecha ? 'foco' : t.fecha < hoy ? '⚠️ ' + t.fecha : 'hoy') + '</td>' +
     '<td style="padding:4px 8px;color:#64748B">' + t.etiquetas.map(e => '#' + esc_(e)).join(' ') + '</td></tr>';
-  const url = ScriptApp.getService().getUrl();
+  const url = 'https://jdceeport.github.io/mis-tareas-web/';   // la app web (la de Apps Script ya no se usa)
   const html = '<div style="font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">✅ Mis Tareas · hoy</h2>' +
     '<table style="border-collapse:collapse;font-size:14px">' + pend.map(fila).join('') + '</table>' +
     (url ? '<p><a href="' + url + '">Abrir Tareas</a></p>' : '') + '</div>';
@@ -3228,7 +3245,7 @@ function enviar_() {
 /* ---------- Las funciones que llama la página ---------- */
 var API_ = {
   getData: getData, guardarTarea: guardarTarea, anadirVarias: anadirVarias, cambiarEstado: cambiarEstado, noLoHare: noLoHare,
-  cambiarVarias: cambiarVarias, cambiarCampo: cambiarCampo, borrarTarea: borrarTarea, duplicarTarea: duplicarTarea,
+  cambiarVarias: cambiarVarias, cambiarCampo: cambiarCampo, borrarTarea: borrarTarea, borrarVarias: borrarVarias, duplicarTarea: duplicarTarea,
   guardarComoPlantilla: guardarComoPlantilla, usarPlantilla: usarPlantilla, borrarHechas: borrarHechas,
   subirAdjunto: subirAdjunto, anadirEnlace: anadirEnlace, borrarAdjunto: borrarAdjunto,
   enviarACalendar: enviarACalendar, quitarDeCalendar: quitarDeCalendar,
@@ -3489,6 +3506,33 @@ function borrarConDeshacer(id) {
     adjC.forEach(function (a) { if (!(S.adjuntos || []).some(function (y) { return y.id === a.id; })) S.adjuntos.push(a); });
     repintaTrasBorrar_();
     toast('↩️ Recuperada: ' + tit);
+  });
+}
+/* 🗑 Borrar varias seleccionadas, con un solo «Deshacer» para todas */
+function borrarVariasConDeshacer(ids) {
+  ids = ids.filter(function (id) { return porId(id) && !BORR_[id]; });
+  if (!ids.length) return;
+  var set = {}; ids.forEach(function (id) { set[id] = 1; });
+  var copia = S.tareas.filter(function (x) { return set[x.id] || set[x.padre]; });
+  var adjC = (S.adjuntos || []).filter(function (a) { return copia.some(function (x) { return x.id === a.tarea_id; }); });
+  S.tareas = S.tareas.filter(function (x) { return !set[x.id] && !set[x.padre]; });
+  var quita = function () { ids.forEach(function (id) { delete BORR_[id]; }); };
+  var hazlo = function () {
+    if (!BORR_[ids[0]]) return;
+    clearTimeout(BORR_[ids[0]].timer); quita();
+    run('borrarVarias', ids).then(setData).catch(function () { run('getData').then(setData); });
+  };
+  var reg = { timer: setTimeout(hazlo, BORR_SEG * 1000), hazlo: hazlo };
+  ids.forEach(function (id) { BORR_[id] = reg; });
+  repintaTrasBorrar_();
+  var n = ids.length, subs = copia.length - n;
+  toast('🗑 Borradas: ' + n + (n === 1 ? ' tarea' : ' tareas') + (subs > 0 ? ' (y ' + subs + (subs === 1 ? ' subtarea)' : ' subtareas)') : ''), '↩️ Deshacer', function () {
+    if (!BORR_[ids[0]]) { toast('Ya estaban borradas'); return; }
+    clearTimeout(BORR_[ids[0]].timer); quita();
+    copia.forEach(function (x) { if (!porId(x.id)) S.tareas.push(x); });
+    adjC.forEach(function (a) { if (!(S.adjuntos || []).some(function (y) { return y.id === a.id; })) S.adjuntos.push(a); });
+    repintaTrasBorrar_();
+    toast('↩️ Recuperadas: ' + n + (n === 1 ? ' tarea' : ' tareas'));
   });
 }
 function borrarPendientesYa_() { Object.keys(BORR_).forEach(function (k) { if (BORR_[k]) BORR_[k].hazlo(); }); }
@@ -4646,6 +4690,7 @@ function pintaSel() {
     '<button class="sbb" id="sbLst"' + dis + '>📄 Lista</button>' +
     '<button class="sbb" id="sbMad"' + dis + ' title="Mover las seleccionadas como subtareas de otra tarea">↳ Mover a tarea</button>' +
     (UI.vista === 'hechas' ? '<button class="sbb" id="sbRe"' + dis + '>↩ Reabrir</button>' : '<button class="sbb" id="sbHecha"' + dis + '>✓ Hechas</button>') +
+    '<button class="sbb sbdel" id="sbDel"' + dis + ' title="Eliminar las seleccionadas (con Deshacer)">🗑 Eliminar</button>' +
     '<span class="sbsp"></span><button class="sbb" id="sbX" title="Salir (Esc)">✕</button></div>';
   $('sbX').onclick = function (e) { e.stopPropagation(); saleSel(); };
   $('sbAll').onclick = function (e) {
@@ -4663,6 +4708,13 @@ function pintaSel() {
   $('sbFecha').onclick = function (e) { e.stopPropagation(); popFechaSel(this); };
   $('sbLst').onclick = function (e) { e.stopPropagation(); popLista(this, null); };
   $('sbMad').onclick = function (e) { e.stopPropagation(); popMadreSel(this); };
+  $('sbDel').onclick = function (e) {
+    e.stopPropagation();
+    var ids = idsSel(); if (!ids.length) return;
+    if (ids.length > 3 && !confirm('🗑 ¿Eliminar ' + ids.length + ' tareas (con sus subtareas)?\n\nTendrás unos segundos para deshacerlo.')) return;
+    cierraPop(); UI.modoSel = false; UI.sel = {};
+    borrarVariasConDeshacer(ids);
+  };
   if ($('sbHecha')) $('sbHecha').onclick = function (e) { e.stopPropagation(); aplicaSel({ estado: 'hecha' }, function (t) { t.estado = 'hecha'; }, true); };
   if ($('sbRe')) $('sbRe').onclick = function (e) { e.stopPropagation(); aplicaSel({ estado: 'pendiente' }, function (t) { t.estado = 'pendiente'; t.completada = ''; }, true); };
 }
@@ -8529,13 +8581,9 @@ SBC.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') pantallaEntr
    Las fotos se ven en miniatura igual que las de Drive. */
 function rutaAdj(u) { var m = String(u || '').match(/[?&]adj=([^&#]+)/); return m ? decodeURIComponent(m[1]) : ''; }
 function enlaceAdj(ruta) { return SBC.storage.from('adjuntos').createSignedUrl(ruta, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; }); }
-// Mientras llega el enlace temporal, la imagen lleva un GIF transparente de 1×1 válido. Antes era un GIF incompleto:
-// Chrome lo daba por roto y, si su «error» llegaba antes que el enlace, la miniatura se cambiaba por el icono 🖼️
-// (pasaba con las fichas recién creadas, por ejemplo desde la extensión «Guardar en Casa»).
-var GIF_VACIO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function miniSrc(a) {
   var r = rutaAdj(a.url);
-  return r ? GIF_VACIO + '" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
+  return r ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
 }
 document.addEventListener('click', function (ev) {
   var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="adj="]') : null; if (!a) return;
