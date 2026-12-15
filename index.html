@@ -6809,6 +6809,36 @@ document.addEventListener('keydown', function (e) {
   if (!fila || !fila.querySelector('.main[data-ed] .tit')) { toast('⌨️ Pon el ratón sobre una tarea y pulsa F2 para cambiarle el nombre'); return; }
   editaNombre(REN_SOBRE);
 });
+// 🖱️ clic derecho sobre una tarea de la lista (ordenador) = menú con «Renombrar» y «Duplicar»
+//    usa lo mismo que el doble clic/F2 (editaNombre) y que el botón Duplicar de la ficha (duplicarRapido)
+document.addEventListener('contextmenu', function (e) {
+  if (!e.target || !e.target.closest || e.ctrlKey || e.metaKey || e.shiftKey || UI.modoSel) return;   // Ctrl+clic es para elegir varias
+  if (!(window.matchMedia && matchMedia('(pointer: fine)').matches)) return;
+  var main = e.target.closest('#lista .row[data-id] .main[data-ed]');
+  if (!main || e.target.closest('.renin,a,input,textarea')) return;                                    // en un enlace o escribiendo: menú normal del navegador
+  if (ED && $('ed').classList.contains('on')) return;
+  var id = main.dataset.ed, t = porId(id); if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  menuTarea(id, e.clientX, e.clientY);
+}, true);
+function menuTarea(id, x, y) {
+  var t = porId(id); if (!t) return;
+  var pop = $('pop'), punto = { getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y }; } };
+  var ops = [['ren', '✎', 'Renombrar', 'F2']];
+  if (!t.padre) ops.push(['dup', '⧉', 'Duplicar', '']);
+  pop.innerHTML = '<div class="pform"><div class="pt" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(sinSello(t.titulo) || t.titulo) + '</div>' +
+    ops.map(function (o) { return '<button class="etop" data-mt="' + o[0] + '" style="white-space:nowrap;min-width:190px"><span style="flex:1">' + o[1] + '&nbsp; ' + o[2] + '</span>' + (o[3] ? '<span style="color:var(--tx2);font-size:12px">' + o[3] + '</span>' : '') + '</button>'; }).join('') + '</div>';
+  colocaPop(punto);
+  pop.querySelectorAll('[data-mt]').forEach(function (b) {
+    b.onclick = function (ev) {
+      ev.stopPropagation(); cierraPop();
+      if (!porId(id)) return;
+      if (b.dataset.mt === 'ren') editaNombre(id);
+      else duplicarRapido(id);
+    };
+  });
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pop').classList.contains('on') && $('pop').querySelector('[data-mt]')) { e.stopPropagation(); cierraPop(); } }, true);
 function cambiaSelloLista(id, v) {
   var t = porId(id); if (!t) return;
   var resto = sinSello(t.titulo);
