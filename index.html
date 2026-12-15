@@ -510,7 +510,8 @@ body.ancho .wrap{max-width:none}
 @media (max-width:699px){.act{width:36px;height:28px;font-size:16px}.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
 .row.sub .acts{flex-direction:row}
 .addsub{align-items:center}
-.addsub .in{padding:6px 10px;font-size:14px}
+.addsub .asForm{flex:1;display:flex;min-width:0;margin:0}
+.addsub .in{padding:6px 10px;font-size:14px;width:100%}
 .pop.ancho{width:290px;padding:10px}
 .pform .pt{font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:5px}
 .pform .in{width:100%}
@@ -4368,7 +4369,7 @@ function filaHtml(t) {
   var h = filaUna(t, false, subs, hechasN);
   var grupo = (abierta || UI.addSub === t.id) && subs.length;
   if (grupo) h = h.replace('<div class="row', '<div class="row madre') + subs.map(function (s) { return filaUna(s, true); }).join('');
-  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off"></div>';
+  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>';
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 function filaUna(t, esSub, subs, hechasN) {
@@ -4436,7 +4437,7 @@ function filaFichaGrp(t) {
   var h = filaFicha(t, subs, ab);
   var grupo = (ab || UI.addSub === t.id) && (ver.length || UI.addSub === t.id);
   if (grupo) h = h.replace('<div class="row', '<div class="row madre') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
-  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off"></div>';
+  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>';
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
@@ -6486,16 +6487,21 @@ function enlazaAddSub() {
   // 📱 por si la lista se ha movido al abrirse el teclado: la casilla, a la vista
   setTimeout(function () { if (document.body.contains(i) && document.activeElement === i) { var r = i.getBoundingClientRect(), vh = window.visualViewport ? window.visualViewport.height : window.innerHeight; if (r.top < altoPj() || r.bottom > vh - 10) { try { i.scrollIntoView({ block: 'center' }); } catch (e) {} } } }, 350);
   i.oninput = function () { UI.addSubTxt = i.value; };
-  i.onkeydown = function (e) {
-    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); pintaSubPend_(); return; }
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
+  // Enter (o el ✓/↵ del teclado del móvil, que llega como envío del formulario): crea la subtarea y deja la casilla lista para la siguiente
+  var aniade = function () {
     var v = i.value.trim(); if (!v) { UI.addSub = null; pintaLista(); pintaSubPend_(); return; }
     var madre = UI.addSub, sid = nuevoIdCli();
     S.tareas.push({ id: sid, padre: madre, titulo: v, estado: 'pendiente', prioridad: 0, etiquetas: (porId(madre) || {}).etiquetas || [], fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now(), completada: '' });
     UI.abiertas[madre] = 1; guardaUI();
     UI.addSubTxt = ''; pintaLista();
     run('guardarTarea', { id: sid, padre: madre, titulo: v }).then(setData);
+  };
+  if (i.form) i.form.onsubmit = function (e) { e.preventDefault(); aniade(); };
+  i.onkeydown = function (e) {
+    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); pintaSubPend_(); return; }
+    if (e.key !== 'Enter' && e.keyCode !== 13) return;
+    e.preventDefault();
+    aniade();
   };
   // al salir del campo vacío, se cierra
   i.onblur = function () {
