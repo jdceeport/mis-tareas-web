@@ -6491,7 +6491,7 @@ function aLaVista(el) {
   else if (r.top < arriba) window.scrollBy(0, r.top - arriba);
 }
 // al abrirse el teclado del móvil, el campo que estás escribiendo vuelve a quedar a la vista
-if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (UI.addSub) diag('vv h=' + Math.round(window.visualViewport.height) + ' off=' + Math.round(window.visualViewport.offsetTop) + ' act=' + elDesc_(a)); if (a && a.id === 'asIn') subALaVista_(a); else if (a && a.closest('.laddf')) aLaVista(a); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (UI.addSub) ADDSUB_VVH = Math.min(ADDSUB_VVH, window.visualViewport.height); if (UI.addSub) diag('vv h=' + Math.round(window.visualViewport.height) + ' off=' + Math.round(window.visualViewport.offsetTop) + ' act=' + elDesc_(a)); if (a && a.id === 'asIn') subALaVista_(a); else if (a && a.closest('.laddf')) aLaVista(a); });
 // 📱 la casilla de subtarea, dentro de lo que se ve: en Android, al abrir el teclado, la ventana visual se encoge y se desplaza
 //    (visualViewport.offsetTop) sin que cambie la página; lo que hay que mirar es esa ventana visual, no la de la página
 function subALaVista_(i) {
@@ -6517,7 +6517,7 @@ function enlazaAddSub() {
   var i = $('asIn'); if (!i) { ADDSUB_DE = null; document.body.style.paddingBottom = ''; return; }
   i.value = UI.addSubTxt || '';
   var nueva = ADDSUB_DE !== UI.addSub;
-  if (nueva) { ADDSUB_DE = UI.addSub; ADDSUB_T = Date.now(); }   // casilla recién abierta (no un repintado con ella ya abierta)
+  if (nueva) { ADDSUB_DE = UI.addSub; ADDSUB_T = Date.now(); ADDSUB_VVH = window.visualViewport ? window.visualViewport.height : Infinity; }   // casilla recién abierta (no un repintado con ella ya abierta)
   // 📱 el foco se pone en el acto, dentro de la pulsación del ＋: en el móvil solo así se abre el teclado y se salta a la casilla
   try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
   diag('asIn ' + (nueva ? 'nueva' : 'repintada') + ' foco=' + (document.activeElement === i) + ' act=' + elDesc_(document.activeElement));
@@ -6553,8 +6553,10 @@ function enlazaAddSub() {
       var a = $('asIn');
       diag('blur+250 asIn=' + !!a + ' act=' + elDesc_(document.activeElement) + ' addSub=' + UI.addSub);
       if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) {
-        // 📱 recién abierta y ya sin foco (el móvil se lo ha quitado al repintar o al abrir el teclado): se vuelve a enfocar, no se cierra
-        if (Date.now() - ADDSUB_T < 1500) {
+        // 📱 recién abierta y ya sin foco (el móvil se lo ha quitado al repintar o al abrir el teclado): se vuelve a enfocar, no se cierra.
+        //    Pero si el teclado se ha cerrado es que quieres salir: se cierra sin rebotar
+        var tecladoCerrado = window.visualViewport && window.visualViewport.height > ADDSUB_VVH + 80;
+        if (Date.now() - ADDSUB_T < 1500 && !tecladoCerrado) {
           try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
           diag('reenfoque ok=' + (document.activeElement === a));
           if (document.activeElement !== a) diagToast_('La casilla ha perdido el foco');
@@ -6568,7 +6570,7 @@ function enlazaAddSub() {
     }, 250);
   };
 }
-var ADDSUB_DE = null, ADDSUB_T = 0;   // qué casilla de subtarea está abierta y desde cuándo
+var ADDSUB_DE = null, ADDSUB_T = 0, ADDSUB_VVH = Infinity;   // qué casilla de subtarea está abierta, desde cuándo y la altura mínima de la ventana visual (teclado abierto)
 // 🔧 registro de diagnóstico de la casilla de subtarea (móvil): cuando algo falla, un aviso deja copiarlo para pegarlo en el chat
 var DIAG = [];
 function elDesc_(x) { return x ? x.tagName + (x.id ? '#' + x.id : '') + (x.className && typeof x.className === 'string' ? '.' + x.className.replace(/\s+/g, '.') : '') : 'nada'; }
