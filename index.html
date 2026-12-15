@@ -494,6 +494,7 @@ body.ancho .wrap{max-width:none}
 .fbtn.today{color:var(--ac);font-weight:600}
 .fbtn.add{border:1px dashed #CBD2DC;border-radius:999px;padding:0 7px;line-height:17px}
 #lista .list>.row,#lista .list>.tgrp{content-visibility:auto;contain-intrinsic-size:auto 66px}
+#lista .list>.row.addsub{content-visibility:visible}
 .acts{display:flex;flex-direction:column;gap:2px;margin:-4px -6px -4px 0;flex:none}
 .renin{width:100%;font:inherit;font-weight:600;padding:3px 6px;margin:-4px 0}
 .act{width:26px;height:22px;border-radius:6px;color:#9AA3B2;font-size:14px;display:flex;align-items:center;justify-content:center}
@@ -6475,12 +6476,15 @@ function aLaVista(el) {
 if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (a && (a.id === 'asIn' || a.closest('.laddf'))) aLaVista(a); });
 // --- añadir subtareas desde la lista ---
 function enlazaAddSub() {
-  var i = $('asIn'); if (!i) return;
+  var i = $('asIn'); if (!i) { ADDSUB_DE = null; return; }
   i.value = UI.addSubTxt || '';
+  if (ADDSUB_DE !== UI.addSub) { ADDSUB_DE = UI.addSub; ADDSUB_T = Date.now(); }   // casilla recién abierta (no un repintado con ella ya abierta)
   // 📱 el foco se pone en el acto, dentro de la pulsación del ＋: en el móvil solo así se abre el teclado y se salta a la casilla
   try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
   aLaVista(i);
   setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
+  // 📱 por si la lista se ha movido al abrirse el teclado: la casilla, a la vista
+  setTimeout(function () { if (document.body.contains(i) && document.activeElement === i) { var r = i.getBoundingClientRect(), vh = window.visualViewport ? window.visualViewport.height : window.innerHeight; if (r.top < altoPj() || r.bottom > vh - 10) { try { i.scrollIntoView({ block: 'center' }); } catch (e) {} } } }, 350);
   i.oninput = function () { UI.addSubTxt = i.value; };
   i.onkeydown = function (e) {
     if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); pintaSubPend_(); return; }
@@ -6494,8 +6498,23 @@ function enlazaAddSub() {
     run('guardarTarea', { id: sid, padre: madre, titulo: v }).then(setData);
   };
   // al salir del campo vacío, se cierra
-  i.onblur = function () { setTimeout(function () { var a = $('asIn'); if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) { UI.addSub = null; pintaLista(); } pintaSubPend_(); }, 250); };
+  i.onblur = function () {
+    setTimeout(function () {
+      var a = $('asIn');
+      if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) {
+        // 📱 recién abierta y ya sin foco (el móvil se lo ha quitado al repintar o al abrir el teclado): se vuelve a enfocar, no se cierra
+        if (Date.now() - ADDSUB_T < 1500) {
+          try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
+          if (document.activeElement !== a) { var x = document.activeElement; toast('⚠️ La casilla de subtarea ha perdido el foco: ' + (x ? x.tagName + (x.id ? '#' + x.id : '') + (x.className ? '.' + String(x.className).replace(/\s+/g, '.') : '') : 'nada')); }
+          return;
+        }
+        UI.addSub = null; pintaLista();
+      }
+      pintaSubPend_();
+    }, 250);
+  };
 }
+var ADDSUB_DE = null, ADDSUB_T = 0;   // qué casilla de subtarea está abierta y desde cuándo
 // 📱 mientras escribes una subtarea no se repinta la lista con lo que llega del servidor (se cerraría el teclado y saltaría la lista): se guarda y se pinta al terminar
 var SUB_PEND = null;
 function escribiendoSub_() { var a = document.activeElement; return !!(UI.addSub && a && a.id === 'asIn'); }
