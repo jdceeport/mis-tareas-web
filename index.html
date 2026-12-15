@@ -308,6 +308,8 @@ textarea.in{min-height:90px;resize:vertical}
 .subr.done input{text-decoration:line-through;color:var(--tx2)}
 .subr .x{color:var(--tx2);padding:2px 6px}
 .subr .go{color:var(--tx2);padding:2px 6px;font-size:13px}
+.subr .slk{text-decoration:none;font-size:15px;flex:none}
+.subr .slk:hover{background:var(--bg2,rgba(0,0,0,.06));border-radius:6px}
 .fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .foto{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#EEF0F4;border:1px solid var(--bd)}
 .foto img{width:100%;height:100%;object-fit:cover;display:block}
@@ -3637,6 +3639,18 @@ function urlCorta(u) {
   if (/docs\.google\.|drive\.google\./.test(dom)) return 'Drive';
   if (/clickup\.com/.test(dom)) return 'ClickUp';
   return dom + (ruta ? (ruta.length > 18 ? ruta.slice(0, 16) + '…' : ruta) : '');
+}
+// 🔗 en la ficha: el primer enlace del título de una subtarea, como botón para abrirlo en el navegador
+function urlDe(texto) {
+  texto = String(texto || ''); RE_URL.lastIndex = 0;
+  var m = RE_URL.exec(texto); RE_URL.lastIndex = 0;
+  if (!m) return '';
+  var u = m[0].replace(/[.,;:!?)\]»”'"]+$/, '');
+  return /^https?:/i.test(u) ? u : 'https://' + u;
+}
+function enlaceSub(texto) {
+  var u = urlDe(texto);
+  return u ? '<a class="go slk" href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir ' + esc(u) + ' (o Ctrl + clic en el texto)">🔗</a>' : '';
 }
 // 🔗 en la ficha: los enlaces del título, debajo, como botones para abrirlos
 function enlacesTit(texto) {
@@ -7727,9 +7741,9 @@ function subHtml() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si
   var subs = ED.id ? hijas(ED.id) : [];
   var h = subs.map(function (s) {
     if (esOpcion(s)) return '<div class="subr"><span class="chk" style="border:0" title="Opción de la comparativa">' + (s.elegido ? '✓' : '🔹') + '</span>' +
-      '<input value="' + esc(s.titulo) + '" data-sr="' + s.id + '"><button class="go" data-so="' + s.id + '" title="Abrir la opción">›</button><button class="x" data-sx="' + s.id + '">✕</button></div>';
+      '<input value="' + esc(s.titulo) + '" data-sr="' + s.id + '">' + enlaceSub(s.titulo) + '<button class="go" data-so="' + s.id + '" title="Abrir la opción">›</button><button class="x" data-sx="' + s.id + '">✕</button></div>';
     return '<div class="subr' + (s.estado === 'hecha' ? ' done' : '') + '"><button class="chk' + (s.estado === 'hecha' ? ' hecha' : '') + '" data-sc="' + s.id + '">' + (s.estado === 'hecha' ? '✓' : '') + '</button>' + (s.fecha ? '<span class="sfch' + (s.fecha < S.hoy && s.estado !== 'hecha' ? ' late' : '') + '">📅 ' + txtFecha(s.fecha) + '</span>' : '') +
-      '<input value="' + esc(s.titulo) + '" data-sr="' + s.id + '"><button class="go" data-so="' + s.id + '" title="Abrir ficha">›</button><button class="x" data-sx="' + s.id + '">✕</button></div>';
+      '<input value="' + esc(s.titulo) + '" data-sr="' + s.id + '">' + enlaceSub(s.titulo) + '<button class="go" data-so="' + s.id + '" title="Abrir ficha">›</button><button class="x" data-sx="' + s.id + '">✕</button></div>';
   }).join('');
   h += ED.nuevasSub.map(function (s, i) { return '<div class="subr"><button class="chk"></button><input value="' + esc(s) + '" data-nr="' + i + '"><button class="x" data-nx="' + i + '">✕</button></div>'; }).join('');
   return h || '<div class="subr" style="color:var(--tx2);font-size:13px">Sin subtareas</div>';
@@ -7831,7 +7845,13 @@ function enlazaEd() {
       };
     });
     document.querySelectorAll('[data-sr]').forEach(function (i) {
-      i.onchange = function () { var s = porId(i.dataset.sr); if (!s || !i.value.trim()) return; s.titulo = i.value.trim(); run('guardarTarea', { id: s.id, titulo: s.titulo }).then(function (d) { S = sinPendientes_(d); pinta(); }); };
+      i.onchange = function () {
+        var s = porId(i.dataset.sr); if (!s || !i.value.trim()) return; s.titulo = i.value.trim();
+        var vie = i.parentNode.querySelector('.slk'); if (vie) vie.remove();          // el 🔗 sigue al texto nuevo
+        var nu = enlaceSub(s.titulo); if (nu) i.insertAdjacentHTML('afterend', nu);
+        run('guardarTarea', { id: s.id, titulo: s.titulo }).then(function (d) { S = sinPendientes_(d); pinta(); });
+      };
+      i.onclick = function (e) { var u = (e.ctrlKey || e.metaKey) && urlDe(i.value); if (u) { e.preventDefault(); window.open(u, '_blank', 'noopener'); } };
     });
     document.querySelectorAll('[data-so]').forEach(function (b) { b.onclick = function () { guardarEd(true).then(function () { editar(b.dataset.so); }); }; });
     document.querySelectorAll('[data-sx]').forEach(function (b) {
