@@ -6562,9 +6562,8 @@ function enlazaAddSub() {
           if (document.activeElement !== a) diagToast_('La casilla ha perdido el foco');
           return;
         }
-        diag('CIERRA por blur');
+        diag('cierra: casilla vacía sin foco (tocar fuera o cerrar el teclado)');
         UI.addSub = null; pintaLista();
-        diagToast_('La casilla se ha cerrado sola');
       }
       pintaSubPend_();
     }, 250);
