@@ -499,13 +499,14 @@ body.ancho .wrap{max-width:none}
 .act{width:26px;height:22px;border-radius:6px;color:#9AA3B2;font-size:14px;display:flex;align-items:center;justify-content:center}
 .act:hover{background:#EEF0F5;color:var(--tx)}
 .act.add{width:32px;height:26px;font-size:22px;font-weight:700;line-height:1;color:var(--ac)}
+.act.ren{font-size:13px}
 .act.del.sure{width:auto;padding:0 6px;background:var(--late);color:#fff;font-size:11.5px;font-weight:700}
 /* Al confirmar el borrado el ＋ se esconde y «¿Borrar?» ocupa su sitio y el de la papelera: botón grande y sin ＋ al lado que se pueda pulsar sin querer */
 .acts.confirma .act.add{display:none}
 .acts.confirma .act.del.sure{height:34px;min-width:74px;padding:0 10px;font-size:14px;border-radius:8px}
 .acts.confirma .act.add + .act.del.sure{height:50px}
-/* 📱 móvil: el ＋ de añadir subtarea aún más grande (más fácil de ver y de pulsar con el dedo); «¿Borrar?» sigue ocupando su hueco y el de la papelera */
-@media (max-width:699px){.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
+/* 📱 móvil: en vertical ✏️ arriba, ＋ grande debajo (más fácil de ver y de pulsar con el dedo) y 🗑 abajo; «¿Borrar?» sigue ocupando el hueco del ＋ y el de la papelera */
+@media (max-width:699px){.act{width:36px;height:28px;font-size:16px}.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
 .row.sub .acts{flex-direction:row}
 .addsub{align-items:center}
 .addsub .in{padding:6px 10px;font-size:14px}
@@ -4420,7 +4421,7 @@ function filaUna(t, esSub, subs, hechasN) {
       : '<button class="' + cls + '" data-chk="' + t.id + '">' + (t.nolohare ? '🚫' : t.estado === 'hecha' ? '✓' : t.estado === 'en_espera' ? '⏸️' : '') + '</button>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
     (esSub ? '' : UI.vista === 'hechas' && t.estado === 'hecha' ? '<button class="mini arcb" data-arc="' + t.id + '" title="Archivar">🗄️</button>' : '<button class="star' + (t.foco ? ' on' : '') + '" data-star="' + t.id + '" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="dot" data-dot="' + t.id + '" title="Prioridad: ' + p.n + '"><span style="background:' + p.c + '"></span></button>') +
-    '<span class="acts">' + (!esSub && t.estado !== 'hecha' ? '<button class="act add" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
+    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button>' + (!esSub && t.estado !== 'hecha' ? '<button class="act add" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
     '<button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span>' +
     '</div>';
 }
@@ -4496,7 +4497,7 @@ function filaFicha(t, subs, ab) {
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="fpw" data-ed="' + t.id + '">' + portadaHtml(t, 'fpor') + '</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act add" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act add" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // 🔹 opción de una comparativa: miniatura, título y ✓ si es la elegida
 function filaOpcion(s) {
@@ -4509,7 +4510,7 @@ function filaOpcion(s) {
   return '<div class="row sub esopc' + (s.elegido ? ' elegida' : '') + '" data-id="' + s.id + '"' + (DND_OK ? ' draggable="true"' : '') + '>' +
     '<span class="fpw" data-ed="' + s.id + '">' + portadaHtml(s, 'fpor mini') + '</span>' +
     '<div class="main" data-ed="' + s.id + '"><div class="tit">' + titHtml(s.titulo) + '</div><div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act ren" data-ren="' + s.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
 }
 // ✓ elegir una opción: solo una elegida por comparativa (se puede quitar)
 function eligeOpcion(id) {
@@ -4537,7 +4538,7 @@ function filaNota(t) {
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="chk nota" title="Nota">📝</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // filas de pestañas y etiquetas: degradado si hay más a la derecha
 function bordeFila(el) { el.classList.toggle('fin', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }
@@ -6475,7 +6476,10 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', func
 function enlazaAddSub() {
   var i = $('asIn'); if (!i) return;
   i.value = UI.addSubTxt || '';
-  setTimeout(function () { if (document.body.contains(i)) { i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
+  // 📱 el foco se pone en el acto, dentro de la pulsación del ＋: en el móvil solo así se abre el teclado y se salta a la casilla
+  try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
+  aLaVista(i);
+  setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
   i.oninput = function () { UI.addSubTxt = i.value; };
   i.onkeydown = function (e) {
     if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); return; }
@@ -6783,6 +6787,9 @@ document.addEventListener('click', function (e) {
   if (e.detail >= 2 && ab && Date.now() - ab.t < 700 && ED && ED.id === ab.id && $('ed').classList.contains('on') && firmaEd() === ED_FIRMA) {
     e.preventDefault(); e.stopPropagation(); cierraEd(); editaNombre(ab.id); return;
   }
+  // ✏️ lápiz de la fila (móvil y ordenador) = cambiar el nombre en la propia fila
+  var b = e.target.closest('[data-ren]');
+  if (b) { e.preventDefault(); e.stopPropagation(); if (!UI.modoSel) editaNombre(b.dataset.ren); return; }
   // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea al momento; si llega el segundo clic, se cierra sin cambios y se edita el nombre)
   var tit = e.target.closest('#lista .row .main[data-ed] .tit');
   if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],[data-fest],a,button,[data-wl]')) return;
