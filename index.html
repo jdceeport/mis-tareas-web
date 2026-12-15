@@ -5332,6 +5332,10 @@ function alternaTog(id) {
   else { if (UI.abiertas[id]) delete UI.abiertas[id]; else UI.abiertas[id] = 1; guardaUI(); }
   pintaLista();
 }
+// 📱 al tocar ＋, ✏️ o 🗑 no se cambia el foco: si estabas escribiendo una subtarea, el teclado no se cierra, la lista no se recoloca y el toque llega al botón
+document.addEventListener('pointerdown', function (e) {
+  if (e.target && e.target.closest && e.target.closest('.acts .act')) e.preventDefault();
+}, true);
 document.addEventListener('pointerdown', function (e) {
   PULSANDO = true;
   var g = e.target.closest('[data-tog]'); TOG_DOWN = g ? g.dataset.tog : null;
