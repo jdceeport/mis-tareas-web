@@ -105,8 +105,6 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .list>.row.selec{background:var(--acs)}
 .tgrp>.row.madre{position:sticky;top:var(--hdr2,var(--hdr,0px));z-index:6;background:var(--card);border-top:0}
 .tgrp>.row.madre.pegada{box-shadow:0 6px 10px -6px rgba(30,34,48,.25);border-bottom:1px solid var(--bd)}
-/* 📱 móvil: mientras escribes una subtarea la tarea no se queda pegada arriba (con el teclado abierto taparía la casilla) */
-.tgrp.conadd>.row.madre{position:static;box-shadow:none}
 .row{display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 12px;border-top:1px solid var(--bd);transition:opacity .25s, background .2s}
 .row:first-child{border-top:0}
 .row.sub{padding-left:44px;background:#EEF2F8;position:relative}
@@ -496,24 +494,21 @@ body.ancho .wrap{max-width:none}
 .fbtn.today{color:var(--ac);font-weight:600}
 .fbtn.add{border:1px dashed #CBD2DC;border-radius:999px;padding:0 7px;line-height:17px}
 #lista .list>.row,#lista .list>.tgrp{content-visibility:auto;contain-intrinsic-size:auto 66px}
-#lista .list>.row.addsub{content-visibility:visible}
 .acts{display:flex;flex-direction:column;gap:2px;margin:-4px -6px -4px 0;flex:none}
 .renin{width:100%;font:inherit;font-weight:600;padding:3px 6px;margin:-4px 0}
 .act{width:26px;height:22px;border-radius:6px;color:#9AA3B2;font-size:14px;display:flex;align-items:center;justify-content:center}
 .act:hover{background:#EEF0F5;color:var(--tx)}
 .act.add{width:32px;height:26px;font-size:22px;font-weight:700;line-height:1;color:var(--ac)}
-.act.ren{font-size:13px}
 .act.del.sure{width:auto;padding:0 6px;background:var(--late);color:#fff;font-size:11.5px;font-weight:700}
 /* Al confirmar el borrado el ＋ se esconde y «¿Borrar?» ocupa su sitio y el de la papelera: botón grande y sin ＋ al lado que se pueda pulsar sin querer */
 .acts.confirma .act.add{display:none}
 .acts.confirma .act.del.sure{height:34px;min-width:74px;padding:0 10px;font-size:14px;border-radius:8px}
 .acts.confirma .act.add + .act.del.sure{height:50px}
-/* 📱 móvil: en vertical ✏️ arriba, ＋ grande debajo (más fácil de ver y de pulsar con el dedo) y 🗑 abajo; «¿Borrar?» sigue ocupando el hueco del ＋ y el de la papelera */
-@media (max-width:699px){.act{width:36px;height:28px;font-size:16px}.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
+/* 📱 móvil: el ＋ de añadir subtarea aún más grande (más fácil de ver y de pulsar con el dedo); «¿Borrar?» sigue ocupando su hueco y el de la papelera */
+@media (max-width:699px){.act.add{width:44px;height:40px;font-size:34px}.acts.confirma .act.add + .act.del.sure{height:64px}}
 .row.sub .acts{flex-direction:row}
 .addsub{align-items:center}
-.addsub .asForm{flex:1;display:flex;min-width:0;margin:0}
-.addsub .in{padding:6px 10px;font-size:14px;width:100%}
+.addsub .in{padding:6px 10px;font-size:14px}
 .pop.ancho{width:290px;padding:10px}
 .pform .pt{font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:5px}
 .pform .in{width:100%}
@@ -3509,7 +3504,6 @@ function setData(d) {
       return;
     }
     if (PULSANDO) { PINTA_PEND = d; return; }               // se pinta al soltar
-    if (escribiendoSub_()) { if (!SUB_PEND || d.__seq >= SUB_PEND.__seq) SUB_PEND = d; return; }   // 📱 escribiendo una subtarea: se pinta al terminar (si no, el teclado se cierra y la lista salta)
     SEQ_PINTADO = d.__seq;
   }
   var eraCopia = !!COPIA_IDS; COPIA_IDS = null;
@@ -4370,11 +4364,9 @@ function filaHtml(t) {
   var abierta = estaAbierta(t, subs);
   var h = filaUna(t, false, subs, hechasN);
   var grupo = (abierta || UI.addSub === t.id) && subs.length;
-  var addH = UI.addSub === t.id ? '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>' : '';
-  // 📱 en el móvil la casilla va justo debajo de la tarea (al lado del ＋ que acabas de tocar), no al final de las subtareas, que puede quedar bajo el teclado
-  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + subs.map(function (s) { return filaUna(s, true); }).join('');
-  if (addH && !(grupo && MOVIL_)) h += addH;
-  return grupo ? '<div class="tgrp' + (addH && MOVIL_ ? ' conadd' : '') + '">' + h + '</div>' : h;
+  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + subs.map(function (s) { return filaUna(s, true); }).join('');
+  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off"></div>';
+  return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 function filaUna(t, esSub, subs, hechasN) {
   if (esNota(t) && !esSub) return filaNota(t);
@@ -4428,7 +4420,7 @@ function filaUna(t, esSub, subs, hechasN) {
       : '<button class="' + cls + '" data-chk="' + t.id + '">' + (t.nolohare ? '🚫' : t.estado === 'hecha' ? '✓' : t.estado === 'en_espera' ? '⏸️' : '') + '</button>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
     (esSub ? '' : UI.vista === 'hechas' && t.estado === 'hecha' ? '<button class="mini arcb" data-arc="' + t.id + '" title="Archivar">🗄️</button>' : '<button class="star' + (t.foco ? ' on' : '') + '" data-star="' + t.id + '" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="dot" data-dot="' + t.id + '" title="Prioridad: ' + p.n + '"><span style="background:' + p.c + '"></span></button>') +
-    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button>' + (!esSub && t.estado !== 'hecha' ? '<button class="act add" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
+    '<span class="acts">' + (!esSub && t.estado !== 'hecha' ? '<button class="act add" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
     '<button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span>' +
     '</div>';
 }
@@ -4440,10 +4432,9 @@ function filaFichaGrp(t) {
   var ab = vf || estaAbierta(t, subs);
   var h = filaFicha(t, subs, ab);
   var grupo = (ab || UI.addSub === t.id) && (ver.length || UI.addSub === t.id);
-  var addH = UI.addSub === t.id ? '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>' : '';
-  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
-  if (addH && !(grupo && MOVIL_)) h += addH;
-  return grupo ? '<div class="tgrp' + (addH && MOVIL_ ? ' conadd' : '') + '">' + h + '</div>' : h;
+  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
+  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off"></div>';
+  return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
 function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
@@ -4505,7 +4496,7 @@ function filaFicha(t, subs, ab) {
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="fpw" data-ed="' + t.id + '">' + portadaHtml(t, 'fpor') + '</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + estadoBadge(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act add" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act add" data-addsub="' + t.id + '" title="Añadir vencimiento o paso">＋</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // 🔹 opción de una comparativa: miniatura, título y ✓ si es la elegida
 function filaOpcion(s) {
@@ -4518,7 +4509,7 @@ function filaOpcion(s) {
   return '<div class="row sub esopc' + (s.elegido ? ' elegida' : '') + '" data-id="' + s.id + '"' + (DND_OK ? ' draggable="true"' : '') + '>' +
     '<span class="fpw" data-ed="' + s.id + '">' + portadaHtml(s, 'fpor mini') + '</span>' +
     '<div class="main" data-ed="' + s.id + '"><div class="tit">' + titHtml(s.titulo) + '</div><div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act ren" data-ren="' + s.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act del" data-del="' + s.id + '" title="Borrar">🗑</button></span></div>';
 }
 // ✓ elegir una opción: solo una elegida por comparativa (se puede quitar)
 function eligeOpcion(id) {
@@ -4546,7 +4537,7 @@ function filaNota(t) {
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>' : '<span class="chk nota" title="Nota">📝</span>') +
     '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + '<div class="meta">' + meta.join('') + '</div></div>' +
-    '<span class="acts"><button class="act ren" data-ren="' + t.id + '" title="Cambiar el nombre">✏️</button><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
+    '<span class="acts"><button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span></div>';
 }
 // filas de pestañas y etiquetas: degradado si hay más a la derecha
 function bordeFila(el) { el.classList.toggle('fin', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }
@@ -4602,11 +4593,7 @@ document.addEventListener('click', function (ev) {
   if (d.pos) { ev.stopPropagation(); popPosponer(el, [d.pos]); return; }
   if (d.tm) { ev.stopPropagation(); popTiempo(el, d.tm); return; }
   if (d.caladd) { ev.stopPropagation(); editar('', '', { fecha: d.caladd }); return; }
-  if (d.addsub) {
-    ev.stopPropagation();
-    UI.addSub = d.addsub; UI.addSubTxt = ''; pintaLista();
-    return;
-  }
+  if (d.addsub) { ev.stopPropagation(); UI.addSub = d.addsub; UI.addSubTxt = ''; pintaLista(); return; }
   if (d.del) {
     ev.stopPropagation();
     if (!el.classList.contains('sure')) {
@@ -5100,7 +5087,6 @@ function popMoverNodo(el, id) {
 }
 // arrastrar con ratón: ramas del árbol (siempre, sin entrar en ✏️ Editar) y tareas de la lista hacia una lista del árbol
 var DND_OK = !!(window.matchMedia && matchMedia('(pointer:fine)').matches), DD = null, DD_FIN = 0;
-var MOVIL_ = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches) && !DND_OK;   // 📱 pantalla táctil sin ratón
 function limpiaDD() { document.querySelectorAll('.dd-antes,.dd-despues,.dd-dentro,.dd-no').forEach(function (x) { x.classList.remove('dd-antes', 'dd-despues', 'dd-dentro', 'dd-no'); }); }
 // dónde caería lo que arrastras sobre esta fila del árbol → { padre, idx, cls } o null
 function destinoDD(el, ev) {
@@ -5342,11 +5328,6 @@ function alternaTog(id) {
   else { if (UI.abiertas[id]) delete UI.abiertas[id]; else UI.abiertas[id] = 1; guardaUI(); }
   pintaLista();
 }
-// 📱 al tocar ＋, ✏️ o 🗑 no se cambia el foco: si estabas escribiendo una subtarea, el teclado no se cierra, la lista no se recoloca y el toque llega al botón
-document.addEventListener('pointerdown', function (e) {
-  var b = e.target && e.target.closest && e.target.closest('.acts .act');
-  if (b) e.preventDefault();
-}, true);
 document.addEventListener('pointerdown', function (e) {
   PULSANDO = true;
   var g = e.target.closest('[data-tog]'); TOG_DOWN = g ? g.dataset.tog : null;
@@ -6489,79 +6470,27 @@ function aLaVista(el) {
   else if (r.top < arriba) window.scrollBy(0, r.top - arriba);
 }
 // al abrirse el teclado del móvil, el campo que estás escribiendo vuelve a quedar a la vista
-if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (UI.addSub) ADDSUB_VVH = Math.min(ADDSUB_VVH, window.visualViewport.height); if (a && a.id === 'asIn') subALaVista_(a); else if (a && a.closest('.laddf')) aLaVista(a); });
-// 📱 la casilla de subtarea, dentro de lo que se ve: en Android, al abrir el teclado, la ventana visual se encoge y se desplaza
-//    (visualViewport.offsetTop) sin que cambie la página; lo que hay que mirar es esa ventana visual, no la de la página
-function subALaVista_(i) {
-  if (!i || !document.body.contains(i)) return;
-  var vv = window.visualViewport;
-  // 📱 con el teclado abierto, hueco extra al final de la página para que siempre se pueda desplazar la casilla hasta arriba
-  if (MOVIL_ && vv) document.body.style.paddingBottom = vv.height < window.innerHeight - 100 ? (window.innerHeight - vv.height + 60) + 'px' : '';
-  var r = i.getBoundingClientRect();
-  // la cabecera va pegada al borde de la página; si la ventana visual está desplazada hacia abajo (offsetTop), la cabecera queda arriba, fuera de ella
-  var top = Math.max(vv ? vv.offsetTop : 0, altoPj()) + 4, bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 6;
-  var madre = i.closest('.tgrp') && i.closest('.tgrp').querySelector('.row.madre.pegada');   // la madre pegada arriba tampoco debe taparla (en el PC)
-  if (madre && getComputedStyle(madre).position === 'sticky') top += madre.offsetHeight;
-  var q = document.querySelector('.quick .qin');   // la barra de «Nueva tarea…» de abajo tampoco debe taparla
-  if (q && q.offsetParent !== null) { var qt = q.getBoundingClientRect().top; if (qt > top && qt < bot) bot = qt - 6; }
-  var fuera = r.top < top || r.bottom > bot;
-  // la cabecera y la tarea pegada no las conoce scrollIntoView: se desplaza la página a mano para dejar la casilla justo bajo ellas
-  if (fuera) window.scrollBy(0, r.top - (top + 10));
-  return !fuera;
-}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (a && (a.id === 'asIn' || a.closest('.laddf'))) aLaVista(a); });
 // --- añadir subtareas desde la lista ---
 function enlazaAddSub() {
-  var i = $('asIn'); if (!i) { ADDSUB_DE = null; document.body.style.paddingBottom = ''; return; }
+  var i = $('asIn'); if (!i) return;
   i.value = UI.addSubTxt || '';
-  var nueva = ADDSUB_DE !== UI.addSub;
-  if (nueva) { ADDSUB_DE = UI.addSub; ADDSUB_T = Date.now(); ADDSUB_VVH = window.visualViewport ? window.visualViewport.height : Infinity; }   // casilla recién abierta (no un repintado con ella ya abierta)
-  // 📱 el foco se pone en el acto, dentro de la pulsación del ＋: en el móvil solo así se abre el teclado y se salta a la casilla
-  try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
-  subALaVista_(i);
-  setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); subALaVista_(i); } }, 0);
-  // 📱 el teclado tarda en abrirse y en mover la ventana visual: se comprueba varias veces que la casilla sigue a la vista
-  [150, 400, 800].forEach(function (ms) { setTimeout(function () { if (document.activeElement === i) subALaVista_(i); }, ms); });
+  setTimeout(function () { if (document.body.contains(i)) { i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
   i.oninput = function () { UI.addSubTxt = i.value; };
-  // Enter (o el ✓/↵ del teclado del móvil, que llega como envío del formulario): crea la subtarea y deja la casilla lista para la siguiente
-  var aniade = function () {
-    var v = i.value.trim();
-    if (!v) { UI.addSub = null; pintaLista(); pintaSubPend_(); return; }
+  i.onkeydown = function (e) {
+    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var v = i.value.trim(); if (!v) { UI.addSub = null; pintaLista(); return; }
     var madre = UI.addSub, sid = nuevoIdCli();
     S.tareas.push({ id: sid, padre: madre, titulo: v, estado: 'pendiente', prioridad: 0, etiquetas: (porId(madre) || {}).etiquetas || [], fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now(), completada: '' });
     UI.abiertas[madre] = 1; guardaUI();
-    UI.addSubTxt = ''; ADDSUB_DE = null; pintaLista();   // la casilla siguiente cuenta como recién abierta
+    UI.addSubTxt = ''; pintaLista();
     run('guardarTarea', { id: sid, padre: madre, titulo: v }).then(setData);
   };
-  if (i.form) i.form.onsubmit = function (e) { e.preventDefault(); aniade(); };
-  i.onkeydown = function (e) {
-    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); pintaSubPend_(); return; }
-    if (e.key !== 'Enter' && e.keyCode !== 13) return;
-    e.preventDefault();
-    aniade();
-  };
   // al salir del campo vacío, se cierra
-  i.onblur = function () {
-    setTimeout(function () {
-      var a = $('asIn');
-      if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) {
-        // 📱 recién abierta y ya sin foco (el móvil se lo ha quitado al repintar o al abrir el teclado): se vuelve a enfocar, no se cierra.
-        //    Pero si el teclado se ha cerrado es que quieres salir: se cierra sin rebotar
-        var tecladoCerrado = window.visualViewport && window.visualViewport.height > ADDSUB_VVH + 80;
-        if (Date.now() - ADDSUB_T < 1500 && !tecladoCerrado) {
-          try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
-          return;
-        }
-        UI.addSub = null; pintaLista();
-      }
-      pintaSubPend_();
-    }, 250);
-  };
+  i.onblur = function () { setTimeout(function () { var a = $('asIn'); if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) { UI.addSub = null; pintaLista(); } }, 250); };
 }
-var ADDSUB_DE = null, ADDSUB_T = 0, ADDSUB_VVH = Infinity;   // qué casilla de subtarea está abierta, desde cuándo y la altura mínima de la ventana visual (teclado abierto)
-// 📱 mientras escribes una subtarea no se repinta la lista con lo que llega del servidor (se cerraría el teclado y saltaría la lista): se guarda y se pinta al terminar
-var SUB_PEND = null;
-function escribiendoSub_() { var a = document.activeElement; return !!(UI.addSub && a && a.id === 'asIn'); }
-function pintaSubPend_() { if (SUB_PEND && !escribiendoSub_()) { var d = SUB_PEND; SUB_PEND = null; setData(d); } }
 
 // ===================== Hechas: filtro de fechas y archivar =====================
 var RANGOS_H = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['entre', 'Entre fechas'], ['todo', 'Todas']];
@@ -6854,9 +6783,6 @@ document.addEventListener('click', function (e) {
   if (e.detail >= 2 && ab && Date.now() - ab.t < 700 && ED && ED.id === ab.id && $('ed').classList.contains('on') && firmaEd() === ED_FIRMA) {
     e.preventDefault(); e.stopPropagation(); cierraEd(); editaNombre(ab.id); return;
   }
-  // ✏️ lápiz de la fila (móvil y ordenador) = cambiar el nombre en la propia fila
-  var b = e.target.closest('[data-ren]');
-  if (b) { e.preventDefault(); e.stopPropagation(); if (!UI.modoSel) editaNombre(b.dataset.ren); return; }
   // ordenador: doble clic en el nombre = cambiarlo (con un clic se abre la tarea al momento; si llega el segundo clic, se cierra sin cambios y se edita el nombre)
   var tit = e.target.closest('#lista .row .main[data-ed] .tit');
   if (!tit || UI.modoSel || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('[data-sello],[data-fest],a,button,[data-wl]')) return;
@@ -7324,8 +7250,12 @@ function nvGuardaYCierra() {
 // ⌨️ Ctrl+Enter (⌘+Enter en Mac): guarda la tarea con sus notas y cierra (en la ficha y en el editor ampliado), como «Guardar y cerrar»
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
-  var enNV = NV && $('nv').classList.contains('on') && e.target.closest && e.target.closest('#nv');
-  var enED = !enNV && ED && $('ed').classList.contains('on') && e.target.closest && e.target.closest('#ed');
+  // también vale sin el cursor en ningún campo (tras pulsar en un hueco de la ficha), si no hay otra ventana encima
+  var t = e.target, sinFoco = !t || t === document.body || t === document.documentElement || !t.closest;
+  var encima = ($('md') && $('md').classList.contains('on')) || ($('ir') && $('ir').classList.contains('on')) || ($('pop') && $('pop').classList.contains('on'));
+  var nvAb = NV && $('nv').classList.contains('on');
+  var enNV = nvAb && (sinFoco ? !encima : t.closest('#nv'));
+  var enED = !enNV && !nvAb && ED && $('ed').classList.contains('on') && (sinFoco ? !encima : t.closest('#ed'));
   if (!enNV && !enED) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if (enNV) { if (NV.ed) nvGuardaYCierra(); else cierraNotas(true); return; }
@@ -8424,7 +8354,7 @@ document.addEventListener('click', function (ev) { if (ev.target && ev.target.id
 var REF_T = null;
 function refrescoDeFuera() {
   clearTimeout(REF_T);
-  if (ED || UI.cargando || PULSANDO || escribiendoSub_()) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
+  if (ED || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
   run('getData').then(setData);
 }
 /* ===================== 🔢 PIN de bloqueo (solo en los dispositivos donde lo actives, p. ej. el PC) =====================
