@@ -8529,9 +8529,13 @@ SBC.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') pantallaEntr
    Las fotos se ven en miniatura igual que las de Drive. */
 function rutaAdj(u) { var m = String(u || '').match(/[?&]adj=([^&#]+)/); return m ? decodeURIComponent(m[1]) : ''; }
 function enlaceAdj(ruta) { return SBC.storage.from('adjuntos').createSignedUrl(ruta, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; }); }
+// Mientras llega el enlace temporal, la imagen lleva un GIF transparente de 1×1 válido. Antes era un GIF incompleto:
+// Chrome lo daba por roto y, si su «error» llegaba antes que el enlace, la miniatura se cambiaba por el icono 🖼️
+// (pasaba con las fichas recién creadas, por ejemplo desde la extensión «Guardar en Casa»).
+var GIF_VACIO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function miniSrc(a) {
   var r = rutaAdj(a.url);
-  return r ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
+  return r ? GIF_VACIO + '" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
 }
 document.addEventListener('click', function (ev) {
   var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="adj="]') : null; if (!a) return;
