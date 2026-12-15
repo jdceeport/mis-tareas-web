@@ -105,6 +105,8 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .list>.row.selec{background:var(--acs)}
 .tgrp>.row.madre{position:sticky;top:var(--hdr2,var(--hdr,0px));z-index:6;background:var(--card);border-top:0}
 .tgrp>.row.madre.pegada{box-shadow:0 6px 10px -6px rgba(30,34,48,.25);border-bottom:1px solid var(--bd)}
+/* 📱 móvil: mientras escribes una subtarea la tarea no se queda pegada arriba (con el teclado abierto taparía la casilla) */
+.tgrp.conadd>.row.madre{position:static;box-shadow:none}
 .row{display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 12px;border-top:1px solid var(--bd);transition:opacity .25s, background .2s}
 .row:first-child{border-top:0}
 .row.sub{padding-left:44px;background:#EEF2F8;position:relative}
@@ -4372,7 +4374,7 @@ function filaHtml(t) {
   // 📱 en el móvil la casilla va justo debajo de la tarea (al lado del ＋ que acabas de tocar), no al final de las subtareas, que puede quedar bajo el teclado
   if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + subs.map(function (s) { return filaUna(s, true); }).join('');
   if (addH && !(grupo && MOVIL_)) h += addH;
-  return grupo ? '<div class="tgrp">' + h + '</div>' : h;
+  return grupo ? '<div class="tgrp' + (addH && MOVIL_ ? ' conadd' : '') + '">' + h + '</div>' : h;
 }
 function filaUna(t, esSub, subs, hechasN) {
   if (esNota(t) && !esSub) return filaNota(t);
@@ -4441,7 +4443,7 @@ function filaFichaGrp(t) {
   var addH = UI.addSub === t.id ? '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>' : '';
   if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
   if (addH && !(grupo && MOVIL_)) h += addH;
-  return grupo ? '<div class="tgrp">' + h + '</div>' : h;
+  return grupo ? '<div class="tgrp' + (addH && MOVIL_ ? ' conadd' : '') + '">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
 function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
@@ -6494,20 +6496,25 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', func
 //    (visualViewport.offsetTop) sin que cambie la página; lo que hay que mirar es esa ventana visual, no la de la página
 function subALaVista_(i) {
   if (!i || !document.body.contains(i)) return;
-  var r = i.getBoundingClientRect(), vv = window.visualViewport;
-  var top = (vv ? vv.offsetTop : 0) + altoPj() + 4, bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 6;
-  var madre = i.closest('.tgrp') && i.closest('.tgrp').querySelector('.row.madre.pegada');   // la madre pegada arriba tampoco debe taparla
-  if (madre) top += madre.offsetHeight;
+  var vv = window.visualViewport;
+  // 📱 con el teclado abierto, hueco extra al final de la página para que siempre se pueda desplazar la casilla hasta arriba
+  if (MOVIL_ && vv) document.body.style.paddingBottom = vv.height < window.innerHeight - 100 ? (window.innerHeight - vv.height + 60) + 'px' : '';
+  var r = i.getBoundingClientRect();
+  // la cabecera va pegada al borde de la página; si la ventana visual está desplazada hacia abajo (offsetTop), la cabecera queda arriba, fuera de ella
+  var top = Math.max(vv ? vv.offsetTop : 0, altoPj()) + 4, bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 6;
+  var madre = i.closest('.tgrp') && i.closest('.tgrp').querySelector('.row.madre.pegada');   // la madre pegada arriba tampoco debe taparla (en el PC)
+  if (madre && getComputedStyle(madre).position === 'sticky') top += madre.offsetHeight;
   var q = document.querySelector('.quick .qin');   // la barra de «Nueva tarea…» de abajo tampoco debe taparla
   if (q && q.offsetParent !== null) { var qt = q.getBoundingClientRect().top; if (qt > top && qt < bot) bot = qt - 6; }
   var fuera = r.top < top || r.bottom > bot;
   diag('pos ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' ventana ' + Math.round(top) + '-' + Math.round(bot) + ' scroll=' + Math.round(window.scrollY) + '/' + Math.round(document.documentElement.scrollHeight) + ' inner=' + window.innerHeight + (fuera ? ' FUERA' : ''));
-  if (fuera) { try { i.scrollIntoView({ block: 'center' }); } catch (e) { i.scrollIntoView(); } }
+  // la cabecera y la tarea pegada no las conoce scrollIntoView: se desplaza la página a mano para dejar la casilla justo bajo ellas
+  if (fuera) window.scrollBy(0, r.top - (top + 10));
   return !fuera;
 }
 // --- añadir subtareas desde la lista ---
 function enlazaAddSub() {
-  var i = $('asIn'); if (!i) { ADDSUB_DE = null; return; }
+  var i = $('asIn'); if (!i) { ADDSUB_DE = null; document.body.style.paddingBottom = ''; return; }
   i.value = UI.addSubTxt || '';
   var nueva = ADDSUB_DE !== UI.addSub;
   if (nueva) { ADDSUB_DE = UI.addSub; ADDSUB_T = Date.now(); }   // casilla recién abierta (no un repintado con ella ya abierta)
