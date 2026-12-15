@@ -3505,6 +3505,7 @@ function setData(d) {
       return;
     }
     if (PULSANDO) { PINTA_PEND = d; return; }               // se pinta al soltar
+    if (escribiendoSub_()) { if (!SUB_PEND || d.__seq >= SUB_PEND.__seq) SUB_PEND = d; return; }   // 📱 escribiendo una subtarea: se pinta al terminar (si no, el teclado se cierra y la lista salta)
     SEQ_PINTADO = d.__seq;
   }
   var eraCopia = !!COPIA_IDS; COPIA_IDS = null;
@@ -6482,10 +6483,10 @@ function enlazaAddSub() {
   setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
   i.oninput = function () { UI.addSubTxt = i.value; };
   i.onkeydown = function (e) {
-    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); return; }
+    if (e.key === 'Escape') { UI.addSub = null; UI.addSubTxt = ''; pintaLista(); pintaSubPend_(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    var v = i.value.trim(); if (!v) { UI.addSub = null; pintaLista(); return; }
+    var v = i.value.trim(); if (!v) { UI.addSub = null; pintaLista(); pintaSubPend_(); return; }
     var madre = UI.addSub, sid = nuevoIdCli();
     S.tareas.push({ id: sid, padre: madre, titulo: v, estado: 'pendiente', prioridad: 0, etiquetas: (porId(madre) || {}).etiquetas || [], fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now(), completada: '' });
     UI.abiertas[madre] = 1; guardaUI();
@@ -6493,8 +6494,12 @@ function enlazaAddSub() {
     run('guardarTarea', { id: sid, padre: madre, titulo: v }).then(setData);
   };
   // al salir del campo vacío, se cierra
-  i.onblur = function () { setTimeout(function () { var a = $('asIn'); if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) { UI.addSub = null; pintaLista(); } }, 250); };
+  i.onblur = function () { setTimeout(function () { var a = $('asIn'); if (UI.addSub && a && !a.value.trim() && document.activeElement !== a) { UI.addSub = null; pintaLista(); } pintaSubPend_(); }, 250); };
 }
+// 📱 mientras escribes una subtarea no se repinta la lista con lo que llega del servidor (se cerraría el teclado y saltaría la lista): se guarda y se pinta al terminar
+var SUB_PEND = null;
+function escribiendoSub_() { var a = document.activeElement; return !!(UI.addSub && a && a.id === 'asIn'); }
+function pintaSubPend_() { if (SUB_PEND && !escribiendoSub_()) { var d = SUB_PEND; SUB_PEND = null; setData(d); } }
 
 // ===================== Hechas: filtro de fechas y archivar =====================
 var RANGOS_H = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['entre', 'Entre fechas'], ['todo', 'Todas']];
@@ -8357,7 +8362,7 @@ document.addEventListener('click', function (ev) { if (ev.target && ev.target.id
 var REF_T = null;
 function refrescoDeFuera() {
   clearTimeout(REF_T);
-  if (ED || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
+  if (ED || UI.cargando || PULSANDO || escribiendoSub_()) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
   run('getData').then(setData);
 }
 /* ===================== 🔢 PIN de bloqueo (solo en los dispositivos donde lo actives, p. ej. el PC) =====================
