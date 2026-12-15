@@ -4368,8 +4368,10 @@ function filaHtml(t) {
   var abierta = estaAbierta(t, subs);
   var h = filaUna(t, false, subs, hechasN);
   var grupo = (abierta || UI.addSub === t.id) && subs.length;
-  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + subs.map(function (s) { return filaUna(s, true); }).join('');
-  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>';
+  var addH = UI.addSub === t.id ? '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nueva subtarea… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>' : '';
+  // 📱 en el móvil la casilla va justo debajo de la tarea (al lado del ＋ que acabas de tocar), no al final de las subtareas, que puede quedar bajo el teclado
+  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + subs.map(function (s) { return filaUna(s, true); }).join('');
+  if (addH && !(grupo && MOVIL_)) h += addH;
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 function filaUna(t, esSub, subs, hechasN) {
@@ -4436,8 +4438,9 @@ function filaFichaGrp(t) {
   var ab = vf || estaAbierta(t, subs);
   var h = filaFicha(t, subs, ab);
   var grupo = (ab || UI.addSub === t.id) && (ver.length || UI.addSub === t.id);
-  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
-  if (UI.addSub === t.id) h += '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>';
+  var addH = UI.addSub === t.id ? '<div class="row sub addsub"><span class="chk"></span><form class="asForm" action="#"><input class="in" id="asIn" placeholder="Nuevo vencimiento o paso… (Enter para añadir, Esc para terminar)" autocomplete="off" enterkeyhint="next"></form></div>' : '';
+  if (grupo) h = h.replace('<div class="row', '<div class="row madre') + (MOVIL_ ? addH : '') + ver.map(function (s) { return esOpcion(s) ? filaOpcion(s) : filaUna(s, true); }).join('');
+  if (addH && !(grupo && MOVIL_)) h += addH;
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
@@ -5097,6 +5100,7 @@ function popMoverNodo(el, id) {
 }
 // arrastrar con ratón: ramas del árbol (siempre, sin entrar en ✏️ Editar) y tareas de la lista hacia una lista del árbol
 var DND_OK = !!(window.matchMedia && matchMedia('(pointer:fine)').matches), DD = null, DD_FIN = 0;
+var MOVIL_ = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches) && !DND_OK;   // 📱 pantalla táctil sin ratón
 function limpiaDD() { document.querySelectorAll('.dd-antes,.dd-despues,.dd-dentro,.dd-no').forEach(function (x) { x.classList.remove('dd-antes', 'dd-despues', 'dd-dentro', 'dd-no'); }); }
 // dónde caería lo que arrastras sobre esta fila del árbol → { padre, idx, cls } o null
 function destinoDD(el, ev) {
@@ -6492,9 +6496,14 @@ function subALaVista_(i) {
   if (!i || !document.body.contains(i)) return;
   var r = i.getBoundingClientRect(), vv = window.visualViewport;
   var top = (vv ? vv.offsetTop : 0) + altoPj() + 4, bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 6;
+  var madre = i.closest('.tgrp') && i.closest('.tgrp').querySelector('.row.madre.pegada');   // la madre pegada arriba tampoco debe taparla
+  if (madre) top += madre.offsetHeight;
   var q = document.querySelector('.quick .qin');   // la barra de «Nueva tarea…» de abajo tampoco debe taparla
   if (q && q.offsetParent !== null) { var qt = q.getBoundingClientRect().top; if (qt > top && qt < bot) bot = qt - 6; }
-  if (r.top < top || r.bottom > bot) { try { i.scrollIntoView({ block: 'center' }); } catch (e) { i.scrollIntoView(); } diag('a la vista: estaba ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' visible ' + Math.round(top) + '-' + Math.round(bot)); }
+  var fuera = r.top < top || r.bottom > bot;
+  diag('pos ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' ventana ' + Math.round(top) + '-' + Math.round(bot) + ' scroll=' + Math.round(window.scrollY) + '/' + Math.round(document.documentElement.scrollHeight) + ' inner=' + window.innerHeight + (fuera ? ' FUERA' : ''));
+  if (fuera) { try { i.scrollIntoView({ block: 'center' }); } catch (e) { i.scrollIntoView(); } }
+  return !fuera;
 }
 // --- añadir subtareas desde la lista ---
 function enlazaAddSub() {
@@ -6573,7 +6582,9 @@ function vigilaSub_(txt) {
   setTimeout(function () {
     var a = $('asIn'), ok = UI.addSub && a && document.activeElement === a;
     diag('vigila ' + (ok ? 'ok' : 'FALLO') + ' asIn=' + !!a + ' addSub=' + UI.addSub + ' act=' + elDesc_(document.activeElement));
-    if (!ok) diagToast_(txt);
+    if (!ok) { diagToast_(txt); return; }
+    // abierta y con el foco, pero ¿se ve? se comprueba un poco más tarde, con el teclado ya abierto del todo
+    setTimeout(function () { if (UI.addSub && $('asIn') === a && document.activeElement === a && !subALaVista_(a)) diagToast_('La casilla está abierta pero fuera de la pantalla'); }, 900);
   }, 600);
 }
 
