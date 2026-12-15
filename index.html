@@ -6485,7 +6485,17 @@ function aLaVista(el) {
   else if (r.top < arriba) window.scrollBy(0, r.top - arriba);
 }
 // al abrirse el teclado del móvil, el campo que estás escribiendo vuelve a quedar a la vista
-if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (UI.addSub) diag('vv h=' + Math.round(window.visualViewport.height) + ' act=' + elDesc_(a)); if (a && (a.id === 'asIn' || a.closest('.laddf'))) aLaVista(a); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (UI.addSub) diag('vv h=' + Math.round(window.visualViewport.height) + ' off=' + Math.round(window.visualViewport.offsetTop) + ' act=' + elDesc_(a)); if (a && a.id === 'asIn') subALaVista_(a); else if (a && a.closest('.laddf')) aLaVista(a); });
+// 📱 la casilla de subtarea, dentro de lo que se ve: en Android, al abrir el teclado, la ventana visual se encoge y se desplaza
+//    (visualViewport.offsetTop) sin que cambie la página; lo que hay que mirar es esa ventana visual, no la de la página
+function subALaVista_(i) {
+  if (!i || !document.body.contains(i)) return;
+  var r = i.getBoundingClientRect(), vv = window.visualViewport;
+  var top = (vv ? vv.offsetTop : 0) + altoPj() + 4, bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 6;
+  var q = document.querySelector('.quick .qin');   // la barra de «Nueva tarea…» de abajo tampoco debe taparla
+  if (q && q.offsetParent !== null) { var qt = q.getBoundingClientRect().top; if (qt > top && qt < bot) bot = qt - 6; }
+  if (r.top < top || r.bottom > bot) { try { i.scrollIntoView({ block: 'center' }); } catch (e) { i.scrollIntoView(); } diag('a la vista: estaba ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' visible ' + Math.round(top) + '-' + Math.round(bot)); }
+}
 // --- añadir subtareas desde la lista ---
 function enlazaAddSub() {
   var i = $('asIn'); if (!i) { ADDSUB_DE = null; return; }
@@ -6496,10 +6506,10 @@ function enlazaAddSub() {
   try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
   diag('asIn ' + (nueva ? 'nueva' : 'repintada') + ' foco=' + (document.activeElement === i) + ' act=' + elDesc_(document.activeElement));
   i.onfocus = function () { diag('focus asIn'); };
-  aLaVista(i);
-  setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); aLaVista(i); } }, 0);
-  // 📱 por si la lista se ha movido al abrirse el teclado: la casilla, a la vista
-  setTimeout(function () { if (document.body.contains(i) && document.activeElement === i) { var r = i.getBoundingClientRect(), vh = window.visualViewport ? window.visualViewport.height : window.innerHeight; if (r.top < altoPj() || r.bottom > vh - 10) { try { i.scrollIntoView({ block: 'center' }); } catch (e) {} } } }, 350);
+  subALaVista_(i);
+  setTimeout(function () { if (document.body.contains(i)) { if (document.activeElement !== i) i.focus({ preventScroll: true }); subALaVista_(i); } }, 0);
+  // 📱 el teclado tarda en abrirse y en mover la ventana visual: se comprueba varias veces que la casilla sigue a la vista
+  [150, 400, 800].forEach(function (ms) { setTimeout(function () { if (document.activeElement === i) subALaVista_(i); }, ms); });
   i.oninput = function () { UI.addSubTxt = i.value; };
   // Enter (o el ✓/↵ del teclado del móvil, que llega como envío del formulario): crea la subtarea y deja la casilla lista para la siguiente
   var aniade = function () {
