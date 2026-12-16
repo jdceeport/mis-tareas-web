@@ -322,6 +322,8 @@ textarea.in{min-height:90px;resize:vertical}
 .subr .as{font-size:12px;color:var(--tx2);flex:none}
 .subr .x.sure{color:var(--late);font-size:12px}
 .abtn{cursor:pointer;display:inline-flex;align-items:center}
+@media (hover:hover) and (pointer:fine){.abtn.camara{display:none}}
+#edS.soltar{outline:3px dashed var(--ac,#4a7);outline-offset:-6px}
 .filtros{margin:8px 0 2px}
 .fbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
 .fbar .in{flex:1;min-width:150px}
@@ -7696,12 +7698,13 @@ function pintaEd() {
       (ficha ? '<div class="note">Ponle fecha a un vencimiento (pulsa ›) y te saldrá en Hoy ese día. «⚖️ Como opción» crea una opción de comparativa (podrás marcar la elegida con ✓).</div>' : '') + '</div>';
   }
   h += '<div class="fl"><label>Adjuntos</label><div id="eA"></div>' +
-    '<div class="line" style="margin-top:8px"><label class="mini abtn">📷 Foto<input type="file" id="eCam" accept="image/&#42;" capture="environment" hidden></label>' +
-    '<label class="mini abtn">📎 Archivo<input type="file" id="eFil" multiple hidden></label>' +
+    '<div class="line" style="margin-top:8px"><label class="mini abtn camara" title="Hacer una foto con la cámara">📷 Cámara<input type="file" id="eCam" accept="image/&#42;" capture="environment" hidden></label>' +
+    '<label class="mini abtn" title="Elegir una o varias fotos a la vez">🖼️ Fotos<input type="file" id="eGal" accept="image/&#42;" multiple hidden></label>' +
+    '<label class="mini abtn" title="Elegir uno o varios archivos a la vez">📎 Archivos<input type="file" id="eFil" multiple hidden></label>' +
     '<button class="mini" id="ePeg" type="button">📋 Pegar</button>' +
     '<button class="mini" id="eLk">🔗 Enlace</button></div>' +
     '<div class="line" id="eLkB" style="margin-top:8px;display:none"><input class="in" id="eLu" placeholder="Pega el enlace (correo, Drive, web…)"><button class="mini" id="eLa">Añadir</button></div>' +
-    '<div class="note">Fotos, PDF, planos (DWG, SKP…), Excel… hasta 25 MB. Se guardan en tu Supabase, junto con Mis Tareas.</div></div>';
+    '<div class="note">Puedes elegir varias fotos o archivos de una vez (o arrastrarlos aquí desde el PC). Fotos, PDF, planos (DWG, SKP…), Excel… hasta 25 MB cada uno. Se guardan en tu Supabase, junto con Mis Tareas.</div></div>';
   if (!esSub) h += '<div id="eDP"></div>';
   h += '<div class="fl"><label style="display:flex;align-items:center;gap:8px">Notas<span style="flex:1"></span>' +
     '<button class="mini" id="eNe" type="button">＋ Entrada</button><button class="mini" id="eNa" type="button">⤢ Ampliar</button></label>' +
@@ -7875,6 +7878,7 @@ function enlazaEd() {
   pintaAdj();
   var subir = function (input) { var fs = Array.prototype.slice.call(input.files || []); input.value = ''; if (fs.length) subirArchivos(fs); };
   $('eCam').onchange = function () { subir(this); };
+  $('eGal').onchange = function () { subir(this); };
   $('eFil').onchange = function () { subir(this); };
   $('ePeg').onclick = pegarBoton;
   $('eLk').onclick = function () { var b = $('eLkB'); b.style.display = b.style.display === 'none' ? 'flex' : 'none'; if (b.style.display !== 'none') $('eLu').focus(); };
@@ -8001,7 +8005,7 @@ function pintaAdj() {
     return '<div class="subr"><span class="ai">' + icoArchivo(a) + '</span><a class="an" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.nombre) + '</a><span class="as">' + tamTxt(a.tamano) + '</span><button class="x" data-ax="' + a.id + '">✕</button></div>';
   });
   if (ED.enlace) filas.unshift('<div class="subr"><span class="ai">🔗</span><a class="an" href="' + esc(ED.enlace) + '" target="_blank" rel="noopener">' + esc(ED.enlace) + '</a><button class="x" data-axl="1">✕</button></div>');
-  SUBIENDO.filter(function (s) { return s.tid === tid; }).forEach(function (s) { filas.push('<div class="subr"><span class="ai">⏳</span><span class="an" style="color:var(--tx2)">Subiendo ' + esc(s.nombre) + '…</span></div>'); });
+  SUBIENDO.filter(function (s) { return s.tid === tid; }).forEach(function (s) { filas.push('<div class="subr"><span class="ai">⏳</span><span class="an" style="color:var(--tx2)">' + (s.cola ? 'En cola: ' : 'Subiendo ') + esc(s.nombre) + '…</span></div>'); });
   if (filas.length) h += '<div class="subl"' + (fotos.length ? ' style="margin-top:8px"' : '') + '>' + filas.join('') + '</div>';
   if (!h) h = '<div class="note" style="margin:0">Sin adjuntos</div>';
   $('eA').innerHTML = h;
@@ -8070,18 +8074,44 @@ document.addEventListener('paste', function (ev) {
   if (!f) return;
   ev.preventDefault(); subirArchivos([ficheroPegado(f)]);
 }, true);
+// 📥 Arrastrar uno o varios archivos desde el PC a la ficha abierta
+function arrastraArchivos(ev) { var t = ev.dataTransfer && ev.dataTransfer.types; return !!(t && Array.prototype.indexOf.call(t, 'Files') >= 0); }
+document.addEventListener('dragover', function (ev) {
+  if (DD || !arrastraArchivos(ev)) return;
+  ev.preventDefault();
+  var dentro = !!(ED && $('eA') && ev.target.closest && ev.target.closest('#edS'));
+  try { ev.dataTransfer.dropEffect = dentro ? 'copy' : 'none'; } catch (e) {}
+  if ($('edS')) $('edS').classList.toggle('soltar', dentro);
+});
+document.addEventListener('dragleave', function (ev) { if (!ev.relatedTarget && $('edS')) $('edS').classList.remove('soltar'); });
+document.addEventListener('drop', function (ev) {
+  if (DD || !arrastraArchivos(ev)) return;
+  ev.preventDefault();   // que el navegador no abra el archivo y se salga de la app
+  if ($('edS')) $('edS').classList.remove('soltar');
+  var fs = Array.prototype.slice.call(ev.dataTransfer.files || []);
+  if (!fs.length) return;
+  if (!(ED && $('eA') && ev.target.closest && ev.target.closest('#edS'))) { toast('Abre una tarea y suelta los archivos dentro de su ficha'); return; }
+  subirArchivos(fs);
+});
 function subirArchivos(files) {
   asegurarGuardada().then(function (tid) {
-    var cola = files.slice();
+    var grandes = files.filter(function (f) { return f.size > MAX_MB * 1048576; });
+    if (grandes.length) toast('⚠️ ' + (grandes.length > 1 ? grandes.length + ' archivos pasan' : grandes[0].name + ' pasa') + ' de ' + MAX_MB + ' MB: no se suben');
+    // todos se ven en la lista desde el principio («En cola…») y se suben uno detrás de otro
+    var cola = files.filter(function (f) { return grandes.indexOf(f) < 0; }).map(function (f) { return { f: f, m: { tid: tid, nombre: f.name, cola: true } }; });
+    var total = cola.length, bien = 0;
+    if (!total) return;
+    cola.forEach(function (c) { SUBIENDO.push(c.m); }); pintaAdj();
     var siguiente = function () {
-      var f = cola.shift(); if (!f) return;
-      if (f.size > MAX_MB * 1048576) { toast('⚠️ ' + f.name + ' pasa de ' + MAX_MB + ' MB'); siguiente(); return; }
-      var marca = { tid: tid, nombre: f.name };
-      SUBIENDO.push(marca); pintaAdj();
+      var c = cola.shift();
+      if (!c) { if (total > 1) toast(bien === total ? '📎 ' + total + ' adjuntos subidos' : '📎 Subidos ' + bien + ' de ' + total); return; }
+      var f = c.f, marca = c.m;
+      marca.cola = false; pintaAdj();
       preparar(f).then(function (x) {
         return run('subirAdjunto', tid, x.nombre, x.mime, x.b64);
       }).then(function (d) {
-        S = sinPendientes_(d); pinta(); toast('📎 ' + f.name + ' subido');
+        S = sinPendientes_(d); pinta(); bien++;
+        toast('📎 ' + (total > 1 ? 'Subido ' + bien + ' de ' + total + ': ' : '') + f.name + (total > 1 ? '' : ' subido'));
       }).catch(function () {}).then(function () {
         SUBIENDO = SUBIENDO.filter(function (s) { return s !== marca; }); pintaAdj(); siguiente();
       });
