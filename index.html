@@ -376,6 +376,10 @@ textarea.in{min-height:90px;resize:vertical}
 .nread .nh{font-weight:700;margin:12px 0 4px;color:var(--tx)}
 .nread .nh1{font-size:17px;color:var(--ac)} .nread .nh2{font-size:15.5px} .nread .nh3{font-size:14.5px;color:var(--tx2)}
 .nread .nsep{border:0;border-top:1px dashed #CDD2DC;margin:12px 0}
+/* 🖼️ imágenes pegadas dentro de las notas (línea «![nombre](adj:ruta)» o «![nombre](https://…)») */
+.nread .nimgw{display:block;margin:6px 0;width:fit-content;max-width:100%}
+.nread .nimg{display:block;max-width:100%;max-height:70vh;height:auto;border-radius:8px;border:1px solid #E2E8F0;background:#F8FAFC;min-width:40px;min-height:30px}
+.nread .nimgsub{color:var(--tx2);font-style:italic}
 .nread .nmail{margin-top:14px;padding:7px 10px;background:#EEF2FF;border-left:3px solid var(--ac);border-radius:8px;font-weight:600}
 .nread .nent{margin-top:12px;padding:6px 10px;background:#F1F5F9;border-left:3px solid #64748B;border-radius:8px}
 .nread .nfecha{display:inline-block;font-weight:700;color:var(--ac);margin-right:4px;white-space:nowrap}
@@ -3689,7 +3693,7 @@ function titHtml(texto, q) {
 function trozoQ(t, q) {
   if (!q || !t.notas || Q_TIT_RE.test(q)) return '';   // buscando solo en títulos no se enseña el trozo de las notas
   if (rangosQ(t.titulo, q).length) return '';
-  var n = String(t.notas).replace(/\s+/g, ' '), rs = rangosQ(n, q); if (!rs.length) return '';
+  var n = String(t.notas).replace(/!\[([^\]\n]*)\]\([^)\s]+\)/g, '🖼️ $1').replace(/\s+/g, ' '), rs = rangosQ(n, q); if (!rs.length) return '';
   var ini = Math.max(0, rs[0][0] - 35), fin = Math.min(n.length, rs[0][0] + 90);
   var tx = (ini ? '…' : '') + n.slice(ini, fin) + (fin < n.length ? '…' : '');
   return '<div class="qsnip">📝 ' + resaltaQ(tx, q) + '</div>';
@@ -7142,6 +7146,23 @@ function enlaces(html) {
     return '<a class="nlink" href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>';
   }).replace(/\[\[[^\[\]<\n]{1,200}\]\]/g, function (m) { return wlHtml(m); });
 }
+// formato dentro de una línea: [texto](https://…) como enlace con su texto y **negrita** (lo que deja el pegado desde una web)
+function fmtIn(h) {
+  var toks = [];
+  h = h.replace(/(^|[^\[])\[([^\[\]\n]{1,300})\]\((https?:\/\/[^\s()<]+)\)/g, function (m, p, t, u) {
+    toks.push('<a class="nlink" href="' + u + '" target="_blank" rel="noopener">' + t + '</a>'); return p + '\u0000' + (toks.length - 1) + '\u0000';
+  });
+  h = enlaces(h).replace(/\*\*([^*\n]{1,300}?)\*\*/g, '<b>$1</b>');
+  return h.replace(/\u0000(\d+)\u0000/g, function (m, i) { return toks[+i]; });
+}
+// 🖼️ línea de imagen: ![nombre](adj:ruta) = adjunto en Supabase · ![nombre](https://…) = imagen de la web · ![…](subiendo:…) = aún subiendo
+var RX_IMG = /^!\[([^\]\n]*)\]\(((?:adj|subiendo):[^)\s]+|https?:\/\/[^)\s]+)\)$/;
+function imgNota(alt, src) {
+  if (/^subiendo:/.test(src)) return '<div class="nl nimgsub">⏳ Subiendo imagen…</div>';
+  var mal = ' onerror="this.parentNode.outerHTML=\'<div class=&quot;nl nimgsub&quot;>🖼️ Imagen no disponible</div>\'"';
+  if (/^adj:/.test(src)) { var r = src.slice(4); return '<a class="nimgw" href="?adj=' + esc(encodeURIComponent(r)) + '" title="' + esc(alt) + '"><img class="nimg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) + '" alt="' + esc(alt) + '" loading="lazy"' + mal + '></a>'; }
+  return '<a class="nimgw" href="' + esc(src) + '" target="_blank" rel="noopener" title="' + esc(alt) + '"><img class="nimg" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"' + mal + '></a>';
+}
 function renderNotas(txt, q) {
   var rq = null;
   if (q) { var qe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); rq = new RegExp('(' + qe + ')', 'gi'); }
@@ -7149,14 +7170,15 @@ function renderNotas(txt, q) {
   return String(txt || '').split('\n').map(function (l) {
     var raw = l.replace(/\s+$/, ''), s = raw.trim(), e = esc(s), m;
     if (!s) return '<div class="nl nvacia"></div>';
+    if ((m = RX_IMG.exec(s))) return imgNota(m[1], m[2]);
     if (/^(-{3,}|_{3,}|\*{3,})$/.test(s)) return '<hr class="nsep">';
-    if ((m = /^(#{1,6})\s*(.*)$/.exec(s))) return '<div class="nh nh' + Math.min(m[1].length, 3) + '">' + resalta(enlaces(esc(m[2]))) + '</div>';
-    if ((m = /^(?:\S{1,3}\s*)?Recibido\s+(\d{8}-\d{4})\s*\|?\s*(.*)$/.exec(s))) return '<div class="nmail"><span class="nfecha">📥 ' + fechaMarca(m[1]) + '</span> ' + resalta(enlaces(esc(m[2]))) + '</div>';
-    if ((m = /^(\d{8}-\d{4})\s*(.*)$/.exec(s))) return '<div class="nent"><span class="nfecha">🕒 ' + fechaMarca(m[1]) + '</span> ' + resalta(enlaces(esc(m[2]))) + '</div>';
-    if (/^(?:\S{1,3}\s*)?Nota:/.test(s)) return '<div class="nnota">' + resalta(enlaces(e)) + '</div>';
-    if (/^(De|Para|CC|Adjuntos|Asunto|Enviado el):/i.test(s)) return '<div class="nmeta">' + resalta(enlaces(e)) + '</div>';
-    if ((m = /^[-•*]\s+(.*)$/.exec(s))) return '<div class="nli">' + resalta(enlaces(esc(m[1]))) + '</div>';
-    return '<div class="nl">' + resalta(enlaces(e)) + '</div>';
+    if ((m = /^(#{1,6})\s*(.*)$/.exec(s))) return '<div class="nh nh' + Math.min(m[1].length, 3) + '">' + resalta(fmtIn(esc(m[2]))) + '</div>';
+    if ((m = /^(?:\S{1,3}\s*)?Recibido\s+(\d{8}-\d{4})\s*\|?\s*(.*)$/.exec(s))) return '<div class="nmail"><span class="nfecha">📥 ' + fechaMarca(m[1]) + '</span> ' + resalta(fmtIn(esc(m[2]))) + '</div>';
+    if ((m = /^(\d{8}-\d{4})\s*(.*)$/.exec(s))) return '<div class="nent"><span class="nfecha">🕒 ' + fechaMarca(m[1]) + '</span> ' + resalta(fmtIn(esc(m[2]))) + '</div>';
+    if (/^(?:\S{1,3}\s*)?Nota:/.test(s)) return '<div class="nnota">' + resalta(fmtIn(e)) + '</div>';
+    if (/^(De|Para|CC|Adjuntos|Asunto|Enviado el):/i.test(s)) return '<div class="nmeta">' + resalta(fmtIn(e)) + '</div>';
+    if ((m = /^[-•*]\s+(.*)$/.exec(s))) return '<div class="nli">' + resalta(fmtIn(esc(m[1]))) + '</div>';
+    return '<div class="nl">' + resalta(fmtIn(e)) + '</div>';
   }).join('');
 }
 // --- Entradas plegables ---
@@ -7247,7 +7269,7 @@ function pintaNotas() {
     (NV.modo === 'leer' && conEntradas(NV.texto) ? '<div class="nvbar nvacc"><span class="note" id="nvCnt" style="margin:0;flex:1"></span><button class="mini" id="nvAll" title="Expandir todo">⊕<span class="lg"> Expandir todo</span></button><button class="mini" id="nvNone" title="Contraer todo">⊖<span class="lg"> Contraer todo</span></button><button class="mini" id="nvInv" title="Cambiar el orden">⇅ ' + (NV.inv ? 'Recientes' : 'Antiguas') + '<span class="lg"> primero</span></button></div>' : '');
   h += NV.modo === 'leer'
     ? '<div class="nvbody nread" id="nvB">' + (NV.texto.trim() ? '' : '<div class="empty">Sin notas todavía. Pulsa ✏️ Editar o ＋ Entrada.</div>') + '</div>'
-    : '<div class="note" style="margin:0 0 6px">💡 Escribe el resumen de la entrada en la misma línea de la hora. Si debajo pegas un correo y no escribes nada, se usa su asunto. <b>Ctrl+Enter</b> guarda y cierra.</div>' +
+    : '<div class="note" style="margin:0 0 6px">💡 Escribe el resumen de la entrada en la misma línea de la hora. Si debajo pegas un correo y no escribes nada, se usa su asunto. Si pegas algo de una web, se guardan también sus imágenes (se ven en 👁 Leer). <b>Ctrl+Enter</b> guarda y cierra.</div>' +
       '<textarea class="in nvta" id="nvT" placeholder="Escribe aquí… (# Título, - lista, --- separador)">' + esc(NV.texto) + '</textarea>';
   h += '<div class="btns" style="margin-top:10px"><button class="btn pri" id="nvOk" title="Guarda y vuelve a la ficha">' + (NV.ed ? 'Hecho' : 'Guardar') + '</button>' +
     (NV.ed ? '<button class="btn" id="nvOkC" title="Guarda las notas y la tarea, y cierra todo (Ctrl+Enter)">💾 Guardar y cerrar</button>' : '') + '<button class="btn" id="nvC">Cerrar</button></div>';
@@ -8100,7 +8122,156 @@ function pegarBoton() {
     });
   }).catch(fallo);
 }
+/* 🖼️ Pegar en las notas algo copiado de una web (o de Word, un correo…) con sus imágenes.
+   El texto pasa al formato de las notas (# títulos, - listas, [texto](enlace), **negrita**) y cada imagen queda en su sitio
+   como una línea «![nombre](adj:ruta)»: se sube a los adjuntos de la tarea (más ligera, igual que las fotos) y se ve en 👁 Leer.
+   Si la web no deja descargar la imagen, se guarda su dirección («![nombre](https://…)») y se ve mientras la web la tenga.
+   Mientras sube, la línea es «![…](subiendo:…)». Si pegas solo texto normal, se pega como siempre. */
+var PEGA_SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|BUTTON|INPUT|SELECT|TEXTAREA|IFRAME|HEAD|META|LINK|TITLE|OBJECT|EMBED|CANVAS|VIDEO|AUDIO)$/;
+var PEGA_BLOQUE = /^(P|DIV|SECTION|ARTICLE|BLOCKQUOTE|FIGURE|FIGCAPTION|HEADER|FOOTER|UL|OL|TABLE|TBODY|THEAD|TFOOT|PRE|DL|DT|DD|MAIN|NAV|ASIDE|ADDRESS|CAPTION|DETAILS|SUMMARY|FORM|FIELDSET|CENTER)$/;
+function htmlANota(html) {
+  var doc = new DOMParser().parseFromString(html, 'text/html'), imgs = [];
+  var limpia = function (t) { return t.replace(/[\[\]]/g, function (c) { return c === '[' ? '(' : ')'; }); };
+  var negrita = function (el) {
+    var fw = (el.style && el.style.fontWeight) || '';
+    if (/^(B|STRONG)$/.test(el.tagName)) return !/^(normal|[1-5]00|lighter)$/.test(fw);
+    return /^(bold|bolder|[6-9]00)$/.test(fw);
+  };
+  var hijos = function (el, cx) { var r = ''; el.childNodes.forEach(function (n) { r += va(n, cx); }); return r; };
+  var va = function (n, cx) {
+    if (n.nodeType === 3) return cx.pre ? n.nodeValue : n.nodeValue.replace(/[\s\u00a0]+/g, ' ');
+    if (n.nodeType !== 1) return '';
+    var tg = n.tagName.toUpperCase(), c, m;
+    if (PEGA_SKIP.test(tg)) return '';
+    if (n.getAttribute('aria-hidden') === 'true' || /display:\s*none/i.test(n.getAttribute('style') || '')) return '';
+    if (tg === 'BR') return '\n';
+    if (tg === 'HR') return '\n---\n';
+    if (tg === 'IMG') {
+      var src = n.getAttribute('src') || '', w = +n.getAttribute('width') || 0, h = +n.getAttribute('height') || 0;
+      if (!/^(https?:|data:image\/)/i.test(src) || (w && w < 24) || (h && h < 24)) return '';   // iconos, píxeles de seguimiento, rutas que no se pueden abrir
+      imgs.push({ src: src, alt: limpia((n.getAttribute('alt') || '').replace(/\s+/g, ' ').trim()).slice(0, 60) });
+      return '\n\u0001' + (imgs.length - 1) + '\u0001\n';
+    }
+    if ((m = /^H([1-6])$/.exec(tg))) {
+      c = hijos(n, Object.assign({}, cx, { sinB: true })).replace(/\s*\n\s*/g, ' ').trim();
+      return c ? '\n\n' + (m[1] <= 2 ? '# ' : m[1] == 3 ? '## ' : '### ') + c + '\n' : '';
+    }
+    if (tg === 'LI') return '\n- ' + hijos(n, cx).replace(/^\s+/, '') + '\n';
+    if (tg === 'TR') {
+      var celdas = [];
+      n.childNodes.forEach(function (td) { if (td.nodeType === 1) { var x = va(td, cx).replace(/\s*\n\s*/g, ' ').trim(); if (x) celdas.push(x); } });
+      return celdas.length ? '\n' + celdas.join(' · ') + '\n' : '';
+    }
+    if (tg === 'PRE') return '\n' + hijos(n, Object.assign({}, cx, { pre: true })) + '\n';
+    if (tg === 'A') {
+      var href = n.getAttribute('href') || ''; c = hijos(n, cx);
+      if (!/^(https?:|mailto:)/i.test(href) || c.indexOf('\u0001') >= 0 || /\n/.test(c.trim())) return c;
+      var tx = c.trim(); if (!tx) return '';
+      if (tx === href || tx.replace(/\/$/, '') === href.replace(/\/$/, '') || /^mailto:/i.test(href)) return c;
+      var sp = c.match(/^\s*/)[0] ? ' ' : '';
+      return sp + '[' + limpia(tx.replace(/\*\*/g, '')) + '](' + href.replace(/[()\s]/g, encodeURIComponent) + ')' + (/\s$/.test(c) ? ' ' : '');
+    }
+    c = hijos(n, cx);
+    if (!cx.sinB && negrita(n) && c.trim() && !/\n|\*\*|\u0001/.test(c.trim())) {
+      return (/^\s/.test(c) ? ' ' : '') + '**' + c.trim() + '**' + (/\s$/.test(c) ? ' ' : '');
+    }
+    if (PEGA_BLOQUE.test(tg) || /^(TD|TH|LI)$/.test(tg)) return '\n' + c + '\n';
+    return c;
+  };
+  var txt = va(doc.body || doc.documentElement, {});
+  var ls = txt.split('\n').map(function (l) { return l.replace(/^[ \t\u00a0]+|[ \t\u00a0]+$/g, ''); });
+  var out = [], vacia = 0;
+  ls.forEach(function (l) { if (!l.trim() || l.trim() === '-') { if (out.length && !vacia) { out.push(''); } vacia = 1; return; } vacia = 0; out.push(l); });
+  while (out.length && !out[out.length - 1]) out.pop();
+  out = out.filter(function (l, i) { return l || !(/^\s*- /.test(out[i - 1] || '') && /^\s*- /.test(out[i + 1] || '')); });   // listas sin huecos entre puntos
+  return { texto: out.join('\n'), imgs: imgs };
+}
+function hayFormato(html) { return /<(img|h[1-6]|li|a\s[^>]*href|b[\s>]|strong|table|hr)\b/i.test(html); }
+// pone texto en la caja donde está el cursor (con deshacer, si el navegador lo deja)
+function meteEnCaja(ta, txt) {
+  ta.focus();
+  var ok = false; try { ok = document.execCommand('insertText', false, txt); } catch (e) {}
+  if (!ok) { var a = ta.selectionStart, b = ta.selectionEnd; ta.setRangeText(txt, a, b, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+// cambia una marca «subiendo» por la definitiva donde esté: en la caja abierta o, si ya se cerró, en las notas guardadas
+function cambiaMarca(viejo, nuevo) {
+  var hecho = false;
+  ['nvT', 'eN'].forEach(function (id) {
+    var ta = $(id); if (!ta || ta.value.indexOf(viejo) < 0) return;
+    var a = ta.selectionStart, b = ta.selectionEnd, k = ta.value.indexOf(viejo), d = nuevo.length - viejo.length;
+    ta.value = ta.value.replace(viejo, nuevo);
+    if (document.activeElement === ta) ta.setSelectionRange(a > k ? a + d : a, b > k ? b + d : b);
+    ta.dispatchEvent(new Event('input', { bubbles: true })); hecho = true;
+  });
+  if (NV && NV.texto.indexOf(viejo) >= 0) { NV.texto = NV.texto.replace(viejo, nuevo); NV.cambiado = true; if (NV.modo === 'leer' && $('nvB')) pintaNotas(); hecho = true; }
+  if (ED && String(ED.notas || '').indexOf(viejo) >= 0) { ED.notas = ED.notas.replace(viejo, nuevo); }
+  if (hecho) return;
+  var t = (S.tareas || []).filter(function (x) { return String(x.notas || '').indexOf(viejo) >= 0; })[0];
+  if (t) { t.notas = t.notas.replace(viejo, nuevo); run('guardarTarea', { id: t.id, notas: t.notas }).then(setData).catch(function () {}); }
+}
+function traeImagen(src) {
+  return Promise.race([
+    fetch(src, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then(function (b) { if (!/^image\//.test(b.type) || /svg/.test(b.type)) throw new Error('no es una imagen'); return b; }),
+    new Promise(function (ok, ko) { setTimeout(function () { ko(new Error('tarda demasiado')); }, 15000); })
+  ]);
+}
+function subeImagenNota(tid, blob, n) {
+  var ext = ((blob.type || 'image/png').split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '');
+  var f = new File([blob], 'nota_' + marcaAhora() + '_' + Math.random().toString(36).slice(2, 6) + '_' + n + '.' + ext, { type: blob.type || 'image/png' });
+  if (f.size > MAX_MB * 1048576) return Promise.reject(new Error('muy grande'));
+  var nom;
+  return preparar(f).then(function (x) { nom = x.nombre; return run('subirAdjunto', tid, x.nombre, x.mime, x.b64); }).then(function (d) {
+    S = sinPendientes_(d); pinta();
+    var a = (S.adjuntos || []).filter(function (y) { return y.tarea_id === tid && y.nombre === nom; }).pop();
+    var m = a && String(a.url || '').match(/[?&]adj=([^&#]+)/);
+    if (!m) throw new Error('sin ruta');
+    return 'adj:' + decodeURIComponent(m[1]);
+  });
+}
+function pegaEnNotas(ev, ta) {
+  var cd = ev.clipboardData; if (!cd || ev.defaultPrevented) return false;
+  var html = ''; try { html = cd.getData('text/html') || ''; } catch (e) {}
+  var fs = Array.prototype.slice.call(cd.files || []).filter(function (x) { return /^image\//.test(x.type); });
+  if (!fs.length) fs = Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); }).filter(Boolean);
+  var r = html && hayFormato(html) ? htmlANota(html) : null;
+  if (r && !r.imgs.length && !r.texto.trim()) r = null;
+  if (!r && !fs.length) return false;   // texto normal: se pega como siempre
+  if (!r) r = { texto: '', imgs: [] };
+  // una imagen copiada con «Copiar imagen»: el navegador da el archivo y un <img>; se usa el archivo
+  if (fs.length) {
+    if (r.imgs.length === fs.length) r.imgs.forEach(function (im, i) { im.blob = fs[i]; });
+    else { r.imgs = fs.map(function (f) { return { blob: f, alt: '' }; }); r.texto = r.imgs.map(function (x, i) { return '\u0001' + i + '\u0001'; }).join('\n'); }
+  }
+  ev.preventDefault(); ev.stopPropagation();
+  var marcas = r.imgs.map(function (im, i) { im.k = 'subiendo:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + i; im.alt = im.alt || 'imagen'; return '![' + im.alt + '](' + im.k + ')'; });
+  var txt = r.texto.replace(/\u0001(\d+)\u0001/g, function (m, i) { return marcas[+i]; });
+  var antes = ta.value.slice(0, ta.selectionStart);
+  if (r.imgs.length && antes && !/\n$/.test(antes)) txt = '\n' + txt;
+  if (r.imgs.length && !/\n$/.test(txt)) txt += '\n';
+  meteEnCaja(ta, txt);
+  if (!r.imgs.length) return true;
+  var n = r.imgs.length, bien = 0, web = 0;
+  toast('🖼️ Guardando ' + (n > 1 ? n + ' imágenes' : 'la imagen') + '…');
+  var tidP = ta.id === 'nvT' && NV && !NV.ed ? Promise.resolve(NV.id) : ED ? asegurarGuardada() : Promise.reject();
+  tidP.then(function (tid) {
+    var i = 0;
+    var sig = function () {
+      var im = r.imgs[i++];
+      if (!im) { toast(web ? '🖼️ ' + bien + ' guardada' + (bien === 1 ? '' : 's') + ' en tus adjuntos · ' + web + ' enlazada' + (web === 1 ? '' : 's') + ' a la web (no dejó descargarla)' : '🖼️ ' + (n > 1 ? n + ' imágenes guardadas' : 'Imagen guardada') + ' en las notas'); return; }
+      (im.blob ? Promise.resolve(im.blob) : traeImagen(im.src)).then(function (b) { return subeImagenNota(tid, b, i); })
+        .then(function (dest) { bien++; cambiaMarca(im.k, dest); })
+        .catch(function () { if (im.src && /^https?:/i.test(im.src)) { web++; cambiaMarca(im.k, im.src.replace(/[()\s]/g, encodeURIComponent)); } else cambiaMarca('![' + im.alt + '](' + im.k + ')', '🖼️ (no se ha podido guardar la imagen)'); })
+        .then(sig);
+    };
+    sig();
+  }).catch(function () {
+    r.imgs.forEach(function (im) { if (im.src && /^https?:/i.test(im.src)) cambiaMarca(im.k, im.src.replace(/[()\s]/g, encodeURIComponent)); else cambiaMarca('![' + im.alt + '](' + im.k + ')', '🖼️ (pon título a la tarea y vuelve a pegar la imagen)'); });
+  });
+  return true;
+}
 document.addEventListener('paste', function (ev) {
+  if (ev.target && (ev.target.id === 'nvT' || ev.target.id === 'eN') && pegaEnNotas(ev, ev.target)) return;
   var cd = ev.clipboardData; if (!cd || !ED || !$('eA')) return;
   var f = Array.prototype.slice.call(cd.files || []).filter(function (x) { return /^image\//.test(x.type); })[0] ||
     Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); })[0];
