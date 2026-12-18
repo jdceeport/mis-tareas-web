@@ -8998,5 +8998,67 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $(
 document.addEventListener('visibilitychange', function () { if (!document.hidden && HABMT.lista) habCarga(); });
 </script>
 <!-- ===================== fin de 🔁 HÁBITOS ===================== -->
+<!-- ===================== 🏭 EUROPEA DENTRO DE MIS TAREAS (18/12/2026) =====================
+     · Rama fija «🏭 Europea» en el árbol, debajo de «🔁 Hábitos»: abre el panel con europea.html
+       (personal, máquinas, equipos, compras y contactos de la empresa).
+     · Los datos NO están en el Supabase de Mis Tareas: europea.html habla con el de la EMPRESA (produccion-europea).
+     · Nada se carga al arrancar: europea.html se descarga solo al abrir el panel.
+     · Si la dirección trae ?europea=1 (vuelta del inicio de sesión de Google), se abre el panel solo.
+     Se inyecta tal cual al final de la página (lo hace build.js). -->
+<style>
+.eupanel{position:fixed;inset:0;z-index:46;background:var(--bg);display:none}
+.eupanel.on{display:block}
+.eupanel iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
+@media (max-width:1049px){ .eupanel{right:auto;width:100vw} }
+@media (min-width:1050px){ body.arbfijo .eupanel{left:272px;border-left:1px solid var(--bd)} }
+</style>
+<div class="eupanel" id="euPanel"></div>
+<script>
+var EU_VER = 'd318e2cc';   // huella de europea.html: si cambia, el navegador no usa la copia vieja guardada
+function euPintaNodo() {
+  var arb = $('arb'); if (!arb) return;
+  var cuerpo = arb.querySelector('.arbcuerpo'); if (!cuerpo) return;
+  var n = arb.querySelector('.neu'); if (n) n.remove();
+  var sep = cuerpo.querySelector('.nodsep'); if (!sep) return;
+  var d = document.createElement('div');
+  d.className = 'nod fijo neu' + ($('euPanel').classList.contains('on') ? ' on' : '');
+  d.title = 'Europea: personal, máquinas, equipos, compras y contactos de la empresa';
+  d.innerHTML = '<span class="car"></span><span class="nic">🏭</span><span class="nnm">Europea</span><span class="ncn"></span>';
+  d.onclick = function (e) { e.stopPropagation(); if (UI.arbMovil) { UI.arbMovil = false; pintaArbol(); } euAbre(); };
+  var hab = cuerpo.querySelector('.nhab');
+  if (hab) hab.parentNode.insertBefore(d, hab.nextSibling); else sep.parentNode.insertBefore(d, sep);
+}
+// Hábitos vuelve a pintar su rama al cargar sus datos: después, Europea se recoloca justo debajo.
+if (typeof habPintaNodo === 'function') (function () { var orig = habPintaNodo; habPintaNodo = function () { var r = orig.apply(this, arguments); var n = document.querySelector('#arb .neu'), h = document.querySelector('#arb .nhab'); if (n && h && h.nextSibling !== n) h.parentNode.insertBefore(n, h.nextSibling); return r; }; })();
+if (typeof habAbre === 'function') (function () { var orig = habAbre; habAbre = function () { euCierra(); return orig.apply(this, arguments); }; })();
+(function () { var orig = pintaArbol; pintaArbol = function () { var r = orig.apply(this, arguments); if (FAMILIA) return r; try { euPintaNodo(); } catch (e) { console.error(e); } return r; }; })();
+function euAbre(sec) {
+  var P = $('euPanel');
+  if (typeof habCierra === 'function') habCierra();
+  P.innerHTML = '<iframe src="europea.html?ver=' + EU_VER + (sec ? '&s=' + encodeURIComponent(sec) : '') + '" title="Europea"></iframe>';
+  P.classList.add('on'); document.body.style.overflow = 'hidden';
+  euPintaNodo();
+}
+function euCierra() {
+  var P = $('euPanel'); if (!P.classList.contains('on')) return;
+  P.classList.remove('on'); P.innerHTML = ''; document.body.style.overflow = '';
+  euPintaNodo();
+}
+window.addEventListener('message', function (e) {
+  if (e.origin !== location.origin || !e.data || !e.data.eu) return;
+  if (e.data.eu === 'cerrar') euCierra();
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('euPanel').classList.contains('on')) euCierra(); });
+(function () {
+  try {
+    var p = new URLSearchParams(location.search);
+    if (p.get('europea') !== '1') return;
+    history.replaceState(null, '', location.pathname);
+    var espera = function () { if (typeof S !== 'undefined' && S && S.listas && !FAMILIA) euAbre(); else setTimeout(espera, 300); };
+    setTimeout(espera, 300);
+  } catch (e) {}
+})();
+</script>
+<!-- ===================== fin de 🏭 EUROPEA ===================== -->
 </body>
 </html>
