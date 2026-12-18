@@ -380,6 +380,13 @@ textarea.in{min-height:90px;resize:vertical}
 .nread .nimgw{display:block;margin:6px 0;width:fit-content;max-width:100%}
 .nread .nimg{display:block;max-width:100%;max-height:70vh;height:auto;border-radius:8px;border:1px solid #E2E8F0;background:#F8FAFC;min-width:40px;min-height:30px}
 .nread .nimgsub{color:var(--tx2);font-style:italic}
+.nread .nimgw{cursor:zoom-in}
+.visor{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:52px 12px 12px;cursor:zoom-out}
+.visorbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:8px 12px;color:#fff}
+.visort{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.visorbar .mini{text-decoration:none}
+.visorbar .ib{background:#fff;color:#1E2230}
+.visorimg{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff;cursor:zoom-out}
 .nread .nmail{margin-top:14px;padding:7px 10px;background:#EEF2FF;border-left:3px solid var(--ac);border-radius:8px;font-weight:600}
 .nread .nent{margin-top:12px;padding:6px 10px;background:#F1F5F9;border-left:3px solid #64748B;border-radius:8px}
 .nread .nfecha{display:inline-block;font-weight:700;color:var(--ac);margin-right:4px;white-space:nowrap}
@@ -7163,6 +7170,26 @@ function imgNota(alt, src) {
   if (/^adj:/.test(src)) { var r = src.slice(4); return '<a class="nimgw" href="?adj=' + esc(encodeURIComponent(r)) + '" title="' + esc(alt) + '"><img class="nimg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) + '" alt="' + esc(alt) + '" loading="lazy"' + mal + '></a>'; }
   return '<a class="nimgw" href="' + esc(src) + '" target="_blank" rel="noopener" title="' + esc(alt) + '"><img class="nimg" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"' + mal + '></a>';
 }
+/* 🔍 Visor de imágenes de las notas: la imagen se abre en grande encima de la nota (sin salir de ella).
+   Esc, ✕ o tocar fuera la cierran y la nota sigue en el mismo punto. «↗ Original» la abre en otra pestaña. */
+function abreVisor(a) {
+  var im = a.querySelector('img'); if (!im) return;
+  var v = document.createElement('div'); v.className = 'visor'; v.id = 'visor';
+  var orig = a.getAttribute('href') || '';
+  v.innerHTML = '<div class="visorbar"><span class="visort"></span><a class="mini visoro" target="_blank" rel="noopener">↗ Original</a><button class="ib visorx" title="Cerrar (Esc)">✕</button></div><img class="visorimg" alt="">';
+  v.querySelector('.visort').textContent = im.getAttribute('alt') || '';
+  v.querySelector('.visorimg').src = im.currentSrc || im.src;
+  var o = v.querySelector('.visoro'); o.setAttribute('href', orig);
+  o.addEventListener('click', function (ev) { ev.stopPropagation(); });   // los adjuntos (?adj=) los abre su propio manejador con enlace temporal
+  v.addEventListener('click', function (ev) { if (ev.target.closest('.visoro')) return; cierraVisor(); });
+  document.body.appendChild(v);
+}
+function cierraVisor() { var v = $('visor'); if (v) v.remove(); }
+window.addEventListener('click', function (ev) {
+  var a = ev.target && ev.target.closest ? ev.target.closest('a.nimgw') : null; if (!a || ev.ctrlKey || ev.metaKey) return;
+  ev.preventDefault(); ev.stopPropagation(); abreVisor(a);
+}, true);
+window.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('visor')) { ev.preventDefault(); ev.stopPropagation(); cierraVisor(); } }, true);
 function renderNotas(txt, q) {
   var rq = null;
   if (q) { var qe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); rq = new RegExp('(' + qe + ')', 'gi'); }
