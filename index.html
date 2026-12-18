@@ -4277,7 +4277,7 @@ function euTrab(t) { var e = euEst(t); return !e || e === 'Trabajando'; }
 function euBaja(t) { return euEst(t) === 'De baja'; }
 function euPend(t) { return hijas(t.id).some(function (s) { return s.estado !== 'hecha'; }); }   // subtareas sin hacer (como el contador de la app vieja)
 function euRevisar(t) { return !!datoFicha(t, 'Por revisar'); }
-var EU_FILTROS = [['activos', 'Trabajando'], ['deBaja', 'De baja ahora'], ['revisar', 'Por revisar'], ['tareas', 'Con cosas pendientes'], ['fuera', 'Ya no están'], ['todos', 'Todos']];
+var EU_FILTROS = [['todos', 'Todos'], ['activos', 'Trabajando'], ['deBaja', 'De baja ahora'], ['revisar', 'Por revisar'], ['tareas', 'Con cosas pendientes'], ['fuera', 'Ya no están']];
 function barEU() {
   var L = euListas(); if (!L) return '';
   var per = euFichas(L.per), todos = per.concat(euFichas(L.fue)), f = UI.euf || '';
