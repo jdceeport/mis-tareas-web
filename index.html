@@ -381,12 +381,16 @@ textarea.in{min-height:90px;resize:vertical}
 .nread .nimg{display:block;max-width:100%;max-height:70vh;height:auto;border-radius:8px;border:1px solid #E2E8F0;background:#F8FAFC;min-width:40px;min-height:30px}
 .nread .nimgsub{color:var(--tx2);font-style:italic}
 .nread .nimgw{cursor:zoom-in}
-.visor{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:52px 12px 12px;cursor:zoom-out}
-.visorbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:8px 12px;color:#fff}
+.visor{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.9)}
+.visorbar{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;align-items:center;gap:6px;padding:8px 12px;color:#fff;background:linear-gradient(rgba(15,23,42,.85),rgba(15,23,42,0))}
 .visort{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.visorbar .mini{text-decoration:none}
+.visorp{font-size:12px;min-width:40px;text-align:center}
+.visorbar .mini{text-decoration:none;color:#1E2230}
 .visorbar .ib{background:#fff;color:#1E2230}
-.visorimg{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff;cursor:zoom-out}
+.visorz{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px;overflow:hidden;touch-action:none;cursor:zoom-out}
+.visorimg{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff;transform-origin:0 0;cursor:zoom-in;user-select:none;-webkit-user-select:none}
+.visor.zoom .visorimg{cursor:grab}
+@media (max-width:600px){.visort{display:none}}
 .nread .nmail{margin-top:14px;padding:7px 10px;background:#EEF2FF;border-left:3px solid var(--ac);border-radius:8px;font-weight:600}
 .nread .nent{margin-top:12px;padding:6px 10px;background:#F1F5F9;border-left:3px solid #64748B;border-radius:8px}
 .nread .nfecha{display:inline-block;font-weight:700;color:var(--ac);margin-right:4px;white-space:nowrap}
@@ -7171,18 +7175,62 @@ function imgNota(alt, src) {
   return '<a class="nimgw" href="' + esc(src) + '" target="_blank" rel="noopener" title="' + esc(alt) + '"><img class="nimg" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"' + mal + '></a>';
 }
 /* 🔍 Visor de imágenes de las notas: la imagen se abre en grande encima de la nota (sin salir de ella).
-   Esc, ✕ o tocar fuera la cierran y la nota sigue en el mismo punto. «↗ Original» la abre en otra pestaña. */
+   Zoom: rueda del ratón, doble clic / doble toque, pellizcar con dos dedos o los botones ＋ －; arrastrar para moverla.
+   Esc, ✕ o tocar fuera de la imagen lo cierran y la nota sigue en el mismo punto. «↗ Original» la abre en otra pestaña. */
 function abreVisor(a) {
   var im = a.querySelector('img'); if (!im) return;
   var v = document.createElement('div'); v.className = 'visor'; v.id = 'visor';
-  var orig = a.getAttribute('href') || '';
-  v.innerHTML = '<div class="visorbar"><span class="visort"></span><a class="mini visoro" target="_blank" rel="noopener">↗ Original</a><button class="ib visorx" title="Cerrar (Esc)">✕</button></div><img class="visorimg" alt="">';
+  v.innerHTML = '<div class="visorbar"><span class="visort"></span><button class="mini visorb" data-z="-1" title="Alejar">－</button><span class="visorp">100%</span><button class="mini visorb" data-z="1" title="Acercar">＋</button><button class="mini visorb" data-z="0" title="Tamaño normal">⟲</button><a class="mini visoro" target="_blank" rel="noopener">↗ Original</a><button class="ib visorx" title="Cerrar (Esc)">✕</button></div><div class="visorz"><img class="visorimg" alt="" draggable="false"></div>';
   v.querySelector('.visort').textContent = im.getAttribute('alt') || '';
-  v.querySelector('.visorimg').src = im.currentSrc || im.src;
-  var o = v.querySelector('.visoro'); o.setAttribute('href', orig);
+  var img = v.querySelector('.visorimg'), zona = v.querySelector('.visorz'), pct = v.querySelector('.visorp');
+  img.src = im.currentSrc || im.src;
+  var o = v.querySelector('.visoro'); o.setAttribute('href', a.getAttribute('href') || '');
   o.addEventListener('click', function (ev) { ev.stopPropagation(); });   // los adjuntos (?adj=) los abre su propio manejador con enlace temporal
-  v.addEventListener('click', function (ev) { if (ev.target.closest('.visoro')) return; cierraVisor(); });
-  document.body.appendChild(v);
+  var z = { s: 1, x: 0, y: 0 };
+  var pon = function () {
+    if (z.s <= 1.001) { z.s = 1; z.x = 0; z.y = 0; }
+    img.style.transform = 'translate(' + z.x + 'px,' + z.y + 'px) scale(' + z.s + ')';
+    pct.textContent = Math.round(z.s * 100) + '%'; v.classList.toggle('zoom', z.s > 1);
+  };
+  // acerca o aleja dejando quieto el punto (cx, cy) de la pantalla
+  var zoomEn = function (s2, cx, cy) {
+    s2 = Math.max(1, Math.min(8, s2));
+    var r = img.getBoundingClientRect();
+    if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+    var u = (cx - r.left) / z.s, w = (cy - r.top) / z.s;
+    z.x += (cx - u * s2) - r.left; z.y += (cy - w * s2) - r.top; z.s = s2; pon();
+  };
+  v.querySelectorAll('.visorb').forEach(function (b) { b.addEventListener('click', function (ev) { ev.stopPropagation(); var d = +b.dataset.z; if (!d) { z.s = 1; pon(); } else zoomEn(z.s * (d > 0 ? 1.5 : 1 / 1.5)); }); });
+  v.querySelector('.visorx').addEventListener('click', function (ev) { ev.stopPropagation(); cierraVisor(); });
+  zona.addEventListener('wheel', function (ev) { ev.preventDefault(); zoomEn(z.s * Math.pow(1.0018, -ev.deltaY), ev.clientX, ev.clientY); }, { passive: false });
+  // dedos y ratón: uno arrastra (con zoom), dos pellizcan; un toque sin moverse fuera de la imagen cierra; doble toque acerca/aleja
+  var ps = {}, mov = 0, ini = null, ult = 0;
+  var lista = function () { return Object.keys(ps).map(function (k) { return ps[k]; }); };
+  var medio = function (l) { return { x: (l[0].x + l[1].x) / 2, y: (l[0].y + l[1].y) / 2, d: Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) }; };
+  zona.addEventListener('pointerdown', function (ev) {
+    ps[ev.pointerId] = { x: ev.clientX, y: ev.clientY }; try { zona.setPointerCapture(ev.pointerId); } catch (e) {}
+    if (lista().length === 1) { mov = 0; ini = { x: ev.clientX, y: ev.clientY, en: ev.target === img }; }
+  });
+  zona.addEventListener('pointermove', function (ev) {
+    var p = ps[ev.pointerId]; if (!p) return;
+    var l0 = lista(), m0 = l0.length === 2 ? medio(l0) : null;
+    var dx = ev.clientX - p.x, dy = ev.clientY - p.y; p.x = ev.clientX; p.y = ev.clientY; mov += Math.abs(dx) + Math.abs(dy);
+    if (m0) { var m1 = medio(lista()); if (m0.d > 0) zoomEn(z.s * m1.d / m0.d, m1.x, m1.y); z.x += m1.x - m0.x; z.y += m1.y - m0.y; pon(); mov += 10; }
+    else if (z.s > 1) { z.x += dx; z.y += dy; pon(); }
+  });
+  var suelta = function (ev) {
+    if (!ps[ev.pointerId]) return; delete ps[ev.pointerId];
+    if (lista().length || !ini) return;
+    if (mov < 8) {
+      var ahora = Date.now();
+      if (ini.en && ahora - ult < 320) { ult = 0; if (z.s > 1) { z.s = 1; pon(); } else zoomEn(2.5, ev.clientX, ev.clientY); }
+      else if (!ini.en) cierraVisor();
+      else ult = ahora;
+    }
+    ini = null;
+  };
+  zona.addEventListener('pointerup', suelta); zona.addEventListener('pointercancel', suelta);
+  document.body.appendChild(v); pon();
 }
 function cierraVisor() { var v = $('visor'); if (v) v.remove(); }
 window.addEventListener('click', function (ev) {
