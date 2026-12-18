@@ -91,6 +91,12 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .pjtools{display:flex;gap:8px;margin:2px 0 -4px;position:sticky;top:var(--hdr,0px);z-index:8;background:var(--bg,#F5F6FA);padding:4px 0 6px}
 .pjtools .mini{white-space:nowrap}
 .ffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
+.eures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
+.eures button{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:var(--tx)}
+.eures button b{font-size:22px;line-height:1.2}.eures button span{font-size:13px;color:var(--tx2)}
+.eures button.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}
+.euchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.euchips .chip{cursor:pointer}.euchips .chip.on{border-color:var(--ac);background:var(--acs);color:var(--ac);font-weight:600}
+@media (max-width:520px){.eures{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.eures button{padding:8px 12px}.eures button b{font-size:19px}}
 .ffbar select.mini{max-width:46vw;cursor:pointer}.ffbar .on{border-color:var(--ac);background:var(--acs);color:var(--ac);font-weight:600}
 .ffmapa{position:relative;z-index:0;height:min(62vh,540px);border-radius:12px;border:1px solid var(--bd);margin:0 0 10px;background:#EEF2F8}
 .ffmapa .ffpop b{font-size:14px}.ffmapa .ffpop div{color:var(--tx2);font-size:12px;margin:2px 0}.ffmapa .ffpop button{margin-top:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}.ffmapa .ffpop a{margin-left:8px;font-size:12px}
@@ -4218,6 +4224,54 @@ function enlazaFF() {
   if ($('ffLimpia')) $('ffLimpia').onclick = function () { UI.ff = {}; FFM.vista = null; pintaLista(); };
   if ($('ffMapaB')) $('ffMapaB').onclick = function () { UI.ffMapa = !UI.ffMapa; FFM.vista = null; pintaLista(); };
 }
+// 🏭 EUROPEA › 👷 Personal: resumen (trabajando, de baja ahora, con cosas pendientes, por revisar) y filtros, como en la app vieja.
+// «Ya no están» es la lista hermana: sus fichas se suman al elegir Ya no están, Por revisar, Con cosas pendientes o Todos.
+function euListas() {
+  var n = nodoDe(UI.nodo);
+  if (!n || UI.nodos.length || UI.vista !== 'todo' || !/personal$/.test(norm(n.nombre))) return null;
+  var pa = nodoDe(n.padre); if (!pa || norm(pa.nombre).indexOf('europea') < 0) return null;
+  var fu = hijosNodo(pa.id).find(function (x) { return /yanoestan/.test(norm(x.nombre)); });
+  return { per: n.id, fue: fu ? fu.id : '' };
+}
+function euFichas(lid) { return lid ? S.tareas.filter(function (t) { return esFicha(t) && t.lista === lid; }) : []; }
+function euBajaAhora(t) {
+  var m = String(t.notas || '').split(/\nBajas médicas y ausencias:\n/)[1]; if (!m) return false;
+  var hoy = S.hoy || new Date().toISOString().slice(0, 10), ok = false;
+  m.split(/\n\s*\n/)[0].split('\n').forEach(function (l) {
+    var r = l.match(/^- .*?(\d\d)\/(\d\d)\/(\d{4}) → (sigue|(\d\d)\/(\d\d)\/(\d{4}))/); if (!r) return;
+    var ini = r[3] + '-' + r[2] + '-' + r[1], fin = r[4] === 'sigue' ? '' : r[7] + '-' + r[6] + '-' + r[5];
+    if (ini <= hoy && (!fin || fin >= hoy)) ok = true;
+  });
+  return ok;
+}
+function euPend(t) { return hijas(t.id).some(function (s) { return s.estado !== 'hecha'; }); }   // subtareas sin hacer (como el contador de la app vieja)
+function euRevisar(t) { return !!datoFicha(t, 'Por revisar'); }
+var EU_FILTROS = [['activos', 'Trabajando'], ['deBaja', 'De baja ahora'], ['revisar', 'Por revisar'], ['tareas', 'Con cosas pendientes'], ['fuera', 'Ya no están'], ['todos', 'Todos']];
+function barEU() {
+  var L = euListas(); if (!L) return '';
+  var per = euFichas(L.per), todos = per.concat(euFichas(L.fue)), f = UI.euf || 'activos';
+  var n = function (k, v, t, col) { return '<button data-euf="' + k + '"' + (f === k ? ' class="on"' : '') + '><b' + (col ? ' style="color:' + col + '"' : '') + '>' + v + '</b><span>' + t + '</span></button>'; };
+  return '<div class="eures">' + n('activos', per.length, 'trabajando') + n('deBaja', per.filter(euBajaAhora).length, 'de baja ahora', '#C2410C') +
+    n('tareas', todos.filter(euPend).length, 'con cosas pendientes') + n('revisar', todos.filter(euRevisar).length, 'por revisar') + '</div>' +
+    '<div class="euchips">' + EU_FILTROS.map(function (x) { return '<button class="chip' + (f === x[0] ? ' on' : '') + '" data-euf="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+}
+// lo que se ve en la lista según el filtro (lo de «Ya no están» también pasa por el buscador de arriba)
+function conEU(todas) {
+  var L = euListas(), f = UI.euf || 'activos'; if (!L || f === 'activos') return todas;
+  var ws = String(UI.q || '').split(/\s+/).map(norm).filter(function (w) { return w.length > 1; });
+  var fue = euFichas(L.fue).filter(function (t) { var tx = norm(t.titulo + ' ' + (t.notas || '')); return ws.every(function (w) { return tx.indexOf(w) >= 0; }); });
+  if (f === 'deBaja') return todas.filter(function (t) { return esFicha(t) && euBajaAhora(t); });
+  if (f === 'fuera') return fue;
+  var pool = todas.filter(esFicha).concat(fue);
+  if (f === 'revisar') return pool.filter(euRevisar);
+  if (f === 'tareas') return pool.filter(euPend);
+  return todas.concat(fue);
+}
+function enlazaEU() {
+  document.querySelectorAll('[data-euf]').forEach(function (b) {
+    b.onclick = function () { UI.euf = b.dataset.euf; pintaLista(); };
+  });
+}
 var LEAFLET_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.';
 function cargaLeaflet() {
   if (window.L && window.L.map) return true;
@@ -4364,15 +4418,16 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'matriz') { pintaMatriz(); return; }
   if (UI.vista === 'resumen') { pintaResumen(); return; }
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
-  var todas = visibles(), ffh = barFF(todas);   // 🔎 filtros de fichas (Zona, Tipo, Precio) y 🗺️ mapa
-  var lista = todas.filter(pasaFF).sort(ordenar);
+  var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
+  var lista = conEU(todas).filter(pasaFF).sort(ordenar);
   if (!lista.length) {
     var msg = { notas: ['📝', 'Aún no tienes notas. Guarda aquí lo que no es una tarea: claves, datos de un cliente, manuales, cómo se hace algo… Escríbela arriba o pulsa ＋, y ponla en una lista del árbol.'], espera: ['⏸️', 'No estás esperando nada de nadie. Cuando algo dependa de otro, ponle el estado ⏸️ En espera (o escribe @nombre).'], foco: ['⭐', 'Nada en foco. Toca la ☆ de una tarea para marcar lo que tienes que hacer ya.'], hoy: ['☀️', 'Nada para hoy. ¡A disfrutar!'], atrasadas: ['🎉', 'Nada atrasado'], hechas: ['📭', 'Aún no hay tareas hechas'], curso: ['🔵', 'Nada en curso'] }[UI.vista] || ['📝', 'No hay tareas aquí'];
     if (UI.etiq.length || UI.prio.length || (UI.vista === 'hechas' ? UI.hf.q : UI.q)) msg = ['🔎', 'Nada con estos filtros'];
     if (UI.vista === 'hechas' && !UI.etiq.length && !UI.prio.length && !UI.hf.q) msg = ['📭', 'No hay tareas hechas en estas fechas'];
     if (hayFF()) msg = ['🔎', 'Nada con estos filtros'];
+    if (euListas() && UI.euf && UI.euf !== 'activos') msg = ['🔎', 'Nadie con este filtro'];
     $('lista').innerHTML = barHechas(0) + ffh + '<div class="empty"><div>' + msg[0] + '</div>' + msg[1] + '</div>';
-    enlazaBarHechas([]); enlazaFF();
+    enlazaBarHechas([]); enlazaFF(); enlazaEU();
     return;
   }
   var modo = modoGrupo();
@@ -4407,7 +4462,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (h !== LISTA_H || UI.ffMapa || listaTocada_()) $('lista').innerHTML = h;
   LISTA_H = h; LISTA_PINTADA = true;
   try { marcaPegadas(); } catch (e) { }
-  enlazaFF(); if (UI.ffMapa) pintaMapaFF(lista);
+  enlazaFF(); enlazaEU(); if (UI.ffMapa) pintaMapaFF(lista);
   if (UI.vista === 'hechas') enlazaBarHechas(lista);
   enlazaAddSub();
   if ($('posAll')) $('posAll').onclick = function (e) { e.stopPropagation(); popPosponer(this, idsAtrasadas()); };
