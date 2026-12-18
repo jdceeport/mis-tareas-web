@@ -7229,7 +7229,7 @@ function imgNota(alt, src) {
   if (/^adj:/.test(src)) { var r = src.slice(4); return '<a class="nimgw" href="?adj=' + esc(encodeURIComponent(r)) + '" title="' + esc(alt) + '"><img class="nimg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) + '" alt="' + esc(alt) + '" loading="lazy"' + mal + '></a>'; }
   return '<a class="nimgw" href="' + esc(src) + '" target="_blank" rel="noopener" title="' + esc(alt) + '"><img class="nimg" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"' + mal + '></a>';
 }
-/* 🔍 Visor de imágenes de las notas: la imagen se abre en grande encima de la nota (sin salir de ella).
+/* 🔍 Visor de imágenes de las notas y de las fotos adjuntas: la imagen se abre en grande encima (sin salir de la nota o la ficha).
    Zoom: rueda del ratón, doble clic / doble toque, pellizcar con dos dedos o los botones ＋ －; arrastrar para moverla.
    Esc, ✕ o tocar fuera de la imagen lo cierran y la nota sigue en el mismo punto. «↗ Original» la abre en otra pestaña. */
 function abreVisor(a) {
@@ -7289,7 +7289,8 @@ function abreVisor(a) {
 }
 function cierraVisor() { var v = $('visor'); if (v) v.remove(); }
 window.addEventListener('click', function (ev) {
-  var a = ev.target && ev.target.closest ? ev.target.closest('a.nimgw') : null; if (!a || ev.ctrlKey || ev.metaKey) return;
+  // imágenes de las notas y fotos de la sección Adjuntos de la ficha (los PDF y demás archivos se siguen abriendo en otra pestaña)
+  var a = ev.target && ev.target.closest ? ev.target.closest('a.nimgw, #eA .foto > a') : null; if (!a || ev.ctrlKey || ev.metaKey || !a.querySelector('img')) return;
   ev.preventDefault(); ev.stopPropagation(); abreVisor(a);
 }, true);
 window.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('visor')) { ev.preventDefault(); ev.stopPropagation(); cierraVisor(); } }, true);
