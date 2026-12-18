@@ -6899,6 +6899,7 @@ function menuTarea(id, x, y) {
   var pop = $('pop'), punto = { getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y }; } };
   var ops = [['ren', '✎', 'Renombrar', 'F2']];
   if (!t.padre) ops.push(['dup', '⧉', 'Duplicar', '']);
+  if (!t.padre) ops.push(['sel', '🕐', SELLO_RE.test(String(t.titulo || '').trim()) ? 'Cambiar fecha y hora' : 'Poner fecha y hora', '']);
   pop.innerHTML = '<div class="pform"><div class="pt" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(sinSello(t.titulo) || t.titulo) + '</div>' +
     ops.map(function (o) { return '<button class="etop" data-mt="' + o[0] + '" style="white-space:nowrap;min-width:190px"><span style="flex:1">' + o[1] + '&nbsp; ' + o[2] + '</span>' + (o[3] ? '<span style="color:var(--tx2);font-size:12px">' + o[3] + '</span>' : '') + '</button>'; }).join('') + '</div>';
   colocaPop(punto);
@@ -6907,9 +6908,17 @@ function menuTarea(id, x, y) {
       ev.stopPropagation(); cierraPop();
       if (!porId(id)) return;
       if (b.dataset.mt === 'ren') editaNombre(id);
+      else if (b.dataset.mt === 'sel') selloMenu(id, punto);
       else duplicarRapido(id);
     };
   });
+}
+/* 🕐 desde el menú del clic derecho: si la tarea no tiene sello, el panel sale con la fecha y hora en que se creó (se puede cambiar, o pulsar «Ahora») */
+function selloMenu(id, punto) {
+  var t = porId(id); if (!t) return;
+  var tit = String(t.titulo || '').trim(), m = String(t.creada || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  var base = SELLO_RE.test(tit) ? tit : m ? m[1] + m[2] + m[3] + '-' + m[4] + m[5] : '';
+  setTimeout(function () { popSello(punto, base, function (sello) { cambiaSelloLista(id, sello); }); }, 0);
 }
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pop').classList.contains('on') && $('pop').querySelector('[data-mt]')) { e.stopPropagation(); cierraPop(); } }, true);
 function cambiaSelloLista(id, v) {
