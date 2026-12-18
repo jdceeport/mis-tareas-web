@@ -92,7 +92,7 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .pjtools .mini{white-space:nowrap}
 .ffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
 .ffest{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}.ffest .chip{cursor:pointer;font:inherit;font-size:13.5px;padding:6px 12px;color:var(--tx)}.ffest .chip .ffn{font-size:12px;color:var(--tx2);font-weight:600}
-.ffest .chip.on{color:#fff;font-weight:600}.ffest .chip.on .ffn{color:#fff;opacity:.85}.ffest .chip[data-ffe=""].on{background:var(--ac);border-color:var(--ac)}
+.ffest .chip.on{color:#fff;font-weight:600}.ffest .chip.cero{opacity:.55}.ffest .chip.on .ffn{color:#fff;opacity:.85}.ffest .chip[data-ffe=""].on{background:var(--ac);border-color:var(--ac)}
 .eures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
 .eures button{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:var(--tx)}
 .eures button b{font-size:22px;line-height:1.2}.eures button span{font-size:13px;color:var(--tx2)}
@@ -220,6 +220,7 @@ a.tlink:hover{background:#E0E7FF;text-decoration:underline}
 .fdat{display:inline-flex;align-items:center;gap:3px;padding:1px 8px;border-radius:999px;background:var(--bg,#F1F5F9);border:1px solid var(--bd);font-size:12px;color:var(--tx2);white-space:nowrap}
 .leaflet-tooltip.fftip{background:#fff;border:0;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:6px 10px;font-size:13px;line-height:1.35;color:#111827}.fftip b{font-size:14px}.fftip .estb{margin-left:0;cursor:default;font-size:11px}
 .estb{cursor:pointer;display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;vertical-align:2px;white-space:nowrap}
+.estb.estsin{background:transparent;color:var(--tx2);border:1px dashed #94a3b8;font-weight:500}
 #calTip{position:fixed;z-index:9999;pointer-events:none;max-width:320px;background:#1F2937;color:#fff;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}#calTip b{display:block;font-size:15.5px;margin-bottom:3px}#calTip .tl{opacity:.85}#calTip .te{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .ccard.ecan .ct{text-decoration:line-through;opacity:.7}.calley{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--tx2);margin:0 0 8px}.calley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .dpan{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin:0 0 10px;background:var(--bg,#F8FAFC)}.dpan .dph{font-size:12px;color:var(--tx2);margin:0 0 4px;display:flex;align-items:center}
@@ -4228,13 +4229,14 @@ function chipsEstFF(fs) {
   var cnt = {}, sin = 0;
   fs.forEach(function (t) { var v = datoFicha(t, 'Estado'); if (v) cnt[v] = (cnt[v] || 0) + 1; else sin++; });
   var vals = ordenEstados(Object.keys(cnt)); if (!vals.length) return '';
+  var jg = juegoEstados(vals); if (jg) vals = jg.concat(vals.filter(function (x) { return jg.indexOf(x) < 0; }));
   var cur = UI.ff.Estado || '';
   var b = function (v, txt, n, col) {
     var on = cur === v;
-    return '<button class="chip' + (on ? ' on' : '') + '" data-ffe="' + esc(v) + '"' + (on && col ? ' style="background:' + col + ';border-color:' + col + '"' : col ? ' style="border-color:' + col + '55"' : '') + '>' + txt + ' <span class="ffn">' + n + '</span></button>';
+    return '<button class="chip' + (on ? ' on' : '') + (n ? '' : ' cero') + '" data-ffe="' + esc(v) + '"' + (on && col ? ' style="background:' + col + ';border-color:' + col + '"' : col ? ' style="border-color:' + col + '55"' : '') + '>' + txt + ' <span class="ffn">' + n + '</span></button>';
   };
   return '<div class="ffest">' + b('', 'Todos', fs.length, '') +
-    vals.map(function (v) { var c = EST_COL[v]; return b(v, esc(c ? c[1] : v), cnt[v], c ? c[0] : '#64748b'); }).join('') +
+    vals.map(function (v) { var c = EST_COL[v]; return b(v, esc(c ? c[1] : v), cnt[v] || 0, c ? c[0] : '#64748b'); }).join('') +
     (sin ? b('__sin', 'Sin estado', sin, '#94a3b8') : '') + '</div>';
 }
 function enlazaFF() {
@@ -4592,7 +4594,7 @@ function filaFichaGrp(t) {
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
-function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
+function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return juegoDeLista(t.lista) ? '<span class="estb estsin" data-fest="' + t.id + '" title="Poner estado">Sin estado ▾</span>' : ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
 // tocar la etiqueta: elegir otro Estado (los que usan las fichas de su lista) sin abrir la ficha
 function popEstFicha(el, id) {
   var t = porId(id); if (!t) return;
@@ -4600,6 +4602,7 @@ function popEstFicha(el, id) {
   S.tareas.forEach(function (x) { if (!x.padre && fam[x.lista]) { var v = datoFicha(x, 'Estado'); if (v) cnt[v] = (cnt[v] || 0) + 1; } });
   var op = ordenEstados(Object.keys(cnt));
   if (op.some(function (x) { return DP_DEF.Estado.indexOf(x) >= 0; })) op = DP_DEF.Estado.concat(op.filter(function (x) { return DP_DEF.Estado.indexOf(x) < 0; }));
+  var jg = juegoEstados(op); if (jg) op = jg.concat(op.filter(function (x) { return jg.indexOf(x) < 0; }));
   var cur = datoFicha(t, 'Estado'), pop = $('pop');
   pop.innerHTML = op.map(function (v) { var c = EST_COL[v]; return '<button data-sfe="' + esc(v) + '"><i style="background:' + (c ? c[0] : '#64748B') + '"></i>' + esc(v) + (v === cur ? ' ✓' : '') + '</button>'; }).join('');
   var r = el.getBoundingClientRect(), w = 200; pop.className = 'pop on';
@@ -6514,7 +6517,21 @@ function enCal(t) {
 }
 // 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
 var EST_COL = { 'Confirmado': ['#16a34a', '✔ Confirmado'], 'Pendiente de confirmar': ['#f59e0b', '⏳ Pendiente'], 'Previsto': ['#f59e0b', '⏳ Pendiente'], 'Idea': ['#a78bfa', '💡 Idea'], 'Hecho': ['#9ca3af', '✅ Hecho'], 'Cancelado': ['#ef4444', '✖ Cancelado'], 'Probado': ['#16a34a', '✅ Probado'], 'Quiero probar': ['#7c3aed', '🛒 Quiero probar'],
-  'Favorito': ['#ca8a04', '⭐ Favorito'], 'Visitado': ['#16a34a', '✅ Visitado'], 'Recomendado': ['#2563eb', '👍 Recomendado'], 'Quiero ir': ['#7c3aed', '📌 Quiero ir'] };
+  'Favorito': ['#ca8a04', '⭐ Favorito'], 'Visitado': ['#16a34a', '✅ Visitado'], 'Recomendado': ['#2563eb', '👍 Recomendado'], 'Quiero ir': ['#7c3aed', '📌 Quiero ir'],
+  'En estudio': ['#d97706', '🔍 En estudio'], 'Pedido': ['#2563eb', '📦 Pedido'], 'Recibido': ['#16a34a', '✅ Recibido'], 'Devuelto': ['#ef4444', '↩️ Devuelto'] };
+// 🎛️ juegos de estados: si las fichas de una lista usan alguno, se ofrecen todos los del juego (aunque nadie los use aún) en el desplegable y en los filtros rápidos
+var EST_JUEGOS = [['En estudio', 'Pedido', 'Recibido'], ['Quiero ir', 'Recomendado', 'Visitado', 'Favorito']];
+function juegoEstados(vals) { return EST_JUEGOS.find(function (j) { return vals.some(function (v) { return j.indexOf(v) >= 0; }); }) || null; }
+// juego de estados de la familia de una lista (para poder ponerle estado a una ficha que aún no tiene); se recalcula al cambiar los datos
+var EJ_CACHE = { s: null, m: {} };
+function juegoDeLista(lid) {
+  if (!lid) return null;
+  if (EJ_CACHE.s !== S) EJ_CACHE = { s: S, m: {} };
+  if (lid in EJ_CACHE.m) return EJ_CACHE.m[lid];
+  var fam = familiaLista(lid), vals = {};
+  S.tareas.forEach(function (x) { if (!x.padre && fam[x.lista]) { var v = datoFicha(x, 'Estado'); if (v) vals[v] = 1; } });
+  return (EJ_CACHE.m[lid] = juegoEstados(Object.keys(vals)));
+}
 // orden de los estados: el de EST_COL (los que no están, detrás por orden alfabético)
 function ordenEstados(l) { var k = Object.keys(EST_COL), p = function (x) { var i = k.indexOf(x); return i < 0 ? 999 : i; }; return l.sort(function (a, b) { return p(a) - p(b) || a.localeCompare(b, 'es'); }); }
 function colEstado(t) { if (t.esPlan) return EST_COL.Hecho; var e = datoFicha(t, 'Estado'); return EST_COL[e] || null; }
