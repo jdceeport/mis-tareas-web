@@ -91,6 +91,8 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .pjtools{display:flex;gap:8px;margin:2px 0 -4px;position:sticky;top:var(--hdr,0px);z-index:8;background:var(--bg,#F5F6FA);padding:4px 0 6px}
 .pjtools .mini{white-space:nowrap}
 .ffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
+.ffest{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}.ffest .chip{cursor:pointer;font:inherit;font-size:13.5px;padding:6px 12px;color:var(--tx)}.ffest .chip .ffn{font-size:12px;color:var(--tx2);font-weight:600}
+.ffest .chip.on{color:#fff;font-weight:600}.ffest .chip.on .ffn{color:#fff;opacity:.85}.ffest .chip[data-ffe=""].on{background:var(--ac);border-color:var(--ac)}
 .eures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
 .eures button{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:var(--tx)}
 .eures button b{font-size:22px;line-height:1.2}.eures button span{font-size:13px;color:var(--tx2)}
@@ -4219,11 +4221,28 @@ function barFF(todas) {
   if (!conUb) UI.ffMapa = false;
   if (hayFF()) h += '<button class="mini" id="ffLimpia" title="Quitar los filtros">✕ Quitar filtros</button>';
   if (conUb) h += '<button class="mini' + (UI.ffMapa ? ' on' : '') + '" id="ffMapaB" title="Ver en un mapa las fichas que tienen ubicación">🗺️ Mapa</button>';
-  return '<div class="ffbar">' + h + '</div>';
+  return chipsEstFF(fs) + '<div class="ffbar">' + h + '</div>';
+}
+// ⚡ filtros rápidos por Estado (Quiero ir, Visitado…) encima de los desplegables: tocar uno filtra, volver a tocarlo (o «Todos») lo quita
+function chipsEstFF(fs) {
+  var cnt = {}, sin = 0;
+  fs.forEach(function (t) { var v = datoFicha(t, 'Estado'); if (v) cnt[v] = (cnt[v] || 0) + 1; else sin++; });
+  var vals = ordenEstados(Object.keys(cnt)); if (!vals.length) return '';
+  var cur = UI.ff.Estado || '';
+  var b = function (v, txt, n, col) {
+    var on = cur === v;
+    return '<button class="chip' + (on ? ' on' : '') + '" data-ffe="' + esc(v) + '"' + (on && col ? ' style="background:' + col + ';border-color:' + col + '"' : col ? ' style="border-color:' + col + '55"' : '') + '>' + txt + ' <span class="ffn">' + n + '</span></button>';
+  };
+  return '<div class="ffest">' + b('', 'Todos', fs.length, '') +
+    vals.map(function (v) { var c = EST_COL[v]; return b(v, esc(c ? c[1] : v), cnt[v], c ? c[0] : '#64748b'); }).join('') +
+    (sin ? b('__sin', 'Sin estado', sin, '#94a3b8') : '') + '</div>';
 }
 function enlazaFF() {
   document.querySelectorAll('select[data-ff]').forEach(function (s) {
     s.onchange = function () { UI.ff[s.dataset.ff] = s.value; FFM.vista = null; pintaLista(); };
+  });
+  document.querySelectorAll('[data-ffe]').forEach(function (b) {
+    b.onclick = function () { var v = b.dataset.ffe; UI.ff.Estado = UI.ff.Estado === v ? '' : v; FFM.vista = null; pintaLista(); };
   });
   if ($('ffLimpia')) $('ffLimpia').onclick = function () { UI.ff = {}; FFM.vista = null; pintaLista(); };
   if ($('ffMapaB')) $('ffMapaB').onclick = function () { UI.ffMapa = !UI.ffMapa; FFM.vista = null; pintaLista(); };
