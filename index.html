@@ -95,7 +95,7 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .ffmapa{position:relative;z-index:0;height:min(62vh,540px);border-radius:12px;border:1px solid var(--bd);margin:0 0 10px;background:#EEF2F8}
 .ffmapa .ffpop b{font-size:14px}.ffmapa .ffpop div{color:var(--tx2);font-size:12px;margin:2px 0}.ffmapa .ffpop button{margin-top:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}.ffmapa .ffpop a{margin-left:8px;font-size:12px}
 .ffnota{font-size:12px;color:var(--tx2);margin:-4px 0 8px}
-@media (max-width:520px){.pjtools .lg{display:none}.pjtools .mini{flex:1;justify-content:center;text-align:center}}
+@media (max-width:520px){.pjtools{flex-wrap:wrap;gap:6px}.pjtools .lg{display:none}.pjtools .mini{flex:1 1 40%;min-width:0;justify-content:center;text-align:center}}
 .list>.tgrp:first-child{border-top:0}
 /* cada tarea (con sus subtareas) en su propia tarjeta, con hueco entre una y otra */
 .list{background:transparent;border:0;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:8px}
@@ -7396,6 +7396,11 @@ function pintaTablero() {
     '<button class="mini" id="tbV">' + (UI.ocultarVacias ? '👁 Ver todas las fases' : '🙈 Ocultar vacías') + '</button><button class="mini" id="tbF">⚙️ Tablero y fases</button></div>';
   if (!fasesDe(cur).length && !lista.length) h += '<div class="empty"><div>🧩</div>Este tablero aún no tiene fases.<br><button class="mini pri" id="tbF2" style="margin-top:10px">⚙️ Crear fases</button></div>';
   if (enLista) {
+    // barra fija como en la lista normal: plegar/desplegar las fases y mostrar/ocultar todas las subtareas
+    var tbSubs = lista.some(function (t) { return !t.padre && hijas(t.id).length; });
+    if (vis.length > 1 || tbSubs) h += '<div class="pjtools">' +
+      (vis.length > 1 ? '<button class="mini" data-tbgr="1">📂 Desplegar<span class="lg"> grupos</span></button><button class="mini" data-tbgr="0">📁 Plegar<span class="lg"> grupos</span></button>' : '') +
+      (tbSubs ? '<button class="mini" data-tbsub="1">▾ Mostrar<span class="lg"> todas las</span> subtareas</button><button class="mini" data-tbsub="0">▸ Ocultar<span class="lg"> todas las</span> subtareas</button>' : '') + '</div>';
     // vista lista (como ClickUp): un bloque por fase, plegable, con las filas normales de la app
     h += '<div class="tblist">' + vis.map(function (c) {
       c.l.sort(ordenar);
@@ -7418,6 +7423,22 @@ function pintaTablero() {
   $('lista').innerHTML = h;
   barraArriba();
   document.querySelectorAll('[data-tbm]').forEach(function (b) { b.onclick = function () { UI.tbModo = b.dataset.tbm; guardaUI(); pintaTablero(); }; });
+  document.querySelectorAll('[data-tbgr]').forEach(function (b) {
+    b.onclick = function () {
+      var abre = b.dataset.tbgr === '1';
+      vis.forEach(function (c) { var k = cur + '|' + c.f.nombre; if (abre) delete UI.tbCerradas[k]; else UI.tbCerradas[k] = 1; });
+      guardaUI(); pintaTablero();
+    };
+  });
+  document.querySelectorAll('[data-tbsub]').forEach(function (b) {
+    b.onclick = function () {
+      var abre = b.dataset.tbsub === '1';
+      lista.forEach(function (t) { if (!t.padre && hijas(t.id).length) { if (abre) UI.abiertas[t.id] = 1; else delete UI.abiertas[t.id]; } });
+      if (UI.q) { lista.forEach(function (t) { if (!t.padre && hijas(t.id).length) { if (abre) delete UI.plegadasBusq[t.id]; else UI.plegadasBusq[t.id] = 1; } }); }
+      guardaUI(); pintaTablero();
+    };
+  });
+  try { marcaPegadas(); } catch (e) { }
   document.querySelectorAll('[data-lt]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var k = b.dataset.lt; if (UI.tbCerradas[k]) delete UI.tbCerradas[k]; else UI.tbCerradas[k] = 1; guardaUI(); pintaTablero(); }; });
   document.querySelectorAll('[data-lgadd]').forEach(function (b) {
     b.onclick = function (e) {
