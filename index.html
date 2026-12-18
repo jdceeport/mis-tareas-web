@@ -668,6 +668,10 @@ body.selon .quick{display:none}
 .migas button{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--card)}
 .lchip{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:6px;background:#EEF0F5;color:#4B5468;white-space:nowrap;max-width:min(420px,100%);overflow:hidden;text-overflow:ellipsis}
 .lchip:hover{background:#E2E5EE}
+.rchip{cursor:default;white-space:normal;max-width:100%;overflow:visible}.rchip .rseg{white-space:nowrap}.rchip:hover{background:#EEF0F5}
+.rchip .rmov{cursor:pointer;border-radius:4px;padding:0 2px;margin-left:-2px}.rchip .rmov:hover{background:#D5DAE6}
+.rchip .rseg{cursor:pointer;border-radius:4px;padding:0 2px}.rchip .rseg:hover{background:#D5DAE6;color:#1F2A44;text-decoration:underline}
+.rchip .rsep{font-style:normal;opacity:.6}
 .lpop .etop small{color:var(--tx2);font-size:11.5px;display:block;font-weight:400}
 @media (min-width:1050px){
   body.arbfijo .arbol{transform:none;box-shadow:none}
@@ -4542,7 +4546,7 @@ function filaUna(t, esSub, subs, hechasN) {
   }
   if (!esSub && !t.padre && (S.listas || []).length) {
     var ln = nodoDe(t.lista);
-    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(rutaNodo(ln.id)) + '</button>');
+    if (ln) meta.push(chipRuta(t, ln));
     else if (!ln && UI.nodo !== '__sin') meta.push('<button class="lchip" data-lst="' + t.id + '" title="Poner en una lista" style="opacity:.6">📄＋</button>');
   }
   if (UI.vista === 'hechas' && !esSub && t.padre) { var mm = porId(t.padre); if (mm) meta.push('<span class="esp" title="Subtarea de">↳ ' + esc(mm.titulo) + '</span>'); }
@@ -4622,7 +4626,7 @@ function filaFicha(t, subs, ab) {
   t.etiquetas.forEach(function (e) { var x = etq(e); meta.push('<span class="tg" data-etq="' + t.id + '" title="Cambiar etiquetas" style="background:' + x.color + '">' + esc(x.nombre) + '</span>'); });
   if ((S.listas || []).length) {
     var ln = nodoDe(t.lista);
-    if (ln && (!hayNodo() || UI.q)) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(rutaNodo(ln.id)) + '</button>');
+    if (ln && (!hayNodo() || UI.q)) meta.push(chipRuta(t, ln));
     else if (!ln && UI.nodo !== '__sin') meta.push('<button class="lchip" data-lst="' + t.id + '" title="Poner en una lista" style="opacity:.6">📄＋</button>');
   }
   return '<div class="row esficha' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
@@ -4663,7 +4667,7 @@ function filaNota(t) {
   meta.push('<button class="tgadd" data-etq="' + t.id + '" title="Añadir o quitar etiquetas">🏷' + (t.etiquetas.length ? '' : '＋') + '</button>');
   if ((S.listas || []).length) {
     var ln = nodoDe(t.lista);
-    if (ln) meta.push('<button class="lchip" data-lst="' + t.id + '" title="' + esc(rutaNodo(ln.id)) + ' · cambiar de lista">📄 ' + esc(rutaNodo(ln.id)) + '</button>');
+    if (ln) meta.push(chipRuta(t, ln));
     else if (!ln && UI.nodo !== '__sin') meta.push('<button class="lchip" data-lst="' + t.id + '" title="Poner en una lista" style="opacity:.6">📄＋</button>');
   }
   return '<div class="row esnota' + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && S.listas ? ' draggable="true"' : '') + '>' +
@@ -4701,7 +4705,7 @@ document.addEventListener('click', function (ev) {
     alternaSel(fsel.dataset.id);
     return;
   }
-  var el = ev.target.closest('.tab[data-v],[data-p],[data-e],[data-clear],[data-chk],[data-tog],[data-dot],[data-star],[data-est],[data-fest],[data-fh],[data-pos],[data-tm],[data-caladd],[data-addsub],[data-del],[data-etq],[data-arc],[data-cal],[data-nota],[data-lst],[data-mad],[data-indep],[data-elg],[data-ed],[data-link]');
+  var el = ev.target.closest('.tab[data-v],[data-p],[data-e],[data-clear],[data-chk],[data-tog],[data-dot],[data-star],[data-est],[data-fest],[data-fh],[data-pos],[data-tm],[data-caladd],[data-addsub],[data-del],[data-etq],[data-arc],[data-cal],[data-nota],[data-lst],[data-rama],[data-mad],[data-indep],[data-elg],[data-ed],[data-link]');
   if (!el) { if (!ev.target.closest('.pop') && Date.now() - POP_DOWN > 600) cierraPop(); return; }
   var d = el.dataset;
   if (d.link) return;                     // abre el enlace sin abrir la ficha
@@ -4716,6 +4720,7 @@ document.addEventListener('click', function (ev) {
   if (d.arc) { ev.stopPropagation(); archivar([d.arc]); return; }
   if (d.nota) { ev.stopPropagation(); abreNotas({ id: d.nota }); return; }
   if (d.lst) { ev.stopPropagation(); popLista(el, [d.lst]); return; }
+  if (d.rama) { ev.stopPropagation(); irARama(d.rama); return; }
   if (d.mad) { ev.stopPropagation(); popMadre(el, d.mad); return; }
   if (d.indep) { ev.stopPropagation(); var ti = porId(d.indep), tt = ti ? ti.titulo : ''; if (hazSubtareas([d.indep], '')) toast('⬆️ «' + tt + '» ahora es una tarea'); return; }
   if (d.etq) { ev.stopPropagation(); popEtiq(el, d.etq); return; }
@@ -4961,6 +4966,20 @@ function hijosVista(id) {
   if (!UI.arbAZ || UI.arbEdit) return h;
   var sg = UI.arbAZ === 'za' ? -1 : 1;
   return h.slice().sort(function (a, b) { return sg * String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }); });
+}
+/* 📄 ruta de la lista de una tarea: el 📄 cambia de lista y cada trozo de la ruta enseña todas las tareas de esa rama */
+function chipRuta(t, ln) {
+  var segs = [], n = ln, k = 0;
+  while (n && k++ < 5) { segs.unshift(n); n = nodoDe(n.padre); }
+  return '<span class="lchip rchip" title="' + esc(rutaNodo(ln.id)) + '"><span class="rmov" data-lst="' + t.id + '" role="button" title="Cambiar de lista">📄</span> ' +
+    segs.map(function (x, i) { return (i ? ' <i class="rsep">›</i> ' : '') + '<span class="rseg" data-rama="' + esc(x.id) + '" role="button" title="Ver todas las tareas de «' + esc(x.nombre) + '»">' + esc(x.nombre) + '</span>'; }).join('') + '</span>';
+}
+/* al pinchar un trozo de la ruta: se quita la búsqueda y se abre esa rama del árbol con todas sus tareas */
+function irARama(id) {
+  if (!nodoDe(id)) return;
+  if (UI.q || ($('q') && $('q').value)) { UI.q = ''; $('q').value = ''; qTitSync(); }
+  cierraPop(); eligeNodo(id);
+  var n = nodoDe(id); toast('📂 ' + (n ? n.nombre : ''));
 }
 function rutaNodo(id) { var r = [], n = nodoDe(id), k = 0; while (n && k++ < 5) { r.unshift(n.nombre); n = nodoDe(n.padre); } return r.join(' › '); }
 // ids de listas que cuelgan de un nodo (él incluido)
