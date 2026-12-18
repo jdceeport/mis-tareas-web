@@ -6518,9 +6518,9 @@ function enCal(t) {
 // 🎨 eventos de la Agenda: color según su línea «Estado:» (como en Planes)
 var EST_COL = { 'Confirmado': ['#16a34a', '✔ Confirmado'], 'Pendiente de confirmar': ['#f59e0b', '⏳ Pendiente'], 'Previsto': ['#f59e0b', '⏳ Pendiente'], 'Idea': ['#a78bfa', '💡 Idea'], 'Hecho': ['#9ca3af', '✅ Hecho'], 'Cancelado': ['#ef4444', '✖ Cancelado'], 'Probado': ['#16a34a', '✅ Probado'], 'Quiero probar': ['#7c3aed', '🛒 Quiero probar'],
   'Favorito': ['#ca8a04', '⭐ Favorito'], 'Visitado': ['#16a34a', '✅ Visitado'], 'Recomendado': ['#2563eb', '👍 Recomendado'], 'Quiero ir': ['#7c3aed', '📌 Quiero ir'],
-  'En estudio': ['#d97706', '🔍 En estudio'], 'Pedido': ['#2563eb', '📦 Pedido'], 'Recibido': ['#16a34a', '✅ Recibido'], 'Devuelto': ['#ef4444', '↩️ Devuelto'] };
+  'En estudio': ['#d97706', '🔍 En estudio'], 'Pedido': ['#2563eb', '📦 Pedido'], 'Recibido': ['#16a34a', '✅ Recibido'], 'Descartado': ['#6b7280', '🚫 Descartado'], 'Devuelto': ['#ef4444', '↩️ Devuelto'] };
 // 🎛️ juegos de estados: si las fichas de una lista usan alguno, se ofrecen todos los del juego (aunque nadie los use aún) en el desplegable y en los filtros rápidos
-var EST_JUEGOS = [['En estudio', 'Pedido', 'Recibido'], ['Quiero ir', 'Recomendado', 'Visitado', 'Favorito']];
+var EST_JUEGOS = [['En estudio', 'Pedido', 'Recibido', 'Descartado'], ['Quiero ir', 'Recomendado', 'Visitado', 'Favorito']];
 function juegoEstados(vals) { return EST_JUEGOS.find(function (j) { return vals.some(function (v) { return j.indexOf(v) >= 0; }); }) || null; }
 // juego de estados de la familia de una lista (para poder ponerle estado a una ficha que aún no tiene); se recalcula al cambiar los datos
 var EJ_CACHE = { s: null, m: {} };
