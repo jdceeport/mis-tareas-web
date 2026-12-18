@@ -7171,6 +7171,7 @@ function renderNotas(txt, q) {
     var raw = l.replace(/\s+$/, ''), s = raw.trim(), e = esc(s), m;
     if (!s) return '<div class="nl nvacia"></div>';
     if ((m = RX_IMG.exec(s))) return imgNota(m[1], m[2]);
+    if ((m = /^\[([^\[\]\n]{1,300})\]\((https?:\/\/[^\s()]+)\)$/.exec(s)) && esUrlImagen(m[2])) return imgNota(m[1], m[2]);   // línea que solo es un enlace a una imagen
     if (/^(-{3,}|_{3,}|\*{3,})$/.test(s)) return '<hr class="nsep">';
     if ((m = /^(#{1,6})\s*(.*)$/.exec(s))) return '<div class="nh nh' + Math.min(m[1].length, 3) + '">' + resalta(fmtIn(esc(m[2]))) + '</div>';
     if ((m = /^(?:\S{1,3}\s*)?Recibido\s+(\d{8}-\d{4})\s*\|?\s*(.*)$/.exec(s))) return '<div class="nmail"><span class="nfecha">📥 ' + fechaMarca(m[1]) + '</span> ' + resalta(fmtIn(esc(m[2]))) + '</div>';
@@ -8148,6 +8149,11 @@ function htmlANota(html) {
     if (tg === 'HR') return '\n---\n';
     if (tg === 'IMG') {
       var src = n.getAttribute('src') || '', w = +n.getAttribute('width') || 0, h = +n.getAttribute('height') || 0;
+      // imágenes que cargan tarde: la buena está en data-src o srcset y en src hay un hueco (o nada)
+      if (!/^(https?:|data:image\/)/i.test(src) || /^data:image\/(gif|svg)/i.test(src)) {
+        var otra = n.getAttribute('data-src') || n.getAttribute('data-original') || n.getAttribute('data-lazy-src') || (n.getAttribute('srcset') || n.getAttribute('data-srcset') || '').split(/\s+/)[0] || '';
+        if (/^https?:/i.test(otra)) src = otra;
+      }
       if (!/^(https?:|data:image\/)/i.test(src) || (w && w < 24) || (h && h < 24)) return '';   // iconos, píxeles de seguimiento, rutas que no se pueden abrir
       imgs.push({ src: src, alt: limpia((n.getAttribute('alt') || '').replace(/\s+/g, ' ').trim()).slice(0, 60) });
       return '\n\u0001' + (imgs.length - 1) + '\u0001\n';
@@ -8166,6 +8172,11 @@ function htmlANota(html) {
     if (tg === 'A') {
       var href = n.getAttribute('href') || ''; c = hijos(n, cx);
       if (!/^(https?:|mailto:)/i.test(href) || c.indexOf('\u0001') >= 0 || /\n/.test(c.trim())) return c;
+      // enlace que lleva a una imagen (p. ej. las fotos de ChatGPT: images.openai.com…?purpose=inline): se trae la imagen
+      if (esUrlImagen(href)) {
+        imgs.push({ src: href, alt: limpia(c.replace(/\s+/g, ' ').replace(/\*\*/g, '').trim()).slice(0, 60) });
+        return '\n\u0001' + (imgs.length - 1) + '\u0001\n';
+      }
       var tx = c.trim(); if (!tx) return '';
       if (tx === href || tx.replace(/\/$/, '') === href.replace(/\/$/, '') || /^mailto:/i.test(href)) return c;
       var sp = c.match(/^\s*/)[0] ? ' ' : '';
@@ -8186,6 +8197,7 @@ function htmlANota(html) {
   out = out.filter(function (l, i) { return l || !(/^\s*- /.test(out[i - 1] || '') && /^\s*- /.test(out[i + 1] || '')); });   // listas sin huecos entre puntos
   return { texto: out.join('\n'), imgs: imgs };
 }
+function esUrlImagen(u) { return /^https?:\/\/images\.openai\.com\//i.test(u) || /^https?:\/\/[^\s?#]+\.(jpe?g|png|gif|webp|avif)([?#]|$)/i.test(u) || /^https?:\/\/\S+[?&]purpose=inline\b/i.test(u); }
 function hayFormato(html) { return /<(img|h[1-6]|li|a\s[^>]*href|b[\s>]|strong|table|hr)\b/i.test(html); }
 // pone texto en la caja donde está el cursor (con deshacer, si el navegador lo deja)
 function meteEnCaja(ta, txt) {
