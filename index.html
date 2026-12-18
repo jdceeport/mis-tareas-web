@@ -608,6 +608,8 @@ body.selon .quick{display:none}
 .nod .nac button.sure{width:auto;padding:0 6px;background:var(--late);color:#fff}
 .nod.nesp{font-weight:600;margin-top:4px}
 .nod.fijo .nic{font-size:14px}
+/* «Todas las tareas» se queda pegada arriba del árbol al desplazarse */
+.arbfija{position:sticky;top:-4px;z-index:3;background:var(--card);margin:-4px -6px 0;padding:4px 6px 3px;border-bottom:1px solid var(--bd)}
 .nodin{display:flex;gap:4px;padding:3px 6px}
 .nodtipo{display:flex;gap:4px;padding:4px 6px 0}
 .nodtipo button{font-size:12.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--bd);background:var(--card)}
@@ -4975,7 +4977,7 @@ function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     '<input class="arbq" id="arbQ" placeholder="🔍 Buscar lista…" value="' + esc(UI.arbQ) + '" autocomplete="off">' +
     '<div class="arbtools"><button class="mini" id="arbDes" title="Abrir todas las ramas">⊕ Desplegar todo</button><button class="mini" id="arbPle" title="Cerrar todas las ramas">⊖ Plegar todo</button></div>' +
     '<div class="arbcuerpo">' +
-    '<div class="nod fijo' + (!hayNodo() ? ' on' : '') + '" data-nd=""><span class="car"></span><span class="nic">📋</span><span class="nnm">Todas las tareas</span><span class="ncn" title="' + titCnt(c, '__todas') + '">' + (txtCnt(c, '__todas') || 0) + '</span></div>' +
+    '<div class="arbfija"><div class="nod fijo ntodas' + (!hayNodo() ? ' on' : '') + '" data-nd=""><span class="car"></span><span class="nic">📋</span><span class="nnm">Todas las tareas</span><span class="ncn" title="' + titCnt(c, '__todas') + '">' + (txtCnt(c, '__todas') || 0) + '</span></div></div>' +
     '<div class="nod fijo' + (UI.nodo === '__sin' && !UI.nodos.length ? ' on' : '') + '" data-nd="__sin"><span class="car"></span><span class="nic">📭</span><span class="nnm">Sin lista</span><span class="ncn" title="' + titCnt(c, '__sin') + '">' + txtCnt(c, '__sin') + '</span></div>' +
     '<div class="nodsep"></div>' +
     hijosVista('').map(function (n) { return fila(n, 0); }).join('') +
@@ -5269,7 +5271,8 @@ function revelaRama(id) {
     var cr = cont.getBoundingClientRect(), er = el.getBoundingClientRect(), lr = last.getBoundingClientRect();
     var bajo = Math.min(cr.bottom, window.innerHeight);
     var falta = lr.bottom - bajo + 10; if (falta <= 0) return;
-    var tope = er.top - Math.max(cr.top, 0) - 6; if (tope <= 0) return;
+    var fija = cu.querySelector('.arbfija'), alto = fija ? fija.getBoundingClientRect().height : 0;   // que la rama no quede debajo de «Todas las tareas» (fija arriba)
+    var tope = er.top - Math.max(cr.top, 0) - alto - 6; if (tope <= 0) return;
     var d = Math.min(falta, tope);
     if (cont.scrollHeight > cont.clientHeight + 1) cont.scrollBy({ top: d, behavior: 'smooth' });
     else el.scrollIntoView({ block: 'start', behavior: 'smooth' });
