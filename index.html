@@ -4978,8 +4978,24 @@ function chipRuta(t, ln) {
 function irARama(id) {
   if (!nodoDe(id)) return;
   if (UI.q || ($('q') && $('q').value)) { UI.q = ''; $('q').value = ''; qTitSync(); }
+  // 🌳 en el árbol se despliega todo el camino hasta ese punto y queda a la vista
+  var p = nodoDe(nodoDe(id).padre), k = 0;
+  while (p && k++ < 6) { UI.arbAb[p.id] = 1; p = nodoDe(p.padre); }
   cierraPop(); eligeNodo(id);
   var n = nodoDe(id); toast('📂 ' + (n ? n.nombre : ''));
+  setTimeout(function () { situaNodoArbol(id); }, 60);
+}
+/* deja la rama elegida a la vista dentro del árbol (sin quedar debajo de «Todas las tareas», que va fija arriba) */
+function situaNodoArbol(id) {
+  var arb = $('arb'); if (!arb || !arb.getClientRects().length) return;
+  var cu = arb.querySelector('.arbcuerpo') || arb;
+  var el = cu.querySelector('.nod[data-nd="' + String(id).replace(/"/g, '') + '"]'); if (!el) return;
+  var cont = cu.scrollHeight > cu.clientHeight + 1 ? cu : arb;
+  var cr = cont.getBoundingClientRect(), er = el.getBoundingClientRect();
+  var fija = cu.querySelector('.arbfija'), alto = fija ? fija.getBoundingClientRect().height : 0;
+  var arriba = Math.max(cr.top, 0) + alto + 4, abajo = Math.min(cr.bottom, window.innerHeight) - 8;
+  if (er.top >= arriba && er.bottom <= abajo) return;
+  cont.scrollBy({ top: er.top - arriba - Math.max(0, (abajo - arriba - er.height) / 3), behavior: 'smooth' });
 }
 function rutaNodo(id) { var r = [], n = nodoDe(id), k = 0; while (n && k++ < 5) { r.unshift(n.nombre); n = nodoDe(n.padre); } return r.join(' › '); }
 // ids de listas que cuelgan de un nodo (él incluido)
