@@ -34,6 +34,7 @@ a{color:var(--accent)}
 .pest button{padding:8px 10px 9px;border-bottom:2.5px solid transparent;white-space:nowrap;color:var(--muted);font-weight:600;font-size:14px}
 .pest button.on{color:var(--accent);border-bottom-color:var(--accent)}
 .pest small{font-weight:500;opacity:.8}
+body.arbol .pest{display:none}
 main{max-width:900px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bottom) + 40px)}
 .barra{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .barra input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--card)}
@@ -106,6 +107,8 @@ const EU_URL = 'https://uzysczflikxipirafpbp.supabase.co';
 const EU_KEY = 'sb_publishable_Pnjw_fbcnIa_P_ei-MYExA_bHTmThcO';   // clave pública: los datos los protege Supabase (solo europea_acceso)
 const SB = supabase.createClient(EU_URL, EU_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'pe-auth' } });
 const DENTRO = window.parent !== window;
+const ARBOL = DENTRO && new URLSearchParams(location.search).get('arbol') === '1';   // abierto desde una rama del árbol de Mis Tareas: sin pestañas
+if (ARBOL) document.body.classList.add('arbol');
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -114,7 +117,9 @@ const fec = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(.*)
 const nuevoId = p => p + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function aviso(t, ms) { const d = document.createElement('div'); d.className = 'aviso'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 2600); }
-function avisaMT(tipo) { if (DENTRO) try { parent.postMessage({ eu: tipo || 'cambio' }, location.origin); } catch (e) {} }
+function avisaMT(tipo, extra) { if (DENTRO) try { parent.postMessage(Object.assign({ eu: tipo || 'cambio' }, extra || {}), location.origin); } catch (e) {} }
+// cuántos hay en cada rama (lo que se ve al entrar: personal trabajando, compras pendientes…) para el árbol de Mis Tareas
+function cuentasMT() { const n = {}; ORDEN.forEach(s => { const f = (FILTROS[s] || [['todos']])[0][0]; n[s] = (D[s] || []).filter(x => pasaFiltro(s, x, f)).length; }); avisaMT('cuentas', { n: n, sec: UI.sec }); }
 
 /* ---------- Qué hay en cada pestaña ---------- */
 const OPC = {
@@ -202,11 +207,11 @@ async function guarda(tabla, sec, fila) {
   if (r.error) throw r.error;
   const nueva = (r.data && r.data[0]) || fila;
   if (i >= 0) lista[i] = nueva; else lista.push(nueva);
-  avisaMT(); return nueva;
+  cuentasMT(); return nueva;
 }
 async function borra(tabla, sec, id) {
   const r = await SB.from(tabla).delete().eq('id', id); if (r.error) throw r.error;
-  D[sec] = D[sec].filter(x => x.id !== id); avisaMT();
+  D[sec] = D[sec].filter(x => x.id !== id); cuentasMT();
 }
 const TABLA = { periodos: 'europea_periodos', ausencias: 'europea_ausencias', historial: 'europea_historial', tareas: 'europea_tareas', planes: 'europea_planes', intervenciones: 'europea_intervenciones', programas: 'europea_programas', adjuntos: 'europea_adjuntos' };
 ORDEN.forEach(s => TABLA[s] = SEC[s].tabla);
@@ -237,13 +242,13 @@ function pintaPest() {
   $('pest').innerHTML = ORDEN.map(s => '<button data-s="' + s + '" class="' + (UI.sec === s ? 'on' : '') + '">' + SEC[s].ico + ' ' + SEC[s].nom + ' <small>' + (D[s] ? D[s].length : '') + '</small></button>').join('');
   $('pest').querySelectorAll('button').forEach(b => b.onclick = () => ir(b.dataset.s, ''));
 }
-function ir(sec, id) { UI.sec = sec; UI.id = id || ''; if (!id) UI.q = UI.q && UI.qSec === sec ? UI.q : ''; UI.qSec = sec; pinta(); window.scrollTo(0, 0); }
+function ir(sec, id) { if (sec !== UI.sec) setTimeout(cuentasMT, 0); UI.sec = sec; UI.id = id || ''; if (!id) UI.q = UI.q && UI.qSec === sec ? UI.q : ''; UI.qSec = sec; pinta(); window.scrollTo(0, 0); }
 function pinta() {
   pintaPest();
   $('atras').style.display = UI.id ? '' : 'none';
   $('nuevo').style.display = UI.id ? 'none' : '';
   $('nuevo').textContent = '＋ ' + SEC[UI.sec].uno;
-  $('titulo').textContent = UI.id ? (UI.id === 'nuevo' ? 'Nuevo: ' + SEC[UI.sec].uno.toLowerCase() : tituloDe(UI.sec, porId(UI.sec, UI.id) || {})) : '🏭 Europea';
+  $('titulo').textContent = UI.id ? (UI.id === 'nuevo' ? 'Nuevo: ' + SEC[UI.sec].uno.toLowerCase() : tituloDe(UI.sec, porId(UI.sec, UI.id) || {})) : ARBOL ? SEC[UI.sec].ico + ' ' + SEC[UI.sec].nom : '🏭 Europea';
   if (UI.id) return pintaFicha();
   pintaLista();
 }
@@ -564,7 +569,7 @@ async function arranca() {
     const ok = await SB.rpc('eu_puede'); if (!ok.data) { pantallaEntrar('La cuenta ' + esc(s.user.email) + ' no tiene acceso a Europea. Entra con otra cuenta.'); return; }
   }
   if (params.get('s') && SEC[params.get('s')]) UI.sec = params.get('s');
-  pinta();
+  pinta(); cuentasMT();
 }
 $('atras').onclick = () => { UI.editando = ''; ir(UI.sec, ''); };
 $('nuevo').onclick = () => { UI.editando = ''; ir(UI.sec, 'nuevo'); };
@@ -574,6 +579,12 @@ document.addEventListener('keydown', e => {
   const capa = document.querySelector('.capa'); if (capa) { capa.remove(); return; }
   if (UI.editando || UI.id) { UI.editando = ''; ir(UI.sec, ''); return; }
   $('cerrar').onclick();
+});
+// Mis Tareas cambia de rama sin recargar la página
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.eu !== 'sec' || !SEC[e.data.s]) return;
+  document.querySelectorAll('.capa').forEach(c => c.remove());
+  UI.editando = ''; if (UI.cargado) ir(e.data.s, ''); else UI.sec = e.data.s;
 });
 arranca().catch(e => { $('main').innerHTML = '<div class="vacio">⚠️ ' + esc(e.message || e) + '</div>'; });
 </script>

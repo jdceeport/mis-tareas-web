@@ -8999,8 +8999,9 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 </script>
 <!-- ===================== fin de 🔁 HÁBITOS ===================== -->
 <!-- ===================== 🏭 EUROPEA DENTRO DE MIS TAREAS (18/12/2026) =====================
-     · Rama fija «🏭 Europea» en el árbol, debajo de «🔁 Hábitos»: abre el panel con europea.html
-       (personal, máquinas, equipos, compras y contactos de la empresa).
+     · Espacio fijo «🏭 Europea» en el árbol, debajo de «🔁 Hábitos», que se despliega en
+       Personal, Máquinas, Equipos, Compras y Contactos. Cada rama abre su lista y sus fichas
+       en la zona central (europea.html dentro de un marco; en PC el árbol sigue a la vista).
      · Los datos NO están en el Supabase de Mis Tareas: europea.html habla con el de la EMPRESA (produccion-europea).
      · Nada se carga al arrancar: europea.html se descarga solo al abrir el panel.
      · Si la dirección trae ?europea=1 (vuelta del inicio de sesión de Google), se abre el panel solo.
@@ -9011,44 +9012,82 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 .eupanel iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
 @media (max-width:1049px){ .eupanel{right:auto;width:100vw} }
 @media (min-width:1050px){ body.arbfijo .eupanel{left:272px;border-left:1px solid var(--bd)} }
+.nod.neus{padding-left:26px}
+body.euon #arb .nod.on:not(.neu){background:none;color:inherit;font-weight:inherit}   /* con Europea abierta, solo se resalta su rama */
+.nod.neu .car{cursor:pointer}
 </style>
 <div class="eupanel" id="euPanel"></div>
 <script>
-var EU_VER = 'd318e2cc';   // huella de europea.html: si cambia, el navegador no usa la copia vieja guardada
+var EU_VER = '5207d527';   // huella de europea.html: si cambia, el navegador no usa la copia vieja guardada
+var EU_RAMAS = [['personal', '👷', 'Personal'], ['maquinas', '⚙️', 'Máquinas'], ['equipos', '💻', 'Equipos'], ['compras', '🛒', 'Compras'], ['contactos', '📇', 'Contactos']];
+var EU = { sec: '', n: {}, ab: (function () { try { return localStorage.getItem('eu_ab') === '1'; } catch (e) { return false; } })() };
+function euAbierto() { return $('euPanel').classList.contains('on'); }
+// ¿se ve el árbol al lado del panel? (PC con el árbol fijo) → el panel va sin pestañas y se navega por el árbol
+function euConArbol() { return window.matchMedia('(min-width:1050px)').matches && document.body.classList.contains('arbfijo'); }
+function euPonAb(v) { EU.ab = v; try { localStorage.setItem('eu_ab', v ? '1' : '0'); } catch (e) {} }
 function euPintaNodo() {
   var arb = $('arb'); if (!arb) return;
   var cuerpo = arb.querySelector('.arbcuerpo'); if (!cuerpo) return;
-  var n = arb.querySelector('.neu'); if (n) n.remove();
+  arb.querySelectorAll('.neu').forEach(function (x) { x.remove(); });
   var sep = cuerpo.querySelector('.nodsep'); if (!sep) return;
+  var on = euAbierto(), frag = document.createDocumentFragment();
   var d = document.createElement('div');
-  d.className = 'nod fijo neu' + ($('euPanel').classList.contains('on') ? ' on' : '');
+  d.className = 'nod fijo nesp neu' + (on && !EU.ab ? ' on' : '');
   d.title = 'Europea: personal, máquinas, equipos, compras y contactos de la empresa';
-  d.innerHTML = '<span class="car"></span><span class="nic">🏭</span><span class="nnm">Europea</span><span class="ncn"></span>';
-  d.onclick = function (e) { e.stopPropagation(); if (UI.arbMovil) { UI.arbMovil = false; pintaArbol(); } euAbre(); };
+  d.innerHTML = '<span class="car">' + (EU.ab ? '▾' : '▸') + '</span><span class="nic">🏭</span><span class="nnm">Europea</span><span class="ncn"></span>';
+  d.onclick = function (e) {
+    e.stopPropagation();
+    if (e.target.classList.contains('car')) { euPonAb(!EU.ab); euPintaNodo(); return; }   // la flechita solo despliega o pliega
+    if (!EU.ab) { euPonAb(true); euPintaNodo(); }
+    euVa(EU.sec || 'personal');
+  };
+  frag.appendChild(d);
+  if (EU.ab) EU_RAMAS.forEach(function (r) {
+    var h = document.createElement('div');
+    h.className = 'nod fijo neu neus' + (on && EU.sec === r[0] ? ' on' : '');
+    h.dataset.eus = r[0];
+    h.innerHTML = '<span class="car"></span><span class="nic">' + r[1] + '</span><span class="nnm">' + r[2] + '</span><span class="ncn">' + (EU.n[r[0]] != null ? EU.n[r[0]] : '') + '</span>';
+    h.onclick = function (e) { e.stopPropagation(); euVa(r[0]); };
+    frag.appendChild(h);
+  });
   var hab = cuerpo.querySelector('.nhab');
-  if (hab) hab.parentNode.insertBefore(d, hab.nextSibling); else sep.parentNode.insertBefore(d, sep);
+  if (hab) hab.parentNode.insertBefore(frag, hab.nextSibling); else sep.parentNode.insertBefore(frag, sep);
 }
+function euVa(sec) { if (UI.arbMovil) { UI.arbMovil = false; pintaArbol(); } euAbre(sec); }
 // Hábitos vuelve a pintar su rama al cargar sus datos: después, Europea se recoloca justo debajo.
-if (typeof habPintaNodo === 'function') (function () { var orig = habPintaNodo; habPintaNodo = function () { var r = orig.apply(this, arguments); var n = document.querySelector('#arb .neu'), h = document.querySelector('#arb .nhab'); if (n && h && h.nextSibling !== n) h.parentNode.insertBefore(n, h.nextSibling); return r; }; })();
+if (typeof habPintaNodo === 'function') (function () { var orig = habPintaNodo; habPintaNodo = function () { var r = orig.apply(this, arguments); var h = document.querySelector('#arb .nhab'), ns = document.querySelectorAll('#arb .neu'); if (h && ns.length && h.nextSibling !== ns[0]) { var ref = h.nextSibling; ns.forEach(function (n) { h.parentNode.insertBefore(n, ref); }); } return r; }; })();
 if (typeof habAbre === 'function') (function () { var orig = habAbre; habAbre = function () { euCierra(); return orig.apply(this, arguments); }; })();
 (function () { var orig = pintaArbol; pintaArbol = function () { var r = orig.apply(this, arguments); if (FAMILIA) return r; try { euPintaNodo(); } catch (e) { console.error(e); } return r; }; })();
 function euAbre(sec) {
-  var P = $('euPanel');
+  var P = $('euPanel'); sec = sec || EU.sec || 'personal';
   if (typeof habCierra === 'function') habCierra();
-  P.innerHTML = '<iframe src="europea.html?ver=' + EU_VER + (sec ? '&s=' + encodeURIComponent(sec) : '') + '" title="Europea"></iframe>';
-  P.classList.add('on'); document.body.style.overflow = 'hidden';
+  var modo = euConArbol() ? 'arbol' : 'pest', fr = P.querySelector('iframe');
+  if (fr && P.dataset.modo === modo && euAbierto()) { try { fr.contentWindow.postMessage({ eu: 'sec', s: sec }, location.origin); } catch (e) {} }   // ya está cargado: solo cambia de rama
+  else {
+    P.dataset.modo = modo;
+    P.innerHTML = '<iframe src="europea.html?ver=' + EU_VER + '&s=' + encodeURIComponent(sec) + (modo === 'arbol' ? '&arbol=1' : '') + '" title="Europea"></iframe>';
+  }
+  EU.sec = sec;
+  P.classList.add('on'); document.body.classList.add('euon'); document.body.style.overflow = 'hidden';
   euPintaNodo();
 }
 function euCierra() {
-  var P = $('euPanel'); if (!P.classList.contains('on')) return;
-  P.classList.remove('on'); P.innerHTML = ''; document.body.style.overflow = '';
+  var P = $('euPanel'); if (!euAbierto()) return;
+  P.classList.remove('on'); document.body.classList.remove('euon'); P.innerHTML = ''; document.body.style.overflow = '';
   euPintaNodo();
 }
+// al pulsar cualquier otra rama o tarea del árbol, el panel se cierra y se ve esa lista
+document.addEventListener('click', function (e) {
+  if (!euAbierto() || !e.target.closest) return;
+  var n = e.target.closest('#arb .nod, #arb .ntar');
+  if (n && !n.classList.contains('neu') && !e.target.closest('.nac')) euCierra();
+}, true);
 window.addEventListener('message', function (e) {
   if (e.origin !== location.origin || !e.data || !e.data.eu) return;
   if (e.data.eu === 'cerrar') euCierra();
+  if (e.data.eu === 'cuentas') { EU.n = e.data.n || {}; if (e.data.sec) EU.sec = e.data.sec; euPintaNodo(); }
 });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('euPanel').classList.contains('on')) euCierra(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && euAbierto()) euCierra(); });
 (function () {
   try {
     var p = new URLSearchParams(location.search);
