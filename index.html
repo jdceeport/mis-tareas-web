@@ -7226,19 +7226,19 @@ var RX_IMG = /^!\[([^\]\n]*)\]\(((?:adj|subiendo):[^)\s]+|https?:\/\/[^)\s]+)\)$
 function imgNota(alt, src) {
   if (/^subiendo:/.test(src)) return '<div class="nl nimgsub">⏳ Subiendo imagen…</div>';
   var mal = ' onerror="this.parentNode.outerHTML=\'<div class=&quot;nl nimgsub&quot;>🖼️ Imagen no disponible</div>\'"';
-  if (/^adj:/.test(src)) { var r = src.slice(4); return '<a class="nimgw" href="?adj=' + esc(encodeURIComponent(r)) + '" title="' + esc(alt) + '"><img class="nimg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) + '" alt="' + esc(alt) + '" loading="lazy"' + mal + '></a>'; }
+  if (/^adj:/.test(src)) { var r = src.slice(4); return '<a class="nimgw" href="?adj=' + esc(encodeURIComponent(r)) + '" title="' + esc(alt) + '"><img class="nimg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-adj="' + esc(r) + '" alt="' + esc(alt) + '" loading="lazy"' + mal + '></a>'; }
   return '<a class="nimgw" href="' + esc(src) + '" target="_blank" rel="noopener" title="' + esc(alt) + '"><img class="nimg" src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"' + mal + '></a>';
 }
 /* 🔍 Visor de imágenes de las notas y de las fotos adjuntas: la imagen se abre en grande encima (sin salir de la nota o la ficha).
    Zoom: rueda del ratón, doble clic / doble toque, pellizcar con dos dedos o los botones ＋ －; arrastrar para moverla.
    Esc, ✕ o tocar fuera de la imagen lo cierran y la nota sigue en el mismo punto. «↗ Original» la abre en otra pestaña. */
-function abreVisor(a) {
-  var im = a.querySelector('img'); if (!im) return;
+function abreVisor(a, src, alt) {
+  var im = a.querySelector('img'); if (!im && !src) return;
   var v = document.createElement('div'); v.className = 'visor'; v.id = 'visor';
   v.innerHTML = '<div class="visorbar"><span class="visort"></span><button class="mini visorb" data-z="-1" title="Alejar">－</button><span class="visorp">100%</span><button class="mini visorb" data-z="1" title="Acercar">＋</button><button class="mini visorb" data-z="0" title="Tamaño normal">⟲</button><a class="mini visoro" target="_blank" rel="noopener">↗ Original</a><button class="ib visorx" title="Cerrar (Esc)">✕</button></div><div class="visorz"><img class="visorimg" alt="" draggable="false"></div>';
-  v.querySelector('.visort').textContent = im.getAttribute('alt') || '';
+  v.querySelector('.visort').textContent = alt || (im && im.getAttribute('alt')) || '';
   var img = v.querySelector('.visorimg'), zona = v.querySelector('.visorz'), pct = v.querySelector('.visorp');
-  img.src = im.currentSrc || im.src;
+  img.src = src || im.currentSrc || im.src;
   var o = v.querySelector('.visoro'); o.setAttribute('href', a.getAttribute('href') || '');
   o.addEventListener('click', function (ev) { ev.stopPropagation(); });   // los adjuntos (?adj=) los abre su propio manejador con enlace temporal
   var z = { s: 1, x: 0, y: 0 };
@@ -7290,7 +7290,15 @@ function abreVisor(a) {
 function cierraVisor() { var v = $('visor'); if (v) v.remove(); }
 window.addEventListener('click', function (ev) {
   // imágenes de las notas y fotos de la sección Adjuntos de la ficha (los PDF y demás archivos se siguen abriendo en otra pestaña)
-  var a = ev.target && ev.target.closest ? ev.target.closest('a.nimgw, #eA .foto > a') : null; if (!a || ev.ctrlKey || ev.metaKey || !a.querySelector('img')) return;
+  var a = ev.target && ev.target.closest ? ev.target.closest('a.nimgw, #eA .foto > a') : null; if (!a || ev.ctrlKey || ev.metaKey) return;
+  var im = a.querySelector('img'), m = String(a.getAttribute('href') || '').match(/[?&]adj=([^&#]+)/);
+  // sin miniatura (no cargó): si es un adjunto de Supabase se pide su enlace temporal y se abre igual en el visor
+  if ((!im || !/^https?:/.test(im.currentSrc || im.src)) && m && typeof enlaceAdj === 'function') {
+    ev.preventDefault(); ev.stopPropagation();
+    enlaceAdj(decodeURIComponent(m[1])).then(function (u) { abreVisor(a, u, a.textContent.replace(/^🖼️\s*/, '').trim()); }).catch(function (e) { toast('⚠️ No puedo abrir la imagen: ' + (e && e.message ? e.message : e)); });
+    return;
+  }
+  if (!im) return;
   ev.preventDefault(); ev.stopPropagation(); abreVisor(a);
 }, true);
 window.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('visor')) { ev.preventDefault(); ev.stopPropagation(); cierraVisor(); } }, true);
@@ -8993,7 +9001,7 @@ function rutaAdj(u) { var m = String(u || '').match(/[?&]adj=([^&#]+)/); return 
 function enlaceAdj(ruta) { return SBC.storage.from('adjuntos').createSignedUrl(ruta, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; }); }
 function miniSrc(a) {
   var r = rutaAdj(a.url);
-  return r ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
+  return r ? 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-adj="' + esc(r) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.file_id) + '&sz=w300';
 }
 document.addEventListener('click', function (ev) {
   var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="adj="]') : null; if (!a) return;
