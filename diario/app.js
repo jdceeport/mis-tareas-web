@@ -75,6 +75,8 @@ function pantallaSinAcceso(email) {
 }
 document.addEventListener('DOMContentLoaded', function () {
   var abrirE = new URLSearchParams(location.search).get('e');
+  // «📔 Pasar al diario» desde Mis Tareas: ?nueva=1&titulo=…&fecha=…&texto=… (se guarda por si hay que entrar con Google antes)
+  try { var qn = new URLSearchParams(location.search); if (qn.get('nueva')) sessionStorage.setItem('diario-nueva', JSON.stringify(Object.fromEntries(qn.entries()))); } catch (x) {}
   SBC.auth.getSession().then(function (r) {
     var s = r.data && r.data.session;
     if (!s) { pantallaEntrar(); return; }
@@ -88,6 +90,7 @@ document.addEventListener('DOMContentLoaded', function () {
           $('app').style.display = '';
           ir(D.vista);
           if (abrirE && D.porId[abrirE]) leer(abrirE);
+          desdeMisTareas();
           revisarBorrador();
           subirPendientes();
         });
@@ -243,6 +246,7 @@ function tarjeta(e, marcas) {
   if (e.favorita) meta.push('⭐');
   if (e.animo) meta.push(ANIMOS[e.animo - 1]);
   if (e.lugar) meta.push('📍 ' + esc(e.lugar));
+  if (e.tiempo && e.tiempo.max != null) meta.push(tiempoTxt(e.tiempo));
   (e.personas || []).forEach(function (x) { meta.push('👤 ' + esc(x)); });
   if (e.viaje_id) { var vj = viajeDe(e.viaje_id); if (vj) meta.push('🧳 ' + esc(vj.nombre)); }
   (e.etiquetas || []).forEach(function (x) { meta.push('<span class="chip">' + esc(x) + '</span>'); });
@@ -503,17 +507,18 @@ function abrirCapa(html) { var c = $('capa'); c.innerHTML = html; c.style.displa
 function cerrarCapa() { pararVoz(); var c = $('capa'); c.style.display = 'none'; c.innerHTML = ''; document.body.style.overflow = ''; E = null; }
 $('capa') && $('capa').addEventListener('mousedown', function (ev) { if (ev.target.id === 'capa') { if (E) guardar(true); else cerrarCapa(); } });
 function leer(id) {
-  var e = D.porId[id]; if (!e) return;
+  var e = D.porId[id]; if (!e) return; window.LEYENDO = id;
   var fs = D.fotos[id] || [], d = new Date(e.fecha), di = diarioDe(e.diario_id);
   var lista = visibles(), pos = lista.indexOf(e);
   abrirCapa('<div class="hoja"><div class="hojaCab"><button class="ic" id="lCerrar" title="Cerrar (Esc)">✕</button>' +
     '<button class="ic" id="lAnt" title="Más nueva"' + (pos <= 0 ? ' disabled style="opacity:.3"' : '') + '>‹</button><button class="ic" id="lSig" title="Más antigua"' + (pos < 0 || pos >= lista.length - 1 ? ' disabled style="opacity:.3"' : '') + '>›</button>' +
     '<span class="esp"></span><button class="ic" id="lFav" title="Favorita">' + (e.favorita ? '⭐' : '☆') + '</button><button class="ic" id="lCop" title="Copiar enlace (solo para ti)">🔗</button><button class="ic" id="lCompartir" title="Compartir con un enlace público">📤</button><button class="btn" id="lEdit">✏️ Editar</button></div>' +
     '<div class="hojaCuerpo"><div class="lectura"><div class="cuando"><span class="cap">' + fechaLarga(d) + ' · ' + horaDe(d) + '</span>' +
-    (e.animo ? '<span>' + ANIMOS[e.animo - 1] + '</span>' : '') + (e.lugar ? '<span>📍 ' + esc(e.lugar) + '</span>' : '') + (di && D.diarios.length > 1 ? '<span>' + esc((di.icono || '') + ' ' + di.nombre) + '</span>' : '') + '</div>' +
+    (e.animo ? '<span>' + ANIMOS[e.animo - 1] + '</span>' : '') + (e.lugar ? '<span>📍 ' + esc(e.lugar) + '</span>' : '') + (e.tiempo && e.tiempo.max != null ? '<span title="' + esc(tiempoNombre(e.tiempo)) + '">' + tiempoTxt(e.tiempo) + '</span>' : '') + (di && D.diarios.length > 1 ? '<span>' + esc((di.icono || '') + ' ' + di.nombre) + '</span>' : '') + '</div>' +
     (e.titulo ? '<h1 class="tl">' + esc(e.titulo) + '</h1>' : '') +
     (fs.length ? '<div class="fotosL' + (fs.length === 1 ? ' una' : '') + '">' + fs.map(function (f, i) { return miniHtml(f, '', ' data-i="' + i + '"'); }).join('') + '</div>' : '') +
     '<div class="txtL">' + limpiaHtml(e.texto) + '</div>' +
+    (e.enlace && e.enlace.num ? '<div class="meta" style="margin-top:12px"><a class="chip" href="' + MT_URL + '?t=' + encodeURIComponent(e.enlace.num) + '" target="_blank" rel="noopener" style="text-decoration:none">✅ Ver «' + esc(e.enlace.titulo || ('T-' + e.enlace.num)) + '» en Mis Tareas</a></div>' : '') +
     (((e.personas || []).length || e.viaje_id) ? '<div class="meta" style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap">' + (e.personas || []).map(function (t) { return '<span class="chip" data-p="' + esc(t) + '" style="cursor:pointer">👤 ' + esc(t) + '</span>'; }).join('') + (e.viaje_id && viajeDe(e.viaje_id) ? '<span class="chip" data-vj="' + e.viaje_id + '" style="cursor:pointer">🧳 ' + esc(viajeDe(e.viaje_id).nombre) + '</span>' : '') + '</div>' : '') +
     ((e.etiquetas || []).length ? '<div class="meta" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + e.etiquetas.map(function (t) { return '<span class="chip" data-t="' + esc(t) + '" style="cursor:pointer">🏷️ ' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
     '<div class="diaDe" id="mismoDia"></div></div></div></div>');
@@ -819,7 +824,7 @@ function guardar(cerrar) {
   if (E.nueva && vacia) { borraBorrador(); cerrarCapa(); return; }
   if (!E.cambio && !E.quitadas.length) { borraBorrador(); if (cerrar) { var id0 = e.id; cerrarCapa(); leer(id0); } return; }
   E.guardando = true; $('eG').disabled = true; $('eEst').textContent = '💾 Guardando…';
-  var ed = E, fila = { id: e.id, diario_id: e.diario_id, fecha: e.fecha, titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas || [], lugar: e.lugar, lat: e.lat, lng: e.lng, animo: e.animo, favorita: !!e.favorita, personas: e.personas || [], viaje_id: e.viaje_id || null, editada: new Date().toISOString() };
+  var ed = E, fila = { id: e.id, diario_id: e.diario_id, fecha: e.fecha, titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas || [], lugar: e.lugar, lat: e.lat, lng: e.lng, animo: e.animo, favorita: !!e.favorita, personas: e.personas || [], viaje_id: e.viaje_id || null, enlace: e.enlace || null, editada: new Date().toISOString() };
   var anio = new Date(e.fecha).getFullYear();
   SBC.from('diario_entradas').upsert(fila).select().then(function (r) {
     if (r.error) throw new Error(r.error.message);
@@ -862,6 +867,7 @@ function guardar(cerrar) {
     if (vieja) { Object.keys(g).forEach(function (k) { vieja[k] = g[k]; }); delete vieja._plano; }
     else { D.porId[e.id] = e; D.entradas.push(e); D.todas.push(e); }
     D.fotos[e.id] = ed.fotos.map(function (f) { return { id: f.id, entrada_id: e.id, drive_id: f.drive_id || null, mini: f.mini, nombre: f.nombre, mime: f.mime, ancho: f.ancho, alto: f.alto, orden: f.orden }; });
+    apuntaTiempo(D.porId[e.id] || e, true);   // ☀️ el tiempo que hacía (si tiene lugar), sin esperar
     if (!D.fotos[e.id].length) delete D.fotos[e.id];
     borraBorrador();
     toast('✅ Guardada');

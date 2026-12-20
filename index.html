@@ -2214,7 +2214,8 @@ function enviarResumen() {
   const esFinal = t => !!t.fase && !!fin[String(t.tablero).toLowerCase() + '|' + String(t.fase).toLowerCase()];
   const pend = d.tareas.filter(t => t.estado !== 'hecha' && !t.padre && t.tipo !== 'nota' && t.tipo !== 'plantilla' && !esFinal(t) && (t.foco || (t.fecha && t.fecha <= hoy) || (t.estado === 'en_espera' && t.espera_reclamar && t.espera_reclamar <= hoy)))
     .sort((a, b) => (b.foco - a.foco) || (b.prioridad - a.prioridad) || (a.fecha || '9').localeCompare(b.fecha || '9'));
-  if (!pend.length) return 'Nada para hoy';
+  const recuerdos = typeof recuerdosHoy_ === 'function' ? recuerdosHoy_() : '';   // 📔 «Hoy hace N años…» (Recuerdos.gs)
+  if (!pend.length && !recuerdos) return 'Nada para hoy';
   const color = { 3: '#E5484D', 2: '#F59E0B', 1: '#3B82F6', 0: '#B0B7C3' };
   const fila = t => '<tr><td style="padding:4px 8px"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + color[t.prioridad] + '"></span></td>' +
     '<td style="padding:4px 8px">' + (t.foco ? '⭐ ' : '') + (t.estado === 'en_espera' ? '⏸️ ' : '') + esc_(t.titulo) + (t.estado === 'en_espera' && t.espera_quien ? ' <span style="color:#B45309">· reclamar a ' + esc_(t.espera_quien) + '</span>' : '') + (t.hora ? ' <span style="color:#64748B">· ' + t.hora + (t.hora_fin ? '–' + t.hora_fin : '') + '</span>' : '') + '</td>' +
@@ -2222,9 +2223,9 @@ function enviarResumen() {
     '<td style="padding:4px 8px;color:#64748B">' + t.etiquetas.map(e => '#' + esc_(e)).join(' ') + '</td></tr>';
   const url = 'https://jdceeport.github.io/mis-tareas-web/';   // la app web (la de Apps Script ya no se usa)
   const html = '<div style="font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">✅ Mis Tareas · hoy</h2>' +
-    '<table style="border-collapse:collapse;font-size:14px">' + pend.map(fila).join('') + '</table>' +
-    (url ? '<p><a href="' + url + '">Abrir Tareas</a></p>' : '') + '</div>';
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '✅ Mis Tareas · hoy (' + pend.length + ')', htmlBody: html });
+    (pend.length ? '<table style="border-collapse:collapse;font-size:14px">' + pend.map(fila).join('') + '</table>' : '<p style="color:#64748B">Nada pendiente para hoy 🎉</p>') +
+    (url ? '<p><a href="' + url + '">Abrir Tareas</a></p>' : '') + recuerdos + '</div>';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '✅ Mis Tareas · hoy (' + pend.length + ')' + (recuerdos ? ' · 📔 hoy hace…' : ''), htmlBody: html });
   return 'Enviado';
 }
 function esc_(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -7966,6 +7967,7 @@ function pintaEd() {
         '<div class="note">Si cambias la fecha, la hora, el título o las notas, el evento se actualiza al guardar.</div>'
       : '<div class="line calrow"><button class="mini calb" id="eCal">📆 Enviar a Google Calendar</button></div>') : '') +
     (t.fecha ? avisoHtml(t) : '') + '</div>';
+  if (t.id && !esSub && !plant) h += '<div class="fl"><div class="line"><button class="mini" id="eDiario" title="Abre Mi Diario con una entrada nueva ya rellena con esta tarea o plan">📔 Pasar al diario</button></div></div>';
   if (!esSub || (madre && madre.tipo === 'ficha' && t.tipo !== 'ficha')) h += '<div class="fl"><label>Repetir</label><select class="in" id="eR">' + REPETIR.map(function (r) { return '<option value="' + r[0] + '"' + (t.repetir === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
     '<div class="note">Al marcarla como hecha, salta sola a la siguiente fecha y queda apuntada en Hechas.</div></div>';
   if (!esSub) h += '<div class="fl"><label>Etiquetas</label><div class="tgsel" id="eG">' + tgSel() + '</div>' +
@@ -8028,6 +8030,23 @@ function subHtml() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si
   }).join('');
   h += ED.nuevasSub.map(function (s, i) { return '<div class="subr"><button class="chk"></button><input value="' + esc(s) + '" data-nr="' + i + '"><button class="x" data-nx="' + i + '">✕</button></div>'; }).join('');
   return h || '<div class="subr" style="color:var(--tx2);font-size:13px">Sin subtareas</div>';
+}
+/* 📔 «Pasar al diario»: abre Mi Diario con una entrada nueva rellena (título, fecha, sitio y notas). Ahí se retoca y se guarda. */
+var DIARIO_NO = /^(Ubicación|Maps|Dirección|Teléfono|Web|Enlace|Carta|Venía de ClickUp|De|Para|CC|CCO|Adjuntos|Asunto|Enviado|Tipo|Zona|Precio|Estado|Localidad|Situación)$/i;
+function pasarAlDiario(t) {
+  var tit = sinSello(t.titulo), m = SELLO_RE.exec(String(t.titulo || ''));
+  var fecha = t.fecha || (m ? m[1] + '-' + m[2] + '-' + m[3] : ''), hora = t.hora || (m && m[4] ? m[4] + ':' + m[5] : '');
+  var crudo = String(t.notas || '').replace(/<br\s*\/?>|<\/(div|p|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '');
+  var ta = document.createElement('textarea'); ta.innerHTML = crudo; crudo = ta.value;
+  var texto = crudo.split('\n').filter(function (l) { var k = /^([^:\n]{1,30}):\s/.exec(l); return !(k && DIARIO_NO.test(k[1].trim())) && !/^\s*https?:\/\/\S+\s*$/.test(l); })
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
+  var ub = ubicFicha(t), loc = datoFicha(t, 'Localidad') || datoFicha(t, 'Zona');
+  var lugar = t.tipo === 'ficha' ? [tit, loc].filter(Boolean).join(', ') : (datoFicha(t, 'Dirección') || loc);
+  var q = { nueva: '1', titulo: tit, fecha: fecha, hora: hora, texto: texto, lugar: lugar, tarea: t.id, num: String(t.num || '') };
+  if (ub) { q.lat = ub[0]; q.lng = ub[1]; }
+  var nodo = nodoDe(t.lista); if (nodo && t.tipo === 'ficha') q.etiqueta = String(nodo.nombre || '').replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/, '').trim().toLowerCase();
+  var url = 'https://jdceeport.github.io/mis-tareas-web/diario/?' + Object.keys(q).filter(function (k) { return q[k] !== '' && q[k] != null; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  window.open(url, '_blank', 'noopener');
 }
 function leeEd() {
   ED.titulo = $('eT').value.trim();
@@ -8196,6 +8215,7 @@ function enlazaEd() {
       });
     };
   }
+  if ($('eDiario')) $('eDiario').onclick = function () { leeEd(); pasarAlDiario(ED); };
   if ($('eCal')) $('eCal').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '📆 Enviando…';
     guardarEd(true).then(function (id) { return run('enviarACalendar', id); }).then(function (d) {

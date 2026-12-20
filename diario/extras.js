@@ -567,5 +567,80 @@ function panelesExtra() {
       .catch(function (e) { $('aRE').textContent = /No sé hacer/.test(e.message) ? '⚠️ Falta actualizar el Ayudante (Diario.gs nuevo)' : '⚠️ ' + e.message; });
   }
   $('aRA').onclick = function () { pon(true); };
+  panelTiempo(c);
   if ($('aRQ')) $('aRQ').onclick = function () { pon(false); };
+}
+
+/* ===================== 📔 Llegada desde Mis Tareas («Pasar al diario») ===================== */
+var MT_URL = 'https://jdceeport.github.io/mis-tareas-web/';
+function desdeMisTareas() {
+  var q; try { q = JSON.parse(sessionStorage.getItem('diario-nueva') || 'null'); sessionStorage.removeItem('diario-nueva'); } catch (x) { q = null; }
+  if (!q) return;
+  if (q.tarea) {   // ¿ya la pasaste antes? → abre esa entrada en vez de crear otra
+    var ya = D.entradas.filter(function (e) { return e.enlace && e.enlace.tarea === q.tarea; })[0];
+    if (ya && !confirm('Ya pasaste «' + (q.titulo || 'esta tarea') + '» al diario. ¿Crear otra entrada?\n\n(Cancelar = abrir la que ya tienes)')) { leer(ya.id); return; }
+  }
+  var f = new Date();
+  if (/^\d{4}-\d\d-\d\d$/.test(q.fecha || '')) {
+    var p = q.fecha.split('-'), h = /^(\d{1,2}):(\d\d)/.exec(q.hora || '');
+    f = new Date(+p[0], +p[1] - 1, +p[2], h ? +h[1] : 21, h ? +h[2] : 0);
+  }
+  var txt = String(q.texto || '').replace(/\r/g, '').trim();
+  var html = txt ? txt.split(/\n/).map(function (l) { return '<div>' + (esc(l) || '<br>') + '</div>'; }).join('') + '<div><br></div>' : '';
+  var lat = parseFloat(q.lat), lng = parseFloat(q.lng);
+  nueva({ fecha: f.toISOString(), titulo: q.titulo || '', texto: html, lugar: q.lugar || '', etiquetas: q.etiqueta ? [q.etiqueta] : [],
+    lat: isFinite(lat) ? lat : null, lng: isFinite(lng) ? lng : null,
+    enlace: q.tarea ? { app: 'mis-tareas', tarea: q.tarea, num: q.num || '', titulo: q.titulo || '' } : null });
+  if (E) E.cambio = true;
+  toast('📔 Desde Mis Tareas: retoca, añade fotos y guarda');
+}
+
+/* ===================== ☀️ El tiempo que hacía (Open-Meteo, gratis y sin clave) ===================== */
+function tiempoIco(c) {
+  if (c == null) return '🌡️';
+  if (c === 0) return '☀️'; if (c <= 2) return '🌤️'; if (c === 3) return '☁️'; if (c === 45 || c === 48) return '🌫️';
+  if (c >= 51 && c <= 57) return '🌦️'; if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return '🌧️';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '❄️'; if (c >= 95) return '⛈️'; return '🌡️';
+}
+function tiempoNombre(t) {
+  var c = t && t.codigo, n = c == null ? '' : c === 0 ? 'Despejado' : c <= 2 ? 'Poco nuboso' : c === 3 ? 'Nublado' : (c === 45 || c === 48) ? 'Niebla' : (c >= 51 && c <= 57) ? 'Llovizna' :
+    ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) ? 'Lluvia' : ((c >= 71 && c <= 77) || c === 85 || c === 86) ? 'Nieve' : c >= 95 ? 'Tormenta' : '';
+  return (n ? n + ' · ' : '') + 'máx ' + t.max + '° / mín ' + t.min + '°' + (t.fuente === 'diarium' ? ' (de Diarium)' : '');
+}
+function tiempoTxt(t) { return tiempoIco(t.codigo) + ' ' + Math.round(t.max) + '°/' + Math.round(t.min) + '°'; }
+function pideTiempo(lat, lng, dia) {
+  var hace = (Date.now() - new Date(dia + 'T12:00:00').getTime()) / 864e5;
+  if (hace < -15) return Promise.resolve(null);   // demasiado en el futuro
+  var base = hace > 6 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
+  var url = base + '?latitude=' + (+lat).toFixed(3) + '&longitude=' + (+lng).toFixed(3) + '&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&start_date=' + dia + '&end_date=' + dia;
+  return fetch(url).then(function (r) { if (!r.ok) throw new Error('Open-Meteo ' + r.status); return r.json(); }).then(function (j) {
+    var d = j.daily || {}; if (!d.time || d.temperature_2m_max[0] == null) return null;
+    return { max: Math.round(d.temperature_2m_max[0] * 10) / 10, min: Math.round(d.temperature_2m_min[0] * 10) / 10, codigo: d.weather_code ? d.weather_code[0] : null, dia: dia, fuente: 'open-meteo' };
+  });
+}
+/* Tras guardar: si tiene sitio y aún no tiene el tiempo de ese día (o cambió el día), lo busca y lo apunta */
+function apuntaTiempo(e, repinta) {
+  if (!e || e.lat == null || e.lng == null) return Promise.resolve();
+  var dia = claveDia(e.fecha);
+  if (e.tiempo && (e.tiempo.fuente === 'diarium' || e.tiempo.dia === dia)) return Promise.resolve();
+  return pideTiempo(e.lat, e.lng, dia).then(function (t) {
+    if (!t) return;
+    return SBC.from('diario_entradas').update({ tiempo: t }).eq('id', e.id).then(function (r) { if (!r.error) { e.tiempo = t; if (D.porId[e.id]) D.porId[e.id].tiempo = t;
+      if (repinta && !E) { var c = $('capa'); if (c && c.style.display === 'none') { if (D.vista === 'linea') ir('linea', true); } else if (window.LEYENDO === e.id && $('lCerrar')) leer(e.id); } } });
+  }).catch(function (er) { console.warn('Tiempo:', er.message || er); });
+}
+/* Ajustes: rellenar el tiempo de las entradas antiguas que tienen sitio */
+function panelTiempo(c) {
+  var faltan = D.entradas.filter(function (e) { return e.lat != null && !e.tiempo && new Date(e.fecha).getFullYear() >= 1940; });
+  c.insertAdjacentHTML('beforeend', '<div class="panel"><h3>☀️ El tiempo que hacía</h3><p>Al guardar una entrada con lugar, apunto solo el tiempo de ese día (máxima, mínima y si llovió). ' +
+    (faltan.length ? 'Hay <b>' + faltan.length + '</b> entradas antiguas con lugar y sin el tiempo.</p><button class="btn" id="aTiG">Rellenarlas ahora</button> <span id="aTiE"></span>' : 'Todas tus entradas con lugar ya lo tienen.</p>') + '</div>');
+  if (!$('aTiG')) return;
+  $('aTiG').onclick = function () {
+    this.disabled = true; var hechas = 0, fallos = 0, i = 0;
+    (function sig() {
+      if (i >= faltan.length) { $('aTiE').textContent = '✅ ' + hechas + ' rellenadas' + (fallos ? ' · ' + fallos + ' sin datos' : ''); return; }
+      var e = faltan[i++];
+      apuntaTiempo(e).then(function () { if (e.tiempo) hechas++; else fallos++; $('aTiE').textContent = '⏳ ' + i + ' de ' + faltan.length + '…'; setTimeout(sig, 150); });
+    })();
+  };
 }
