@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi Diario</title>
+<meta name="theme-color" content="#8e1a86">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="estilos.css?v=1">
+</head>
+<body>
+<div id="entrada" class="entrada" style="display:none"></div>
+<div id="candado" class="candado" style="display:none"></div>
+
+<div id="app" class="app" style="display:none">
+  <nav id="menu" class="menu">
+    <div class="marca"><span class="logo">📔</span><span>Mi Diario</span></div>
+    <button class="nuevaG" data-acc="nueva">＋ Nueva entrada</button>
+    <a data-v="linea" class="sel"><i>🗒️</i><span>Línea de tiempo</span></a>
+    <a data-v="calendario"><i>📅</i><span>Calendario</span></a>
+    <a data-v="mapa"><i>🗺️</i><span>Mapa</span></a>
+    <a data-v="fotos"><i>🖼️</i><span>Fotos</span></a>
+    <a data-v="buscar"><i>🔍</i><span>Buscar</span></a>
+    <a data-v="etiquetas"><i>🏷️</i><span>Etiquetas</span></a>
+    <a data-v="estedia"><i>🕰️</i><span>En este día</span></a>
+    <a data-v="ajustes"><i>⚙️</i><span>Ajustes</span></a>
+    <div class="menuPie" id="menuPie"></div>
+  </nav>
+  <main class="principal">
+    <header class="cab">
+      <button class="hamb" id="bMenu" aria-label="Menú">☰</button>
+      <h1 id="titV">Línea de tiempo</h1>
+      <select id="selDiario" title="Diario"></select>
+      <span id="racha" class="racha"></span>
+    </header>
+    <div class="barra" id="barra"></div>
+    <section id="vista" class="vista"></section>
+  </main>
+  <nav class="abajo" id="abajo">
+    <a data-v="linea" class="sel"><i>🗒️</i><span>Diario</span></a>
+    <a data-v="calendario"><i>📅</i><span>Calendario</span></a>
+    <button class="masAbajo" data-acc="nueva" aria-label="Nueva entrada">＋</button>
+    <a data-v="buscar"><i>🔍</i><span>Buscar</span></a>
+    <a data-v="mas"><i>☰</i><span>Más</span></a>
+  </nav>
+</div>
+
+<div id="capa" class="capa" style="display:none"></div>
+<div id="visor" class="visor" style="display:none"></div>
+<div id="toast" class="toast"></div>
+<input type="file" id="fGal" accept="image/*" multiple hidden>
+<input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+
+<script src="supabase.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
