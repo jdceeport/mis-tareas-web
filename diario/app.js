@@ -58,7 +58,7 @@ function limpiaHtml(html) {
   }
   var out = document.createElement('div'), raiz = doc.body.firstChild;
   for (var c = raiz.firstChild; c; c = c.nextSibling) { var x = nodo(c); if (x) out.appendChild(x); }
-  return out.innerHTML.replace(/^(<br>|\s|<div><br><\/div>)+|(<br>|\s|<div><br><\/div>)+$/g, '');
+  return out.innerHTML.replace(/^(<br>|\s|&nbsp;|<(div|p)>(<br>|\s|&nbsp;)*<\/(div|p)>)+|(<br>|\s|&nbsp;|<(div|p)>(<br>|\s|&nbsp;)*<\/(div|p)>)+$/g, '');
 }
 
 /* ===================== entrar ===================== */
@@ -163,7 +163,7 @@ var IO_MINI = ('IntersectionObserver' in window) ? new IntersectionObserver(func
   pideUrls(rutas).then(function () { pend.forEach(pintaFondo); });
 }, { rootMargin: '600px' }) : null;
 function pintaFondo(el) { var u = MINI_LOCAL[el.dataset.fid] || URLS[el.dataset.mini]; if (u) el.style.backgroundImage = 'url("' + u + '")'; }
-function miniHtml(f, cls, extra) { return '<div class="' + cls + '" data-mini="' + esc(f.mini || '') + '" data-fid="' + esc(f.id) + '"' + (extra || '') + '></div>'; }
+function miniHtml(f, cls, extra) { return '<div class="' + cls + (/^video/.test(f.mime || '') ? ' vid' : '') + '" data-mini="' + esc(f.mini || '') + '" data-fid="' + esc(f.id) + '"' + (extra || '') + '></div>'; }
 function activaMinis(raiz) {
   raiz.querySelectorAll('[data-fid]').forEach(function (el) {
     if (MINI_LOCAL[el.dataset.fid] || URLS[el.dataset.mini]) pintaFondo(el);
@@ -925,9 +925,13 @@ function pintaVisor() {
   info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Cargando la foto grande…';
   if (!mini && f.mini) pideUrls([f.mini]).then(function () { if (VIS && VIS.fotos[VIS.i] === f && !img.dataset.g) img.src = URLS[f.mini] || ''; });
   img.dataset.g = '';
-  var yo = f;
+  var yo = f, esVid = /^video\//.test(f.mime || '');
+  var vv = $('visor').querySelector('video'); if (vv) vv.remove();
+  img.style.display = esVid ? 'none' : '';
+  if (esVid) info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Cargando el vídeo…';
   cargaGrande(f).then(function (u) {
     if (!VIS || VIS.fotos[VIS.i] !== yo) return;
+    if (u && esVid) { var v = document.createElement('video'); v.src = u; v.controls = true; v.autoplay = true; v.style.cssText = 'max-width:100vw;max-height:100vh'; $('visor').insertBefore(v, info); info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; return; }
     if (u) { img.src = u; img.dataset.g = '1'; info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; }
     else info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Solo miniatura';
   }).catch(function (er) { if (VIS && VIS.fotos[VIS.i] === yo) info.textContent = 'No he podido traer la foto grande de Drive: ' + (er.message || er); });
@@ -1021,6 +1025,7 @@ function vAjustes() {
     '<label class="fila"><input type="checkbox" id="aOrig"' + (D.config.fotos_original ? ' checked' : '') + '> Guardar las fotos tal cual (si no, las grandes se reducen a 2560 px, que se ven igual de bien y ocupan mucho menos)</label>' +
     '<div class="fila"><button class="btn sec" id="aProbar">Probar la conexión con Drive</button><span id="aProbarR"></span></div></div>' +
     '<div class="panel"><h3>🗑️ Papelera (' + borr.length + ')</h3>' + (borr.length ? '<div id="aPap"></div>' : '<p>Vacía.</p>') + '</div>' +
+    '<div class="panel"><h3>📥 Importar de Diarium</h3><div id="aImp"></div></div>' +
     '<div class="panel"><h3>💾 Copia</h3><p>Descarga todas tus entradas en un archivo (sin las fotos, que ya están en tu Drive).</p><button class="btn sec" id="aExp">Descargar copia (.json)</button></div>' +
     '<div class="panel"><h3>👤 Sesión</h3><div class="fila"><button class="btn sec" id="aSalir">Cerrar sesión</button></div></div>';
   // diarios
@@ -1106,6 +1111,7 @@ function vAjustes() {
       };
     });
   }
+  panelImportar($('aImp'));
   $('aExp').onclick = function () {
     var datos = { exportado: new Date().toISOString(), diarios: D.diarios, entradas: D.entradas.map(function (e) { var c = Object.assign({}, e); delete c._plano; delete c._planoDe; c.fotos = (D.fotos[e.id] || []).map(function (f) { return { drive_id: f.drive_id, nombre: f.nombre }; }); return c; }) };
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], { type: 'application/json' }));
@@ -1115,3 +1121,191 @@ function vAjustes() {
 }
 function htmlATexto(h) { var d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li|h\d)>/gi, '\n'); return (d.textContent || '').replace(/\n+$/, ''); }
 function textoAHtml(t) { return String(t || '').split('\n').map(function (l) { return '<div>' + (esc(l) || '<br>') + '</div>'; }).join(''); }
+
+/* ===================== 📥 Importar de Diarium (exportación .zip en JSON) =====================
+   El .zip trae un Diarium_AAAA-MM-DD_hhmmss.json por entrada ([{date, heading, html, location, tags, weather, rating, attachments}])
+   y las fotos en media/<entrada>/… sin comprimir. Se lee aquí mismo, a trozos (no se sube el .zip a ningún sitio).
+   Se puede parar y volver a empezar: lo ya traído se salta (entradas por origen_id, fotos por nombre). */
+function zipAbrir(file) {
+  function u16(v, o) { return v.getUint16(o, true); } function u32(v, o) { return v.getUint32(o, true); }
+  var cola = Math.min(file.size, 70000);
+  return file.slice(file.size - cola).arrayBuffer().then(function (b) {
+    var v = new DataView(b), p = -1;
+    for (var i = b.byteLength - 22; i >= 0; i--) if (u32(v, i) === 0x06054b50) { p = i; break; }
+    if (p < 0) throw new Error('No parece un .zip');
+    var n = u16(v, p + 10), tam = u32(v, p + 12), ini = u32(v, p + 16);
+    if (ini === 0xFFFFFFFF || n === 0xFFFF) throw new Error('Zip demasiado grande (ZIP64): descomprímelo y vuelve a comprimirlo');
+    return file.slice(ini, ini + tam).arrayBuffer().then(function (cd) {
+      var w = new DataView(cd), q = 0, out = {}, utf = new TextDecoder('utf-8'), lat = new TextDecoder('windows-1252');
+      for (var k = 0; k < n; k++) {
+        if (u32(w, q) !== 0x02014b50) throw new Error('Zip dañado');
+        var fl = u16(w, q + 8), met = u16(w, q + 10), comp = u32(w, q + 20), nl = u16(w, q + 28), el = u16(w, q + 30), cl = u16(w, q + 32), off = u32(w, q + 42);
+        var nom = ((fl & 0x800) ? utf : lat).decode(new Uint8Array(cd, q + 46, nl));
+        out[nom] = { met: met, comp: comp, off: off };
+        q += 46 + nl + el + cl;
+      }
+      return out;
+    });
+  });
+}
+function zipLeer(file, e, tipo) {
+  return file.slice(e.off, e.off + 30).arrayBuffer().then(function (b) {
+    var v = new DataView(b), ini = e.off + 30 + v.getUint16(26, true) + v.getUint16(28, true);
+    var trozo = file.slice(ini, ini + e.comp, tipo || '');
+    if (e.met === 0) return trozo;
+    if (e.met !== 8) throw new Error('Compresión no soportada');
+    return new Response(trozo.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob().then(function (x) { return tipo ? new Blob([x], { type: tipo }) : x; });
+  });
+}
+function fechaDiarium(s) {   // "2004-06-13T17:46:24.1868423" en hora de aquí
+  var m = String(s).match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?/);
+  if (!m) return new Date().toISOString();
+  var d = new Date(2000, +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)); d.setFullYear(+m[1]);
+  return d.toISOString();
+}
+function mimeDe(n) { var x = (n.split('.').pop() || '').toLowerCase(); return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', mp4: 'video/mp4', mov: 'video/quicktime' }[x] || 'application/octet-stream'; }
+var IMP = null;
+function panelImportar(cont) {
+  cont.innerHTML = '<p>Elige el .zip que sacaste de Diarium (Exportar › JSON, con los adjuntos). Se lee en este aparato: las entradas van al diario, las fotos originales a tu Drive y aquí una miniatura. Si se corta, vuelve a elegirlo y sigue donde se quedó.</p>' +
+    '<div class="fila"><input type="file" id="impF" accept=".zip,application/zip"></div><div id="impR"></div>';
+  $('impF').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    var r = $('impR'); r.innerHTML = '<p>⏳ Leyendo el zip…</p>';
+    zipAbrir(f).then(function (ents) {
+      var jsons = Object.keys(ents).filter(function (n) { return /\.json$/i.test(n); });
+      var lista = [], i = 0;
+      function sigue() {
+        var lote = jsons.slice(i, i + 50); i += 50;
+        return Promise.all(lote.map(function (n) { return zipLeer(f, ents[n]).then(function (b) { return b.text(); }).then(function (t) { var j = JSON.parse(t); (Array.isArray(j) ? j : [j]).forEach(function (x, k) { lista.push({ origen_id: n + (k ? '#' + k : ''), d: x }); }); }); }))
+          .then(function () { r.innerHTML = '<p>⏳ Leyendo entradas… ' + Math.min(i, jsons.length) + ' de ' + jsons.length + '</p>'; return i < jsons.length ? sigue() : null; });
+      }
+      return sigue().then(function () {
+        var ya = {}; D.todas.forEach(function (e) { if (e.origen === 'diarium') ya[e.origen_id] = e; });
+        var nuevas = lista.filter(function (x) { return !ya[x.origen_id]; });
+        var adj = 0, faltan = 0, vid = 0;
+        lista.forEach(function (x) { (x.d.attachments || []).forEach(function (a) { adj++; if (!ents[a]) faltan++; if (/^video/.test(mimeDe(a))) vid++; }); });
+        IMP = { file: f, ents: ents, lista: lista, ya: ya };
+        r.innerHTML = '<p><b>' + lista.length.toLocaleString('es-ES') + '</b> entradas (' + (lista.length - nuevas.length).toLocaleString('es-ES') + ' ya traídas) · <b>' + adj.toLocaleString('es-ES') + '</b> adjuntos' + (vid ? ' (' + vid + ' vídeos)' : '') + (faltan ? ' · ⚠️ ' + faltan + ' no están en el zip' : '') + '</p>' +
+          (D.diarios.length > 1 ? '<div class="fila">Al diario: <select id="impD">' + D.diarios.map(function (d) { return '<option value="' + d.id + '">' + esc((d.icono || '') + ' ' + d.nombre) + '</option>'; }).join('') + '</select></div>' : '') +
+          '<div class="fila"><button class="btn" id="impGo">📥 Importar</button><span style="color:var(--suave);font-size:13px">Deja esta pestaña abierta. Con miles de fotos tarda un rato (unos 20-40 min).</span></div><div id="impP"></div>';
+        $('impGo').onclick = function () { this.disabled = true; importar($('impD') ? $('impD').value : (D.diarios[0] && D.diarios[0].id)); };
+      });
+    }).catch(function (e) { r.innerHTML = '<p>⚠️ ' + esc(e.message || e) + '</p>'; });
+  };
+}
+function importar(diarioId) {
+  var I = IMP, P = $('impP'), parar = false, lock = null;
+  try { navigator.wakeLock && navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
+  P.innerHTML = '<div style="background:var(--borde);border-radius:6px;height:10px;margin:10px 0"><div id="impB" style="background:var(--pri);height:10px;border-radius:6px;width:0"></div></div><p id="impT">Empezando…</p><button class="btn sec" id="impStop">⏸ Parar</button>';
+  $('impStop').onclick = function () { parar = true; this.disabled = true; $('impT').textContent = 'Parando al terminar el trozo que está en marcha…'; };
+  function txt(t, frac) { if ($('impT')) $('impT').textContent = t; if (frac != null && $('impB')) $('impB').style.width = Math.round(frac * 100) + '%'; }
+  // 1) entradas
+  var nuevas = I.lista.filter(function (x) { return !I.ya[x.origen_id]; }).map(function (x) {
+    var d = x.d, texto = limpiaHtml(d.html || '');
+    if (texto.replace(/<[^>]+>|&nbsp;|\s/g, '') === '') texto = '';
+    if (d.weather) texto += '<div>🌡️ ' + esc(d.weather) + '</div>';
+    var loc = Array.isArray(d.location) && d.location.length === 2 ? d.location : null, f = fechaDiarium(d.date);
+    return { id: uuid(), diario_id: diarioId, fecha: f, titulo: String(d.heading || '').trim(), texto: texto, etiquetas: (d.tags || []).map(String), lugar: '', lat: loc ? +loc[0] : null, lng: loc ? +loc[1] : null,
+      animo: null, favorita: Number(d.rating) >= 5, origen: 'diarium', origen_id: x.origen_id, creada: f, editada: new Date().toISOString() };
+  });
+  var hechas = 0;
+  function lotesEntradas() {
+    if (!nuevas.length) return Promise.resolve();
+    var lote = nuevas.splice(0, 200);
+    return SBC.from('diario_entradas').insert(lote).then(function (r) {
+      if (r.error) throw new Error('Entradas: ' + r.error.message);
+      lote.forEach(function (e) { D.todas.push(e); D.entradas.push(e); D.porId[e.id] = e; I.ya[e.origen_id] = e; });
+      hechas += lote.length; txt('📝 Entradas: ' + hechas + ' de ' + (hechas + nuevas.length), 0.05 * hechas / (hechas + nuevas.length));
+      return lotesEntradas();
+    });
+  }
+  // 2) fotos y vídeos
+  var trabajo = [];
+  function prepara() {
+    I.lista.forEach(function (x) {
+      var e = I.ya[x.origen_id]; if (!e) return;
+      var tienen = {}; (D.fotos[e.id] || []).forEach(function (f) { tienen[f.nombre] = 1; });
+      (x.d.attachments || []).forEach(function (a, k) { if (I.ents[a] && !tienen[a]) trabajo.push({ e: e, ruta: a, orden: k }); });
+    });
+  }
+  var total = 0, subidas = 0, errores = 0, ultimoErr = '';
+  function trozo() {
+    var t = [], bytes = 0;
+    while (trabajo.length && t.length < 12 && bytes < 2500000) { var w = trabajo.shift(); t.push(w); bytes += I.ents[w.ruta].comp; }
+    return t;
+  }
+  function hazTrozo(t) {
+    return Promise.all(t.map(function (w) {
+      w.mime = mimeDe(w.ruta); w.id = uuid(); w.anio = new Date(w.e.fecha).getFullYear();
+      return zipLeer(I.file, I.ents[w.ruta], w.mime).then(function (b) {
+        w.blob = b;
+        if (!/^image\//.test(w.mime)) return;
+        return cargaImagen(b).then(function (img) { w.ancho = img.width; w.alto = img.height; return aJpeg(img, 360, 0.72); }).then(function (m) {
+          w.mini = w.anio + '/' + w.e.id + '/' + w.id + '.jpg';
+          return SBC.storage.from(BUCKET).upload(w.mini, m.blob, { contentType: 'image/jpeg', upsert: true }).then(function (u) { if (u.error) throw new Error('Miniatura: ' + u.error.message); MINI_LOCAL[w.id] = URL.createObjectURL(m.blob); });
+        }).catch(function (er) { if (/Miniatura/.test(er.message)) throw er; w.mini = null; });   // imagen que el navegador no sabe abrir: se guarda igual, sin miniatura
+      }).then(function () { return aBase64(w.blob); }).then(function (b64) { w.b64 = b64; });
+    })).then(function () {
+      var intento = 0;
+      function sube() {
+        return ayudante(t.map(function (w) { return { accion: 'diarioSubir', id: w.id, nombre: w.ruta.split('/').pop(), mime: w.mime, anio: w.anio, datos: w.b64 }; })).catch(function (er) {
+          if (++intento > 3) throw er;
+          return new Promise(function (ok) { setTimeout(ok, 4000 * intento); }).then(sube);
+        });
+      }
+      return sube();
+    }).then(function (res) {
+      var porId = {}; res.forEach(function (x) { if (x && x.id) porId[x.id] = x; });
+      var filas = t.filter(function (w) { return porId[w.id] && porId[w.id].drive_id; }).map(function (w) {
+        return { id: w.id, entrada_id: w.e.id, drive_id: porId[w.id].drive_id, mini: w.mini, nombre: w.ruta, mime: w.mime, ancho: w.ancho || null, alto: w.alto || null, tam: w.blob.size, orden: w.orden };
+      });
+      t.forEach(function (w) { if (!porId[w.id] || !porId[w.id].drive_id) { errores++; ultimoErr = (porId[w.id] && porId[w.id].error) || 'sin respuesta'; } w.blob = w.b64 = null; });
+      if (!filas.length) return;
+      return SBC.from('diario_fotos').insert(filas).then(function (r) {
+        if (r.error) throw new Error('Fotos: ' + r.error.message);
+        filas.forEach(function (f) { (D.fotos[f.entrada_id] = D.fotos[f.entrada_id] || []).push(f); D.fotos[f.entrada_id].sort(function (a, b) { return a.orden - b.orden; }); });
+        subidas += filas.length;
+      });
+    });
+  }
+  var ini = 0;
+  function obrero() {
+    if (parar || !trabajo.length) return Promise.resolve();
+    var t = trozo();
+    return hazTrozo(t).then(function () {
+      var hecho = subidas + errores, seg = (Date.now() - ini) / 1000, quedan = total - hecho;
+      var min = hecho ? Math.ceil(quedan * seg / hecho / 60) : 0;
+      txt('🖼️ Fotos a Drive: ' + subidas.toLocaleString('es-ES') + ' de ' + total.toLocaleString('es-ES') + (errores ? ' · ⚠️ ' + errores + ' fallidas' : '') + (hecho > 20 && quedan ? ' · quedan unos ' + min + ' min' : ''), 0.05 + 0.95 * hecho / total);
+      return obrero();
+    });
+  }
+  // 3) nombre del sitio para las entradas con GPS (OpenStreetMap, 1 por segundo, sin repetir sitios)
+  function lugares() {
+    var cache = {}, ls = D.entradas.filter(function (e) { return e.origen === 'diarium' && e.lat != null && !e.lugar; });
+    var i = 0;
+    function uno() {
+      if (parar || i >= ls.length) return Promise.resolve();
+      var e = ls[i++], k = e.lat.toFixed(3) + ',' + e.lng.toFixed(3);
+      var p = cache[k] ? Promise.resolve(cache[k]) : new Promise(function (ok) { setTimeout(ok, 1100); }).then(function () {
+        return fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=es&lat=' + e.lat + '&lon=' + e.lng).then(function (r) { return r.json(); }).then(function (j) {
+          var a = j.address || {}, nom = j.name || a.amenity || a.shop || a.tourism || '', sitio = a.village || a.town || a.city || a.municipality || '';
+          return (cache[k] = [nom, sitio].filter(Boolean).join(', ') || '');
+        }).catch(function () { return ''; });
+      });
+      return p.then(function (l) { if (!l) return; e.lugar = l; return SBC.from('diario_entradas').update({ lugar: l }).eq('id', e.id); }).then(uno);
+    }
+    return uno();
+  }
+  lotesEntradas().then(function () {
+    prepara(); total = trabajo.length; ini = Date.now();
+    txt('🖼️ Fotos a Drive: 0 de ' + total.toLocaleString('es-ES'), 0.05);
+    return Promise.all([obrero(), obrero(), lugares()]);
+  }).then(function () {
+    txt((parar ? '⏸ Parado. ' : '✅ Terminado. ') + subidas.toLocaleString('es-ES') + ' fotos subidas' + (errores ? ', ' + errores + ' fallidas (vuelve a elegir el zip para reintentarlas; último error: ' + ultimoErr + ')' : '') + '.', parar ? null : 1);
+    if ($('impStop')) $('impStop').remove();
+    pintaRacha();
+  }).catch(function (er) {
+    txt('⚠️ Se ha parado: ' + (er.message || er) + '. Vuelve a elegir el zip para seguir donde se quedó.');
+    if ($('impStop')) $('impStop').remove();
+  }).then(function () { try { lock && lock.release(); } catch (e) {} });
+}

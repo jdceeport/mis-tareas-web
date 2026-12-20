@@ -243,3 +243,8 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
   .calCab b { min-width: 150px; font-size: 17px; }
   .celda .n { font-size: 12px; }
 }
+
+/* vídeos y adjuntos sin miniatura */
+:not(.f)[data-mini=""] { display: flex; align-items: center; justify-content: center; background-color: #3a2a3a !important; }
+:not(.f)[data-mini=""]::after { content: "🖼️"; font-size: 28px; }
+.vid[data-mini=""]::after { content: "🎬"; }
