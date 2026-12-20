@@ -8045,7 +8045,7 @@ function pasarAlDiario(t) {
   var q = { nueva: '1', titulo: tit, fecha: fecha, hora: hora, texto: texto, lugar: lugar, tarea: t.id, num: String(t.num || '') };
   if (ub) { q.lat = ub[0]; q.lng = ub[1]; }
   var nodo = nodoDe(t.lista); if (nodo && t.tipo === 'ficha') q.etiqueta = String(nodo.nombre || '').replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/, '').trim().toLowerCase();
-  var url = 'https://jdceeport.github.io/mis-tareas-web/diario/?' + Object.keys(q).filter(function (k) { return q[k] !== '' && q[k] != null; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  var url = 'https://jdceeport.github.io/mi-diario/?' + Object.keys(q).filter(function (k) { return q[k] !== '' && q[k] != null; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
   window.open(url, '_blank', 'noopener');
 }
 function leeEd() {
