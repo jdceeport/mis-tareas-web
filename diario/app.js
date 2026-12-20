@@ -268,7 +268,12 @@ function listaEntradas(cont, lista, conMes, marcas) {
     var cm = cont.querySelector('.cargaMas');
     if (cm && 'IntersectionObserver' in window) { var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); trozo(); } }, { rootMargin: '800px' }); io.observe(cm); }
   }
-  cont.onclick = function (ev) { var t = ev.target.closest('.ent'); if (t) leer(t.dataset.id); };
+  cont.onclick = function (ev) {
+    var t = ev.target.closest('.ent'); if (!t) return;
+    // Tocar la foto de la tarjeta abre directamente el visor a pantalla completa (← → para pasar fotos)
+    if (ev.target.closest('.mini')) { var fs = D.fotos[t.dataset.id] || []; if (fs.length) { abrirVisor(fs, 0, t.dataset.id); return; } }
+    leer(t.dataset.id);
+  };
   cont._hasta = function (clave) {   // pinta hasta llegar a una fecha (para «Saltar al día»)
     while (i < lista.length && claveDia(lista[i - 1] ? lista[i - 1].fecha : lista[0].fecha) > clave) trozo();
   };
