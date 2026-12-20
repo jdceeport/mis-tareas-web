@@ -192,7 +192,9 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 
 /* Visor de fotos */
 .visor { position: fixed; inset: 0; background: #000e; z-index: 40; display: flex; align-items: center; justify-content: center; }
-.visor img { max-width: 100vw; max-height: 100vh; object-fit: contain; }
+.visor { overflow: hidden; }
+.visor img { max-width: 100vw; max-height: 100vh; object-fit: contain; touch-action: none; user-select: none; will-change: transform; }
+.visor .info[data-z]::after { content: " · 🔍 " attr(data-z); }
 .visor button { position: absolute; background: #ffffff22; border: 0; color: #fff; font-size: 26px; width: 48px; height: 48px; border-radius: 50%; }
 .visor .cerrar { top: 14px; right: 14px; }
 .visor .ant { left: 14px; top: 50%; }

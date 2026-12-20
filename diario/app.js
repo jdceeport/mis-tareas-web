@@ -185,7 +185,7 @@ function montar() {
   document.addEventListener('keydown', function (ev) {
     var enCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
     if ($('visor').style.display !== 'none') {
-      if (ev.key === 'Escape') cerrarVisor(); else if (ev.key === 'ArrowLeft') pasoVisor(-1); else if (ev.key === 'ArrowRight') pasoVisor(1);
+      if (ev.key === 'Escape') cerrarVisor(); else if (ev.key === 'ArrowLeft') pasoVisor(-1); else if (ev.key === 'ArrowRight') pasoVisor(1); else if (VIS && VIS.z && (ev.key === '+' || ev.key === '=')) VIS.z.poner(VIS.z.s * 1.25, VIS.z.x, VIS.z.y); else if (VIS && VIS.z && ev.key === '-') VIS.z.poner(VIS.z.s * 0.8, VIS.z.x, VIS.z.y); else if (VIS && VIS.z && ev.key === '0') VIS.z.poner(1);
       return;
     }
     if (E && (ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); guardar(true); return; }
@@ -514,7 +514,15 @@ function leer(id) {
     '<div class="diaDe" id="mismoDia"></div></div></div></div>');
   var c = $('capa');
   activaMinis(c);
-  if (fs.length === 1) cargaGrande(fs[0]).then(function (u) { var el = c.querySelector('.fotosL div'); if (u && el) el.style.backgroundImage = 'url("' + u + '")'; }).catch(function () {});
+  // Cambia las miniaturas por la foto buena de Drive, una tras otra (máx. 12) mientras la entrada siga abierta
+  var cajas = Array.prototype.slice.call(c.querySelectorAll('.fotosL div')).filter(function (el) { return !el.classList.contains('vid'); }).slice(0, 12);
+  cajas.reduce(function (p, el) {
+    return p.then(function () {
+      if (!document.body.contains(el)) return;
+      var f = fs[+el.dataset.i];
+      return cargaGrande(f).then(function (u) { if (u) el.style.backgroundImage = 'url("' + u + '")'; }, function () {});
+    });
+  }, Promise.resolve());
   c.querySelectorAll('.fotosL div').forEach(function (el) { el.onclick = function () { abrirVisor(fs, +el.dataset.i, id); }; });
   c.querySelectorAll('[data-t]').forEach(function (el) { el.onclick = function () { cerrarCapa(); D.etq = el.dataset.t; ir('linea'); }; });
   c.querySelectorAll('[data-p]').forEach(function (el) { el.onclick = function () { cerrarCapa(); D.persona = el.dataset.p; ir('personas'); }; });
@@ -939,7 +947,8 @@ function abrirVisor(fotos, i, entradaId) {
   v.querySelector('.cerrar').onclick = cerrarVisor;
   if (fotos.length > 1) { v.querySelector('.ant').onclick = function () { pasoVisor(-1); }; v.querySelector('.sig').onclick = function () { pasoVisor(1); }; }
   v.onclick = function (ev) { if (ev.target === v) cerrarVisor(); };
-  var tx = 0; v.ontouchstart = function (ev) { tx = ev.touches[0].clientX; }; v.ontouchend = function (ev) { var dx = ev.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) pasoVisor(dx < 0 ? 1 : -1); };
+  var tx = 0, dedos = false; v.ontouchstart = function (ev) { tx = ev.touches[0].clientX; dedos = ev.touches.length > 1; }; v.ontouchend = function (ev) { if (dedos || (VIS && VIS.z && VIS.z.s > 1)) { if (!ev.touches.length) dedos = false; return; } var dx = ev.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) pasoVisor(dx < 0 ? 1 : -1); };
+  zoomVisor($('vImg'));
   pintaVisor();
 }
 function pintaVisor() {
@@ -947,7 +956,7 @@ function pintaVisor() {
   var mini = fondoDe(f); img.src = mini || '';
   info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Cargando la foto grande…';
   if (!mini && f.mini) pideUrls([f.mini]).then(function () { if (VIS && VIS.fotos[VIS.i] === f && !img.dataset.g) img.src = URLS[f.mini] || ''; });
-  img.dataset.g = '';
+  img.dataset.g = ''; if (VIS.z) VIS.z.poner(1, 0, 0);
   var yo = f, esVid = /^video\//.test(f.mime || '');
   var vv = $('visor').querySelector('video'); if (vv) vv.remove();
   img.style.display = esVid ? 'none' : '';
@@ -958,6 +967,55 @@ function pintaVisor() {
     if (u) { img.src = u; img.dataset.g = '1'; info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; }
     else info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Solo miniatura';
   }).catch(function (er) { if (VIS && VIS.fotos[VIS.i] === yo) info.textContent = 'No he podido traer la foto grande de Drive: ' + (er.message || er); });
+}
+/* 🔍 Zoom en el visor: rueda del ratón, doble clic / doble toque, pellizcar con dos dedos y arrastrar para moverse */
+function zoomVisor(img) {
+  var z = VIS.z = { s: 1, x: 0, y: 0 };
+  var info = function () { var el = $('vInfo'); if (!el) return; if (z.s > 1) el.dataset.z = Math.round(z.s * 100) + ' %'; else delete el.dataset.z; };
+  z.poner = function (s, x, y) {
+    s = Math.max(1, Math.min(8, s));
+    if (s === 1) { x = 0; y = 0; }
+    else { var mx = img.offsetWidth * (s - 1) / 2, my = img.offsetHeight * (s - 1) / 2; x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); }
+    z.s = s; z.x = x; z.y = y;
+    img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+    img.style.cursor = s > 1 ? 'grab' : 'zoom-in';
+    var v = $('visor'); if (v) v.classList.toggle('conZoom', s > 1);
+    info();
+  };
+  // zoom hacia el punto (cx, cy) de la pantalla
+  function hacia(s2, cx, cy) {
+    var r = img.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2, k = Math.max(1, Math.min(8, s2)) / z.s;
+    z.poner(z.s * k, z.x - (cx - ox) * (k - 1), z.y - (cy - oy) * (k - 1));
+  }
+  img.style.transition = 'transform .12s'; img.style.cursor = 'zoom-in'; img.draggable = false;
+  img.addEventListener('wheel', function (ev) { ev.preventDefault(); hacia(z.s * (ev.deltaY < 0 ? 1.25 : 0.8), ev.clientX, ev.clientY); }, { passive: false });
+  img.addEventListener('dblclick', function (ev) { if (z.s > 1) z.poner(1); else hacia(2.5, ev.clientX, ev.clientY); });
+  var arr = null;
+  img.addEventListener('mousedown', function (ev) { if (z.s <= 1) return; ev.preventDefault(); arr = { x: ev.clientX - z.x, y: ev.clientY - z.y }; img.style.transition = 'none'; img.style.cursor = 'grabbing'; });
+  window.addEventListener('mousemove', function (ev) { if (arr && VIS) z.poner(z.s, ev.clientX - arr.x, ev.clientY - arr.y); });
+  window.addEventListener('mouseup', function () { if (arr) { arr = null; img.style.transition = 'transform .12s'; img.style.cursor = z.s > 1 ? 'grab' : 'zoom-in'; } });
+  // táctil
+  var t = null, ultimoToque = 0;
+  function dist(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+  img.addEventListener('touchstart', function (ev) {
+    img.style.transition = 'none';
+    if (ev.touches.length === 2) { var a = ev.touches[0], b = ev.touches[1]; t = { d: dist(a, b), s: z.s, cx: (a.clientX + b.clientX) / 2, cy: (a.clientY + b.clientY) / 2, x: z.x, y: z.y }; }
+    else if (ev.touches.length === 1) {
+      var ahora = Date.now(), p = ev.touches[0];
+      if (ahora - ultimoToque < 300) { img.style.transition = 'transform .12s'; if (z.s > 1) z.poner(1); else hacia(2.5, p.clientX, p.clientY); ultimoToque = 0; t = null; ev.preventDefault(); return; }
+      ultimoToque = ahora;
+      t = z.s > 1 ? { px: p.clientX - z.x, py: p.clientY - z.y } : null;
+    }
+  }, { passive: false });
+  img.addEventListener('touchmove', function (ev) {
+    if (!t) return;
+    if (ev.touches.length === 2 && t.d) {
+      ev.preventDefault();
+      var a = ev.touches[0], b = ev.touches[1], s2 = Math.max(1, Math.min(8, t.s * dist(a, b) / t.d)), cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
+      var k = s2 / t.s; z.poner(s2, t.x * k + (cx - t.cx), t.y * k + (cy - t.cy));
+    } else if (ev.touches.length === 1 && t.px != null) { ev.preventDefault(); var p = ev.touches[0]; z.poner(z.s, p.clientX - t.px, p.clientY - t.py); }
+  }, { passive: false });
+  img.addEventListener('touchend', function (ev) { if (!ev.touches.length) { t = null; img.style.transition = 'transform .12s'; } else if (ev.touches.length === 1 && z.s > 1) { var p = ev.touches[0]; t = { px: p.clientX - z.x, py: p.clientY - z.y }; } });
 }
 function pasoVisor(n) { if (!VIS) return; VIS.i = (VIS.i + n + VIS.fotos.length) % VIS.fotos.length; pintaVisor(); }
 function cerrarVisor() { $('visor').style.display = 'none'; $('visor').innerHTML = ''; VIS = null; }
