@@ -920,8 +920,15 @@ function ayudante(acciones) {
 }
 function aBase64(blob) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = ko; r.readAsDataURL(blob); }); }
 var GRANDES = {};
+var EN_CAMINO = {};   // la misma foto pedida dos veces a la vez → una sola petición
 function cargaGrande(f) {
   if (GRANDES[f.id]) return Promise.resolve(GRANDES[f.id]);
+  if (EN_CAMINO[f.id]) return EN_CAMINO[f.id];
+  var p = cargaGrande_(f); EN_CAMINO[f.id] = p;
+  p.then(function () { delete EN_CAMINO[f.id]; }, function () { delete EN_CAMINO[f.id]; });
+  return p;
+}
+function cargaGrande_(f) {
   if (f._grande) return Promise.resolve(GRANDES[f.id] = URL.createObjectURL(f._grande));
   return pendientes('get', f.id).then(function (p) {
     if (p && p.blob) return (GRANDES[f.id] = URL.createObjectURL(p.blob));
@@ -958,7 +965,10 @@ function abrirVisor(fotos, i, entradaId) {
 }
 function pintaVisor() {
   var f = VIS.fotos[VIS.i], img = $('vImg'), info = $('vInfo');
-  var mini = fondoDe(f); img.src = mini || '';
+  // Se pinta ya a su tamaño final (la miniatura estirada) y se cambia por la buena en cuanto llega
+  var mini = GRANDES[f.id] || fondoDe(f); img.src = mini || '';
+  if (f.ancho && f.alto) { var k = Math.min(innerWidth / f.ancho, innerHeight / f.alto); img.style.width = Math.round(f.ancho * k) + 'px'; img.style.height = Math.round(f.alto * k) + 'px'; }
+  else { img.style.width = ''; img.style.height = ''; }
   info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Cargando la foto grande…';
   if (!mini && f.mini) pideUrls([f.mini]).then(function () { if (VIS && VIS.fotos[VIS.i] === f && !img.dataset.g) img.src = URLS[f.mini] || ''; });
   img.dataset.g = ''; if (VIS.z) VIS.z.poner(1, 0, 0);
@@ -969,7 +979,7 @@ function pintaVisor() {
   cargaGrande(f).then(function (u) {
     if (!VIS || VIS.fotos[VIS.i] !== yo) return;
     if (u && esVid) { var v = document.createElement('video'); v.src = u; v.controls = true; v.autoplay = true; v.style.cssText = 'max-width:100vw;max-height:100vh'; $('visor').insertBefore(v, info); info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; return; }
-    if (u) { img.src = u; img.dataset.g = '1'; info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; }
+    if (u) { img.src = u; img.dataset.g = '1'; info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : ''; precargaVecinas(); }
     else info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Solo miniatura';
   }).catch(function (er) { if (VIS && VIS.fotos[VIS.i] === yo) info.textContent = 'No he podido traer la foto grande de Drive: ' + (er.message || er); });
 }
@@ -1022,6 +1032,24 @@ function zoomVisor(img) {
   }, { passive: false });
   img.addEventListener('touchend', function (ev) { if (!ev.touches.length) { t = null; img.style.transition = 'transform .12s'; } else if (ev.touches.length === 1 && z.s > 1) { var p = ev.touches[0]; t = { px: p.clientX - z.x, py: p.clientY - z.y }; } });
 }
+/* Mientras miras una foto, trae ya la siguiente y la anterior para que pasen al momento */
+function precargaVecinas() {
+  if (!VIS || VIS.fotos.length < 2) return;
+  var n = VIS.fotos.length, sig = VIS.fotos[(VIS.i + 1) % n], ant = VIS.fotos[(VIS.i - 1 + n) % n];
+  [sig, ant].filter(function (f) { return f && !GRANDES[f.id] && !/^video/.test(f.mime || ''); }).reduce(function (p, f) { return p.then(function () { return cargaGrande(f).catch(function () {}); }); }, Promise.resolve());
+}
+/* En el PC, al pasar el ratón por encima de una foto se empieza a traer la grande (así al pinchar ya está) */
+var PRECARGA_T = null;
+document.addEventListener('mouseover', function (ev) {
+  var el = ev.target.closest && ev.target.closest('.ent .mini, .galeria .g, .fotosL [data-fid]');
+  clearTimeout(PRECARGA_T); if (!el) return;
+  PRECARGA_T = setTimeout(function () {
+    var ent = el.closest('.ent'), eid = ent ? ent.dataset.id : el.dataset.e, fs = eid ? D.fotos[eid] || [] : [];
+    var f = fs.filter(function (x) { return x.id === el.dataset.fid; })[0] || fs[0];
+    if (!f && E) f = (E.fotos || []).filter(function (x) { return x.id === el.dataset.fid; })[0];
+    if (f && !GRANDES[f.id] && !/^video/.test(f.mime || '')) cargaGrande(f).catch(function () {});
+  }, 250);
+});
 function pasoVisor(n) { if (!VIS) return; VIS.i = (VIS.i + n + VIS.fotos.length) % VIS.fotos.length; pintaVisor(); }
 function cerrarVisor() { $('visor').style.display = 'none'; $('visor').innerHTML = ''; VIS = null; }
 
