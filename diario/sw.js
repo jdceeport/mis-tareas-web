@@ -1,6 +1,6 @@
 /* 📲 Mi Diario guardada en el dispositivo: la página se abre al momento desde la copia y, a la vez,
    se pide la versión nueva a GitHub Pages. Los datos (Supabase) y las fotos nunca pasan por aquí. */
-var CACHE = 'mi-diario-v3';
+var CACHE = 'mi-diario-v4';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {

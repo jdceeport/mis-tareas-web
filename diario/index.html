@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="estilos.css?v=3">
+<link rel="stylesheet" href="estilos.css?v=4">
 </head>
 <body>
 <div id="entrada" class="entrada" style="display:none"></div>
@@ -26,6 +26,9 @@
     <a data-v="buscar"><i>🔍</i><span>Buscar</span></a>
     <a data-v="etiquetas"><i>🏷️</i><span>Etiquetas</span></a>
     <a data-v="estedia"><i>🕰️</i><span>En este día</span></a>
+    <a data-v="personas"><i>👥</i><span>Personas</span></a>
+    <a data-v="viajes"><i>🧳</i><span>Viajes</span></a>
+    <a data-v="resumen"><i>📊</i><span>Resumen</span></a>
     <a data-v="ajustes"><i>⚙️</i><span>Ajustes</span></a>
     <div class="menuPie" id="menuPie"></div>
   </nav>
@@ -51,10 +54,13 @@
 <div id="capa" class="capa" style="display:none"></div>
 <div id="visor" class="visor" style="display:none"></div>
 <div id="toast" class="toast"></div>
+<div id="libro" class="libro" style="display:none"></div>
+<input type="file" id="fLote" accept="image/*" multiple hidden>
 <input type="file" id="fGal" accept="image/*" multiple hidden>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
 
 <script src="supabase.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
+<script src="extras.js?v=4"></script>
 </body>
 </html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Mi Diario</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --pri: #8e1a86; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f0ee; color: #222; font-family: Georgia, 'Times New Roman', serif; }
+  header { background: var(--pri); color: #fff; padding: 12px 18px; font-family: system-ui, sans-serif; font-weight: 600; }
+  main { max-width: 760px; margin: 20px auto; background: #fff; border-radius: 14px; padding: 28px 34px; box-shadow: 0 2px 14px #0001; }
+  .fecha { font-family: system-ui, sans-serif; font-size: 13px; color: #777; text-transform: uppercase; letter-spacing: .04em; }
+  h1 { font-size: 26px; margin: 8px 0 14px; }
+  .tx { font-size: 17px; line-height: 1.65; }
+  .tx img { max-width: 100%; }
+  .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 18px; }
+  .fotos img { width: 100%; border-radius: 8px; cursor: zoom-in; }
+  .fotos img.uno { grid-column: 1 / -1; }
+  .msg { text-align: center; padding: 60px 20px; font-family: system-ui, sans-serif; color: #777; }
+  #grande { position: fixed; inset: 0; background: #000e; display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+  #grande img { max-width: 96vw; max-height: 94vh; }
+  @media (max-width: 600px) { main { margin: 0; border-radius: 0; padding: 20px 18px; } }
+</style>
+</head>
+<body>
+<header>📔 Mi Diario</header>
+<main id="m"><div class="msg">Cargando…</div></main>
+<div id="grande"><img alt=""></div>
+<script>
+'use strict';
+(function () {
+  var BASE = 'https://dpfmkwdoyoqyiiuvbubk.supabase.co/storage/v1/object/public/diario-compartido/';
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  var SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  var m = document.getElementById('m');
+  var tok = (location.hash || '').slice(1) || new URLSearchParams(location.search).get('c') || '';
+  function aviso(t) { m.innerHTML = ''; var d = document.createElement('div'); d.className = 'msg'; d.textContent = t; m.appendChild(d); }
+  if (!/^[0-9a-f]{20,64}$/.test(tok)) { aviso('Este enlace no es válido.'); return; }
+  function limpio(html) {
+    var doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
+    doc.querySelectorAll('script,style,iframe,object,embed,form,input,button,link,meta').forEach(function (n) { n.remove(); });
+    doc.querySelectorAll('*').forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        var k = a.name.toLowerCase();
+        if (k.indexOf('on') === 0 || k === 'style' || ((k === 'href' || k === 'src') && !/^https:\/\//i.test(a.value))) n.removeAttribute(a.name);
+      });
+      if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
+    });
+    return doc.body.firstChild;
+  }
+  fetch(BASE + tok + '/entrada.json', { cache: 'no-cache' }).then(function (r) {
+    if (!r.ok) throw new Error(r.status === 400 || r.status === 404 ? 'no' : 'red');
+    return r.json();
+  }).then(function (e) {
+    m.innerHTML = '';
+    var d = new Date(e.fecha), f = document.createElement('div');
+    f.className = 'fecha';
+    f.textContent = SEM[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear() + (e.lugar ? ' · 📍 ' + e.lugar : '');
+    m.appendChild(f);
+    if (e.titulo) { var h = document.createElement('h1'); h.textContent = e.titulo; m.appendChild(h); document.title = e.titulo + ' · Mi Diario'; }
+    var tx = document.createElement('div'); tx.className = 'tx'; var c = limpio(e.texto); if (c) tx.appendChild(c); m.appendChild(tx);
+    if ((e.fotos || []).length) {
+      var g = document.createElement('div'); g.className = 'fotos';
+      e.fotos.forEach(function (n) {
+        if (!/^[0-9]+\.jpg$/.test(n)) return;
+        var im = document.createElement('img'); im.loading = 'lazy'; im.alt = ''; im.src = BASE + tok + '/' + n;
+        if (e.fotos.length === 1) im.className = 'uno';
+        im.addEventListener('click', function () { var G = document.getElementById('grande'); G.firstChild.src = im.src; G.style.display = 'flex'; });
+        g.appendChild(im);
+      });
+      m.appendChild(g);
+    }
+  }).catch(function (er) { aviso(er.message === 'no' ? 'Esta entrada ya no está compartida.' : 'No se ha podido cargar. Prueba otra vez en un momento.'); });
+  document.getElementById('grande').addEventListener('click', function () { this.style.display = 'none'; });
+})();
+</script>
+</body>
+</html>

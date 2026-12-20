@@ -113,7 +113,8 @@ function todo_(tabla, sel, orden) {
   return pag(0);
 }
 function cargar() {
-  return Promise.all([todo_('diario_diarios'), todo_('diario_entradas', '*', 'fecha'), todo_('diario_fotos', 'id,entrada_id,drive_id,mini,nombre,mime,ancho,alto,orden'), todo_('diario_config')]).then(function (r) {
+  return Promise.all([todo_('diario_diarios'), todo_('diario_entradas', '*', 'fecha'), todo_('diario_fotos', 'id,entrada_id,drive_id,mini,nombre,mime,ancho,alto,orden'), todo_('diario_config'), todo_('diario_viajes')]).then(function (r) {
+    D.viajes = (r[4] || []).sort(function (a, b) { return String(b.desde || '').localeCompare(String(a.desde || '')); });
     D.diarios = r[0].sort(function (a, b) { return (a.orden || 0) - (b.orden || 0); });
     D.todas = r[1];
     D.entradas = r[1].filter(function (e) { return !e.borrada; });
@@ -172,7 +173,7 @@ function activaMinis(raiz) {
 }
 
 /* ===================== estructura y navegación ===================== */
-var TITULOS = { linea: 'Línea de tiempo', calendario: 'Calendario', mapa: 'Mapa', fotos: 'Fotos', buscar: 'Buscar', etiquetas: 'Etiquetas', estedia: 'En este día', ajustes: 'Ajustes' };
+var TITULOS = { linea: 'Línea de tiempo', calendario: 'Calendario', mapa: 'Mapa', fotos: 'Fotos', buscar: 'Buscar', etiquetas: 'Etiquetas', estedia: 'En este día', personas: 'Personas', viajes: 'Viajes', resumen: 'Resumen', ajustes: 'Ajustes' };
 function montar() {
   document.querySelectorAll('[data-v]').forEach(function (a) {
     a.onclick = function () { if (a.dataset.v === 'mas') { $('menu').classList.toggle('abierto'); return; } $('menu').classList.remove('abierto'); D.etq = ''; ir(a.dataset.v); };
@@ -214,12 +215,12 @@ function pintaSelDiario() {
 function ir(v, mismo) {
   if (!TITULOS[v]) v = 'linea';
   D.vista = v;
-  document.querySelectorAll('[data-v]').forEach(function (a) { a.classList.toggle('sel', a.dataset.v === v || (a.dataset.v === 'mas' && /^(mapa|fotos|etiquetas|estedia|ajustes)$/.test(v))); });
+  document.querySelectorAll('[data-v]').forEach(function (a) { a.classList.toggle('sel', a.dataset.v === v || (a.dataset.v === 'mas' && /^(mapa|fotos|etiquetas|estedia|personas|viajes|resumen|ajustes)$/.test(v))); });
   $('titV').textContent = TITULOS[v];
   $('barra').innerHTML = '';
   var vista = $('vista'); vista.innerHTML = '';
   if (!mismo) window.scrollTo(0, 0);
-  ({ linea: vLinea, calendario: vCalendario, mapa: vMapa, fotos: vFotos, buscar: vBuscar, etiquetas: vEtiquetas, estedia: vEsteDia, ajustes: vAjustes })[v]();
+  ({ linea: vLinea, calendario: vCalendario, mapa: vMapa, fotos: vFotos, buscar: vBuscar, etiquetas: vEtiquetas, estedia: vEsteDia, personas: vPersonas, viajes: vViajes, resumen: vResumen, ajustes: vAjustes })[v]();
   pintaRacha();
 }
 function pintaRacha() {
@@ -242,6 +243,8 @@ function tarjeta(e, marcas) {
   if (e.favorita) meta.push('⭐');
   if (e.animo) meta.push(ANIMOS[e.animo - 1]);
   if (e.lugar) meta.push('📍 ' + esc(e.lugar));
+  (e.personas || []).forEach(function (x) { meta.push('👤 ' + esc(x)); });
+  if (e.viaje_id) { var vj = viajeDe(e.viaje_id); if (vj) meta.push('🧳 ' + esc(vj.nombre)); }
   (e.etiquetas || []).forEach(function (x) { meta.push('<span class="chip">' + esc(x) + '</span>'); });
   if (D.diarios.length > 1 && !D.diario && D.diarios[0] && e.diario_id !== D.diarios[0].id) { var di = diarioDe(e.diario_id); if (di) meta.push(esc(di.icono || '📔') + ' ' + esc(di.nombre)); }
   var mk = marcas || esc;
@@ -280,7 +283,13 @@ function bannerPendientes(cont) {
 }
 function vLinea() {
   var v = $('vista');
-  $('barra').innerHTML = '<label>📅 Saltar al día <input type="date" id="saltar"></label><span class="esp"></span>' + (D.etq ? '<button id="qEtq">🏷️ ' + esc(D.etq) + ' ✕</button>' : '');
+  $('barra').innerHTML = '<label>📅 <span class="solopc">Saltar al día</span> <input type="date" id="saltar"></label><button id="bBorr" title="Borrador del día con tu agenda, tareas, hábitos…">📝 <span class="solopc">Borrador del día</span></button>' +
+    '<button id="bGrat" title="Tres cosas buenas de hoy">🙏 <span class="solopc">3 cosas buenas</span></button><button id="bLote" title="Elegir muchas fotos y repartirlas en entradas por día">🖼️ <span class="solopc">Fotos → entradas</span></button>' +
+    '<button id="bAzar" title="Un recuerdo al azar">🎲</button><span class="esp"></span>' + (D.etq ? '<button id="qEtq">🏷️ ' + esc(D.etq) + ' ✕</button>' : '');
+  $('bBorr').onclick = function () { borradorDia(); };
+  $('bGrat').onclick = gratitud;
+  $('bLote').onclick = fotosEnLote;
+  $('bAzar').onclick = recuerdoAzar;
   var lista = visibles();
   if (D.etq) lista = lista.filter(function (e) { return (e.etiquetas || []).indexOf(D.etq) >= 0; });
   if (D.etq) $('qEtq').onclick = function () { D.etq = ''; ir('linea'); };
@@ -288,6 +297,7 @@ function vLinea() {
   var c = document.createElement('div'); v.appendChild(c);
   listaEntradas(c, lista, true);
   bannerPendientes(v);
+  if (!D.etq) tarjetasDelDia(v);
   $('saltar').onchange = function () {
     var k = this.value; if (!k) return;
     c._hasta(k);
@@ -403,7 +413,7 @@ function buscar(q) {
   if (!todos.length) return { todas: [], alguna: [], b: b };
   var todas = [], alguna = [];
   visibles().forEach(function (e) {
-    var tit = norm(e.titulo), txt = norm(plano(e)), extra = norm((e.etiquetas || []).join(' ') + ' ' + (e.lugar || ''));
+    var tit = norm(e.titulo), txt = norm(plano(e)), extra = norm((e.etiquetas || []).join(' ') + ' ' + (e.personas || []).join(' ') + ' ' + (e.lugar || ''));
     var todo = tit + ' ' + txt + ' ' + extra;
     if (b.fuera.some(function (w) { return todo.indexOf(w) >= 0; })) return;
     var n = 0, pts = 0;
@@ -485,7 +495,7 @@ function vEsteDia() {
 /* ===================== Leer una entrada ===================== */
 var E = null;   // entrada en edición
 function abrirCapa(html) { var c = $('capa'); c.innerHTML = html; c.style.display = ''; document.body.style.overflow = 'hidden'; }
-function cerrarCapa() { var c = $('capa'); c.style.display = 'none'; c.innerHTML = ''; document.body.style.overflow = ''; E = null; }
+function cerrarCapa() { pararVoz(); var c = $('capa'); c.style.display = 'none'; c.innerHTML = ''; document.body.style.overflow = ''; E = null; }
 $('capa') && $('capa').addEventListener('mousedown', function (ev) { if (ev.target.id === 'capa') { if (E) guardar(true); else cerrarCapa(); } });
 function leer(id) {
   var e = D.porId[id]; if (!e) return;
@@ -493,19 +503,24 @@ function leer(id) {
   var lista = visibles(), pos = lista.indexOf(e);
   abrirCapa('<div class="hoja"><div class="hojaCab"><button class="ic" id="lCerrar" title="Cerrar (Esc)">✕</button>' +
     '<button class="ic" id="lAnt" title="Más nueva"' + (pos <= 0 ? ' disabled style="opacity:.3"' : '') + '>‹</button><button class="ic" id="lSig" title="Más antigua"' + (pos < 0 || pos >= lista.length - 1 ? ' disabled style="opacity:.3"' : '') + '>›</button>' +
-    '<span class="esp"></span><button class="ic" id="lFav" title="Favorita">' + (e.favorita ? '⭐' : '☆') + '</button><button class="ic" id="lCop" title="Copiar enlace">🔗</button><button class="btn" id="lEdit">✏️ Editar</button></div>' +
+    '<span class="esp"></span><button class="ic" id="lFav" title="Favorita">' + (e.favorita ? '⭐' : '☆') + '</button><button class="ic" id="lCop" title="Copiar enlace (solo para ti)">🔗</button><button class="ic" id="lCompartir" title="Compartir con un enlace público">📤</button><button class="btn" id="lEdit">✏️ Editar</button></div>' +
     '<div class="hojaCuerpo"><div class="lectura"><div class="cuando"><span class="cap">' + fechaLarga(d) + ' · ' + horaDe(d) + '</span>' +
     (e.animo ? '<span>' + ANIMOS[e.animo - 1] + '</span>' : '') + (e.lugar ? '<span>📍 ' + esc(e.lugar) + '</span>' : '') + (di && D.diarios.length > 1 ? '<span>' + esc((di.icono || '') + ' ' + di.nombre) + '</span>' : '') + '</div>' +
     (e.titulo ? '<h1 class="tl">' + esc(e.titulo) + '</h1>' : '') +
     (fs.length ? '<div class="fotosL' + (fs.length === 1 ? ' una' : '') + '">' + fs.map(function (f, i) { return miniHtml(f, '', ' data-i="' + i + '"'); }).join('') + '</div>' : '') +
     '<div class="txtL">' + limpiaHtml(e.texto) + '</div>' +
-    ((e.etiquetas || []).length ? '<div class="meta" style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap">' + e.etiquetas.map(function (t) { return '<span class="chip" data-t="' + esc(t) + '" style="cursor:pointer">🏷️ ' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+    (((e.personas || []).length || e.viaje_id) ? '<div class="meta" style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap">' + (e.personas || []).map(function (t) { return '<span class="chip" data-p="' + esc(t) + '" style="cursor:pointer">👤 ' + esc(t) + '</span>'; }).join('') + (e.viaje_id && viajeDe(e.viaje_id) ? '<span class="chip" data-vj="' + e.viaje_id + '" style="cursor:pointer">🧳 ' + esc(viajeDe(e.viaje_id).nombre) + '</span>' : '') + '</div>' : '') +
+    ((e.etiquetas || []).length ? '<div class="meta" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + e.etiquetas.map(function (t) { return '<span class="chip" data-t="' + esc(t) + '" style="cursor:pointer">🏷️ ' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
     '<div class="diaDe" id="mismoDia"></div></div></div></div>');
   var c = $('capa');
   activaMinis(c);
   if (fs.length === 1) cargaGrande(fs[0]).then(function (u) { var el = c.querySelector('.fotosL div'); if (u && el) el.style.backgroundImage = 'url("' + u + '")'; }).catch(function () {});
   c.querySelectorAll('.fotosL div').forEach(function (el) { el.onclick = function () { abrirVisor(fs, +el.dataset.i, id); }; });
   c.querySelectorAll('[data-t]').forEach(function (el) { el.onclick = function () { cerrarCapa(); D.etq = el.dataset.t; ir('linea'); }; });
+  c.querySelectorAll('[data-p]').forEach(function (el) { el.onclick = function () { cerrarCapa(); D.persona = el.dataset.p; ir('personas'); }; });
+  c.querySelectorAll('[data-vj]').forEach(function (el) { el.onclick = function () { cerrarCapa(); D.viaje = el.dataset.vj; ir('viajes'); }; });
+  $('lCompartir').onclick = function () { compartir(e); };
+  if (e.compartida) $('lCompartir').textContent = '📤✓';
   $('lCerrar').onclick = cerrarCapa;
   $('lEdit').onclick = function () { editar(id); };
   c.querySelector('.txtL').ondblclick = function () { editar(id); };
@@ -527,7 +542,7 @@ function leer(id) {
 function nueva(base) {
   var ahora = new Date();
   var dia = D.diario || (D.diarios[0] && D.diarios[0].id) || null;
-  editar(null, Object.assign({ id: uuid(), diario_id: dia, fecha: ahora.toISOString(), titulo: '', texto: '', etiquetas: [], lugar: '', lat: null, lng: null, animo: null, favorita: false }, base || {}));
+  editar(null, Object.assign({ id: uuid(), diario_id: dia, fecha: ahora.toISOString(), titulo: '', texto: '', etiquetas: [], personas: [], viaje_id: null, lugar: '', lat: null, lng: null, animo: null, favorita: false }, base || {}));
 }
 function aLocalInput(iso) { var d = new Date(iso); return { f: claveDia(d), h: dos(d.getHours()) + ':' + dos(d.getMinutes()) }; }
 function editar(id, nuevaE) {
@@ -543,11 +558,12 @@ function editar(id, nuevaE) {
     '<button data-c="strikeThrough" title="Tachado"><s>T</s></button><button data-b="H2" title="Título">H</button><button data-b="H3" title="Subtítulo" style="font-size:12px">H</button>' +
     '<button data-c="insertUnorderedList" title="Lista">•</button><button data-c="insertOrderedList" title="Lista numerada">1.</button><button data-b="BLOCKQUOTE" title="Cita">❝</button>' +
     '<button data-c="removeFormat" title="Quitar formato">⌫</button><button data-x="hora" title="Poner la hora">🕐</button>' +
-    (plantillas.length ? '<button data-x="plant" title="Usar una plantilla">📋</button>' : '') + '<button data-x="fotos" title="Añadir fotos">🖼️</button></div>' +
+    (plantillas.length ? '<button data-x="plant" title="Usar una plantilla">📋</button>' : '') + '<button data-x="fotos" title="Añadir fotos">🖼️</button><button data-x="voz" id="bVoz" title="Dictar por voz">🎤</button></div>' +
     '<div class="texto" id="eX" contenteditable="true" data-ph="Escribe aquí… (puedes pegar o arrastrar fotos)">' + limpiaHtml(e.texto) + '</div>' +
     '<div class="fotosE" id="eFotos"></div><div id="eSug"></div>' +
-    '<div class="datosE"><label>Etiquetas</label><div class="etqs" id="eEtq"></div>' +
+    '<div class="datosE"><label>Con quién</label><div class="etqs" id="ePer"></div><label>Etiquetas</label><div class="etqs" id="eEtq"></div>' +
     '<label>Lugar</label><div class="lugarF"><input type="text" id="eL" placeholder="¿Dónde?" value="' + esc(e.lugar) + '"><button id="eGeo" title="Usar dónde estoy">📍</button>' + (e.lat != null ? '<button id="eGeoQ" title="Quitar del mapa">✕</button>' : '') + '</div>' +
+    '<label>Viaje</label><div class="lugarF"><select id="eV" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--borde);background:var(--fondo)"><option value="">—</option>' + (D.viajes || []).map(function (v) { return '<option value="' + v.id + '"' + (v.id === e.viaje_id ? ' selected' : '') + '>🧳 ' + esc(v.nombre) + '</option>'; }).join('') + '</select><button id="eVN" title="Viaje nuevo">＋</button></div>' +
     '<label>Ánimo</label><div class="animos" id="eA">' + ANIMOS.map(function (a, i) { return '<button data-a="' + (i + 1) + '" class="' + (e.animo === i + 1 ? 'sel' : '') + '">' + a + '</button>'; }).join('') + '</div></div></div>' +
     '<div class="hojaPie"><small id="eEst">' + (E.nueva ? 'Entrada nueva' : 'Editada ' + new Date(e.editada || e.creada).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })) + '</small><span class="esp"></span>' +
     '<button class="btn sec" id="eCanc">Descartar</button><button class="btn" id="eG">💾 Guardar</button></div></div>');
@@ -566,6 +582,7 @@ function editar(id, nuevaE) {
     else if (b.dataset.x === 'hora') { x.focus(); document.execCommand('insertHTML', false, '<b>' + horaDe(new Date()) + '</b>&nbsp;'); }
     else if (b.dataset.x === 'fotos') $('fGal').click();
     else if (b.dataset.x === 'plant') menuPlantillas(b);
+    else if (b.dataset.x === 'voz') { dictar(b); return; }
     marca();
   };
   x.addEventListener('paste', function (ev) {
@@ -587,31 +604,37 @@ function editar(id, nuevaE) {
   $('eG').onclick = function () { guardar(true); };
   $('eCanc').onclick = function () { if (!E.cambio || confirm('¿Descartar los cambios?')) { borraBorrador(); cerrarCapa(); } };
   $('fGal').onchange = function () { anadeFotos(Array.prototype.slice.call(this.files)); this.value = ''; };
-  pintaEtqEditor();
+  pintaEtqEditor(); pintaPerEditor();
+  $('eV').onchange = function () { e.viaje_id = this.value || null; marca(); };
+  $('eVN').onclick = function () { nuevoViaje(e, function (v) { var o = document.createElement('option'); o.value = v.id; o.textContent = '🧳 ' + v.nombre; $('eV').appendChild(o); $('eV').value = v.id; e.viaje_id = v.id; marca(); }); };
   pintaFotosEditor();
   if (E.nueva) setTimeout(function () { (e.titulo ? x : $('eT')).focus(); }, 60);
 }
-function pintaEtqEditor() {
-  var c = $('eEtq'), e = E.e;
-  c.innerHTML = (e.etiquetas || []).map(function (t, i) { return '<span class="chip">' + esc(t) + '<button data-i="' + i + '" title="Quitar">✕</button></span>'; }).join('') + '<input id="eEtqI" placeholder="Añadir etiqueta…">';
-  var inp = $('eEtqI'), sel = -1;
-  c.onclick = function (ev) { var b = ev.target.closest('button[data-i]'); if (b) { e.etiquetas.splice(+b.dataset.i, 1); E.cambio = true; pintaEtqEditor(); $('eEtqI').focus(); } };
-  function pon(t) { t = t.trim().replace(/^#/, ''); if (t && e.etiquetas.indexOf(t) < 0) { e.etiquetas.push(t); E.cambio = true; } pintaEtqEditor(); $('eEtqI').focus(); }
+function pintaEtqEditor() { pintaChips('eEtq', 'etiquetas', todasEtiquetas, 'Añadir etiqueta…'); }
+function pintaPerEditor() { pintaChips('ePer', 'personas', todasPersonas, 'Añadir persona…'); }
+function pintaChips(cid, campo, fuente, ph) {
+  var c = $(cid), e = E.e, iid = cid + 'I'; if (!c) return;
+  e[campo] = e[campo] || [];
+  var L = e[campo];
+  c.innerHTML = L.map(function (t, i) { return '<span class="chip">' + (campo === 'personas' ? '👤 ' : '') + esc(t) + '<button data-i="' + i + '" title="Quitar">✕</button></span>'; }).join('') + '<input id="' + iid + '" placeholder="' + ph + '">';
+  var inp = $(iid), sel = -1, rep = function () { pintaChips(cid, campo, fuente, ph); $(iid).focus(); };
+  c.onclick = function (ev) { var b = ev.target.closest('button[data-i]'); if (b) { L.splice(+b.dataset.i, 1); E.cambio = true; rep(); } };
+  function pon(t) { t = t.trim().replace(/^[#@]/, ''); if (t && L.indexOf(t) < 0) { L.push(t); E.cambio = true; } rep(); }
   function sugs() {
     var v = norm(inp.value), old = c.querySelector('.sugs'); if (old) old.remove();
     if (!v) return;
-    var ls = todasEtiquetas().filter(function (x) { return norm(x.t).indexOf(v) >= 0 && e.etiquetas.indexOf(x.t) < 0; }).slice(0, 8);
+    var ls = fuente().filter(function (x) { return norm(x.t).indexOf(v) >= 0 && L.indexOf(x.t) < 0; }).slice(0, 8);
     if (!ls.length) return;
-    c.insertAdjacentHTML('beforeend', '<div class="sugs">' + ls.map(function (x, i) { return '<div data-t="' + esc(x.t) + '" class="' + (i === sel ? 'act' : '') + '">' + esc(x.t) + ' <small style="opacity:.6">' + x.n + '</small></div>'; }).join('') + '</div>');
+    c.insertAdjacentHTML('beforeend', '<div class="sugs">' + ls.map(function (x, i) { return '<div data-t="' + esc(x.t) + '" class="' + (i === sel ? 'act' : '') + '">' + esc(x.t) + ' <small style="opacity:.6">' + (x.n || '') + '</small></div>'; }).join('') + '</div>');
     c.querySelector('.sugs').onmousedown = function (ev) { ev.preventDefault(); var d = ev.target.closest('[data-t]'); if (d) pon(d.dataset.t); };
   }
   inp.oninput = function () { sel = -1; sugs(); };
   inp.onkeydown = function (ev) {
-    var s = c.querySelectorAll('.sugs div');
-    if (ev.key === 'ArrowDown' && s.length) { ev.preventDefault(); sel = Math.min(sel + 1, s.length - 1); sugs(); }
-    else if (ev.key === 'ArrowUp' && s.length) { ev.preventDefault(); sel = Math.max(sel - 1, 0); sugs(); }
-    else if (ev.key === 'Enter' || ev.key === ',') { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); pon(sel >= 0 && s[sel] ? s[sel].dataset.t : inp.value); }
-    else if (ev.key === 'Backspace' && !inp.value && e.etiquetas.length) { e.etiquetas.pop(); E.cambio = true; pintaEtqEditor(); $('eEtqI').focus(); }
+    var s2 = c.querySelectorAll('.sugs div');
+    if (ev.key === 'ArrowDown' && s2.length) { ev.preventDefault(); sel = Math.min(sel + 1, s2.length - 1); sugs(); }
+    else if (ev.key === 'ArrowUp' && s2.length) { ev.preventDefault(); sel = Math.max(sel - 1, 0); sugs(); }
+    else if (ev.key === 'Enter' || ev.key === ',') { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); pon(sel >= 0 && s2[sel] ? s2[sel].dataset.t : inp.value); }
+    else if (ev.key === 'Backspace' && !inp.value && L.length) { L.pop(); E.cambio = true; rep(); }
   };
   inp.onblur = function () { if (inp.value.trim()) pon(inp.value); setTimeout(function () { var o = c.querySelector('.sugs'); if (o) o.remove(); }, 150); };
 }
@@ -783,7 +806,7 @@ function guardar(cerrar) {
   if (E.nueva && vacia) { borraBorrador(); cerrarCapa(); return; }
   if (!E.cambio && !E.quitadas.length) { borraBorrador(); if (cerrar) { var id0 = e.id; cerrarCapa(); leer(id0); } return; }
   E.guardando = true; $('eG').disabled = true; $('eEst').textContent = '💾 Guardando…';
-  var ed = E, fila = { id: e.id, diario_id: e.diario_id, fecha: e.fecha, titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas || [], lugar: e.lugar, lat: e.lat, lng: e.lng, animo: e.animo, favorita: !!e.favorita, editada: new Date().toISOString() };
+  var ed = E, fila = { id: e.id, diario_id: e.diario_id, fecha: e.fecha, titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas || [], lugar: e.lugar, lat: e.lat, lng: e.lng, animo: e.animo, favorita: !!e.favorita, personas: e.personas || [], viaje_id: e.viaje_id || null, editada: new Date().toISOString() };
   var anio = new Date(e.fecha).getFullYear();
   SBC.from('diario_entradas').upsert(fila).select().then(function (r) {
     if (r.error) throw new Error(r.error.message);
@@ -1026,6 +1049,7 @@ function vAjustes() {
     '<div class="fila"><button class="btn sec" id="aProbar">Probar la conexión con Drive</button><span id="aProbarR"></span></div></div>' +
     '<div class="panel"><h3>🗑️ Papelera (' + borr.length + ')</h3>' + (borr.length ? '<div id="aPap"></div>' : '<p>Vacía.</p>') + '</div>' +
     '<div class="panel"><h3>📥 Importar de Diarium</h3><div id="aImp"></div></div>' +
+    '<div id="aExtra"></div>' +
     '<div class="panel" id="aRepP" style="display:none"><h3>🧹 Fotos repetidas</h3><div id="aRep"></div></div>' +
     '<div class="panel"><h3>💾 Copia</h3><p>Descarga todas tus entradas en un archivo (sin las fotos, que ya están en tu Drive).</p><button class="btn sec" id="aExp">Descargar copia (.json)</button></div>' +
     '<div class="panel"><h3>👤 Sesión</h3><div class="fila"><button class="btn sec" id="aSalir">Cerrar sesión</button></div></div>';
@@ -1114,6 +1138,7 @@ function vAjustes() {
   }
   panelImportar($('aImp'));
   panelRepetidas();
+  panelesExtra();
   $('aExp').onclick = function () {
     var datos = { exportado: new Date().toISOString(), diarios: D.diarios, entradas: D.entradas.map(function (e) { var c = Object.assign({}, e); delete c._plano; delete c._planoDe; c.fotos = (D.fotos[e.id] || []).map(function (f) { return { drive_id: f.drive_id, nombre: f.nombre }; }); return c; }) };
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], { type: 'application/json' }));
