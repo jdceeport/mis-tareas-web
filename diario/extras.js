@@ -644,3 +644,93 @@ function panelTiempo(c) {
     })();
   };
 }
+
+/* ===================== 🎙 Notas de voz (se guardan en tu Drive como las fotos; aquí solo la fila) =====================
+   Van en diario_fotos con mime audio/… y la duración en segundos en «ancho». No salen en fotos, mapa ni visor. */
+var VOZ = null;
+function durTxt(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+function mimeGrab() {
+  if (!window.MediaRecorder) return null;
+  var ops = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'];
+  for (var i = 0; i < ops.length; i++) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(ops[i])) return ops[i];
+  return '';
+}
+function pintaAudiosEditor() {
+  var c = $('eFotos'); if (!c || !E) return;
+  var a = $('eAud'); if (!a) { c.insertAdjacentHTML('afterend', '<div id="eAud" class="audE"></div>'); a = $('eAud'); }
+  var grabando = VOZ && VOZ.rec;
+  a.innerHTML = (E.audios || []).map(function (f, i) {
+    return '<div class="aud"><button class="audPlay" data-ai="' + i + '" title="Escuchar">▶</button><span>🎙 Nota de voz · ' + durTxt(f.ancho) + (f._nueva ? ' <small>(nueva)</small>' : '') + '</span><button class="x" data-aq="' + i + '" title="Quitar la nota">✕</button></div>';
+  }).join('') +
+    '<button class="btn sec' + (grabando ? ' grabando' : '') + '" id="eGrab">' + (grabando ? '⏹ Parar · <b id="eGrabT">' + durTxt((Date.now() - VOZ.ini) / 1000) + '</b>' : '🎙 Nota de voz') + '</button>';
+  $('eGrab').onclick = function () { if (VOZ && VOZ.rec) pararGrabacion(); else empiezaGrabacion(); };
+  a.onclick = function (ev) {
+    var q = ev.target.closest('[data-aq]');
+    if (q) { var f = E.audios.splice(+q.dataset.aq, 1)[0]; if (!f._nueva) (E.audQuit = E.audQuit || []).push(f); E.cambio = true; pintaAudiosEditor(); return; }
+    var pl = ev.target.closest('[data-ai]'); if (pl) suenaAudio(E.audios[+pl.dataset.ai], pl);
+  };
+}
+function empiezaGrabacion() {
+  var tipo = mimeGrab();
+  if (tipo === null || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este navegador no sabe grabar audio'); return; }
+  pararVoz();   // por si estaba dictando
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+    var rec = tipo ? new MediaRecorder(st, { mimeType: tipo }) : new MediaRecorder(st), trozos = [];
+    VOZ = { rec: rec, st: st, ini: Date.now(), ed: E };
+    rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) trozos.push(ev.data); };
+    rec.onstop = function () {
+      st.getTracks().forEach(function (t) { t.stop(); });
+      var v = VOZ; VOZ = null; clearInterval(v.reloj);
+      if (v.tirar || !trozos.length) { if (E === v.ed) pintaAudiosEditor(); return; }
+      var mime = (rec.mimeType || tipo || 'audio/webm').split(';')[0], ext = /mp4/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+      var blob = new Blob(trozos, { type: mime }), d = new Date(), seg = Math.max(1, Math.round((Date.now() - v.ini) / 1000));
+      var nom = 'nota-' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + '.' + ext;
+      var ed = v.ed; if (!ed || E !== ed) return;
+      ed.audios.push({ id: uuid(), _nueva: true, _blob: blob, nombre: nom, mime: mime, ancho: seg, tam: blob.size });
+      ed.cambio = true; pintaAudiosEditor(); toast('🎙 Nota de voz de ' + durTxt(seg) + ' añadida');
+    };
+    rec.start(1000);
+    VOZ.reloj = setInterval(function () { var t = $('eGrabT'); if (t && VOZ) t.textContent = durTxt((Date.now() - VOZ.ini) / 1000); }, 500);
+    pintaAudiosEditor();
+  }).catch(function () { toast('Permite el micrófono para grabar la nota'); });
+}
+function pararGrabacion(tirar) { if (!VOZ || !VOZ.rec) return; VOZ.tirar = !!tirar; try { VOZ.rec.stop(); } catch (e) { VOZ = null; } }
+/* Reproduce una nota: si está en este aparato, al momento; si no, la trae de Drive (y queda guardada en caché) */
+function suenaAudio(f, boton) {
+  var cont = boton.closest('.aud'), ya = cont.querySelector('audio');
+  if (ya) { if (ya.paused) ya.play(); else ya.pause(); return; }
+  boton.textContent = '⏳';
+  (f._blob ? Promise.resolve(URL.createObjectURL(f._blob)) : cargaGrande(f)).then(function (u) {
+    if (!u) throw new Error('aún no está en Drive');
+    var au = document.createElement('audio'); au.src = u; au.controls = true; au.autoplay = true;
+    cont.querySelector('span').replaceWith(au); boton.remove();
+  }).catch(function (er) { boton.textContent = '▶'; toast('⚠️ No he podido traer la nota: ' + (er.message || er)); });
+}
+function audiosHtml(id) {
+  var as = (D.audios || {})[id] || []; if (!as.length) return '';
+  return '<div class="audiosL">' + as.map(function (f, i) { return '<div class="aud"><button class="audPlay" data-la="' + i + '" title="Escuchar">▶</button><span>🎙 Nota de voz · ' + durTxt(f.ancho) + '</span></div>'; }).join('') + '</div>';
+}
+function enlazaAudios(c, id) {
+  var l = c.querySelector('.audiosL'); if (!l) return;
+  l.onclick = function (ev) { var b = ev.target.closest('[data-la]'); if (b) suenaAudio(D.audios[id][+b.dataset.la], b); };
+}
+/* al guardar: quitar las borradas y meter las nuevas en la cola de Drive */
+function guardaAudios(ed, e, anio) {
+  var quit = ed.audQuit || [], pQ = Promise.resolve();
+  if (quit.length) pQ = SBC.from('diario_fotos').delete().in('id', quit.map(function (f) { return f.id; })).then(function () {
+    var ds = quit.filter(function (f) { return f.drive_id; }).map(function (f) { return { accion: 'papelera', file_id: f.drive_id }; });
+    if (ds.length) ayudante(ds).catch(function () {});
+    quit.forEach(function (f) { pendientes('delete', f.id); });
+    ed.audQuit = [];
+  });
+  return pQ.then(function () {
+    return (ed.audios || []).reduce(function (p, f, i) {
+      return p.then(function () {
+        if (!f._nueva) return f.orden !== 1000 + i ? SBC.from('diario_fotos').update({ orden: 1000 + i }).eq('id', f.id).then(function () { f.orden = 1000 + i; }) : null;
+        return pendientes('put', { foto_id: f.id, anio: anio, nombre: f.nombre, mime: f.mime, blob: f._blob }).then(function () {
+          return SBC.from('diario_fotos').insert({ id: f.id, entrada_id: e.id, mini: null, nombre: f.nombre, mime: f.mime, ancho: f.ancho, tam: f.tam, orden: 1000 + i });
+        }).then(function (x) { if (x.error) throw new Error('Nota de voz: ' + x.error.message); delete f._nueva; f.orden = 1000 + i; });
+      });
+    }, Promise.resolve());
+  });
+}

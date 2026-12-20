@@ -11,7 +11,7 @@ var BUCKET = 'diario';
 var LEAFLET = 'leaflet.';   // Leaflet 1.9.4 copiado en el repo (mapa)
 var SBC = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'diario-auth' } });
 
-var D = { diarios: [], entradas: [], porId: {}, fotos: {}, config: {}, vista: 'linea', diario: localStorage.getItem('diario-sel') || '', etq: '', calMes: null, calModo: 'mes', calDia: '', estedia: '', q: '' };
+var D = { diarios: [], entradas: [], porId: {}, fotos: {}, audios: {}, config: {}, vista: 'linea', diario: localStorage.getItem('diario-sel') || '', etq: '', calMes: null, calModo: 'mes', calDia: '', estedia: '', q: '' };
 var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 var SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 var SEM_L = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -122,7 +122,9 @@ function cargar() {
     D.todas = r[1];
     D.entradas = r[1].filter(function (e) { return !e.borrada; });
     D.porId = {}; r[1].forEach(function (e) { D.porId[e.id] = e; });
-    D.fotos = {}; r[2].forEach(function (f) { (D.fotos[f.entrada_id] = D.fotos[f.entrada_id] || []).push(f); });
+    D.fotos = {}; D.audios = {};   // 🎙 las notas de voz van en la misma tabla (mime audio/…) pero aparte de las fotos
+    r[2].forEach(function (f) { var k = /^audio/.test(f.mime || '') ? 'audios' : 'fotos'; (D[k][f.entrada_id] = D[k][f.entrada_id] || []).push(f); });
+    Object.keys(D.audios).forEach(function (k) { D.audios[k].sort(function (a, b) { return (a.orden || 0) - (b.orden || 0); }); });
     Object.keys(D.fotos).forEach(function (k) { D.fotos[k].sort(function (a, b) { return (a.orden || 0) - (b.orden || 0); }); });
     D.config = {}; r[3].forEach(function (c) { D.config[c.clave] = c.valor; });
     if (D.diario && !D.diarios.some(function (x) { return x.id === D.diario; })) D.diario = '';
@@ -247,6 +249,7 @@ function tarjeta(e, marcas) {
   if (e.animo) meta.push(ANIMOS[e.animo - 1]);
   if (e.lugar) meta.push('📍 ' + esc(e.lugar));
   if (e.tiempo && e.tiempo.max != null) meta.push(tiempoTxt(e.tiempo));
+  if (D.audios && D.audios[e.id]) meta.push('🎙 ' + D.audios[e.id].length);
   (e.personas || []).forEach(function (x) { meta.push('👤 ' + esc(x)); });
   if (e.viaje_id) { var vj = viajeDe(e.viaje_id); if (vj) meta.push('🧳 ' + esc(vj.nombre)); }
   (e.etiquetas || []).forEach(function (x) { meta.push('<span class="chip">' + esc(x) + '</span>'); });
@@ -528,7 +531,7 @@ function vEsteDia() {
 /* ===================== Leer una entrada ===================== */
 var E = null;   // entrada en edición
 function abrirCapa(html) { var c = $('capa'); c.innerHTML = html; c.style.display = ''; document.body.style.overflow = 'hidden'; }
-function cerrarCapa() { pararVoz(); var c = $('capa'); c.style.display = 'none'; c.innerHTML = ''; document.body.style.overflow = ''; E = null; }
+function cerrarCapa() { pararVoz(); if (VOZ && VOZ.rec) pararGrabacion(true); var c = $('capa'); c.style.display = 'none'; c.innerHTML = ''; document.body.style.overflow = ''; E = null; }
 $('capa') && $('capa').addEventListener('mousedown', function (ev) { if (ev.target.id === 'capa') { if (E) guardar(true); else cerrarCapa(); } });
 function leer(id) {
   var e = D.porId[id]; if (!e) return; window.LEYENDO = id;
@@ -541,6 +544,7 @@ function leer(id) {
     (e.animo ? '<span>' + ANIMOS[e.animo - 1] + '</span>' : '') + (e.lugar ? '<span>📍 ' + esc(e.lugar) + '</span>' : '') + (e.tiempo && e.tiempo.max != null ? '<span title="' + esc(tiempoNombre(e.tiempo)) + '">' + tiempoTxt(e.tiempo) + '</span>' : '') + (di && D.diarios.length > 1 ? '<span>' + esc((di.icono || '') + ' ' + di.nombre) + '</span>' : '') + '</div>' +
     (e.titulo ? '<h1 class="tl">' + esc(e.titulo) + '</h1>' : '') +
     (fs.length ? '<div class="fotosL' + (fs.length === 1 ? ' una' : '') + '">' + fs.map(function (f, i) { return miniHtml(f, '', ' data-i="' + i + '"'); }).join('') + '</div>' : '') +
+    audiosHtml(id) +
     '<div class="txtL">' + limpiaHtml(e.texto) + '</div>' +
     (e.enlace && e.enlace.num ? '<div class="meta" style="margin-top:12px"><a class="chip" href="' + MT_URL + '?t=' + encodeURIComponent(e.enlace.num) + '" target="_blank" rel="noopener" style="text-decoration:none">✅ Ver «' + esc(e.enlace.titulo || ('T-' + e.enlace.num)) + '» en Mis Tareas</a></div>' : '') +
     (((e.personas || []).length || e.viaje_id) ? '<div class="meta" style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap">' + (e.personas || []).map(function (t) { return '<span class="chip" data-p="' + esc(t) + '" style="cursor:pointer">👤 ' + esc(t) + '</span>'; }).join('') + (e.viaje_id && viajeDe(e.viaje_id) ? '<span class="chip" data-vj="' + e.viaje_id + '" style="cursor:pointer">🧳 ' + esc(viajeDe(e.viaje_id).nombre) + '</span>' : '') + '</div>' : '') +
@@ -549,6 +553,7 @@ function leer(id) {
   var c = $('capa');
   activaMinis(c);
   miniVideos(e, fs);
+  enlazaAudios(c, id);
   // Cambia las miniaturas por la foto buena de Drive, una tras otra (máx. 12) mientras la entrada siga abierta
   var cajas = Array.prototype.slice.call(c.querySelectorAll('.fotosL div')).filter(function (el) { return !el.classList.contains('vid'); }).slice(0, 12);
   cajas.reduce(function (p, el) {
@@ -590,7 +595,8 @@ function nueva(base) {
 function aLocalInput(iso) { var d = new Date(iso); return { f: claveDia(d), h: dos(d.getHours()) + ':' + dos(d.getMinutes()) }; }
 function editar(id, nuevaE) {
   var e = nuevaE || JSON.parse(JSON.stringify(D.porId[id]));
-  E = { e: e, nueva: !!nuevaE, fotos: (D.fotos[e.id] || []).map(function (f) { return Object.assign({}, f); }), quitadas: [], cambio: !!nuevaE && !!(nuevaE.titulo || nuevaE.texto), guardando: false, fechaTocada: !nuevaE };
+  E = { e: e, nueva: !!nuevaE, fotos: (D.fotos[e.id] || []).map(function (f) { return Object.assign({}, f); }), quitadas: [],
+    audios: ((D.audios || {})[e.id] || []).map(function (f) { return Object.assign({}, f); }), cambio: !!nuevaE && !!(nuevaE.titulo || nuevaE.texto), guardando: false, fechaTocada: !nuevaE };
   var li = aLocalInput(e.fecha), plantillas = D.config.plantillas || [];
   abrirCapa('<div class="hoja"><div class="hojaCab"><button class="ic" id="eCerrar" title="Guardar y cerrar (Esc)">✕</button>' +
     '<input type="date" id="eF" value="' + li.f + '"><input type="time" id="eH" value="' + li.h + '">' +
@@ -708,6 +714,7 @@ function pintaFotosEditor() {
       (f._nueva ? '<span class="est">nueva</span>' : (!f.drive_id ? '<span class="est" title="Aún no está en Drive">⏳</span>' : '')) + '</div>';
   }).join('') + '<button class="add" id="eAddF">🖼️<span>Fotos y vídeos</span></button>' + (esMovil ? '<button class="add" id="eCamF">📷<span>Cámara</span></button>' : '');
   activaMinis(c);
+  pintaAudiosEditor();
   $('eAddF').onclick = function () { $('fGal').click(); };
   if ($('eCamF')) { $('eCamF').onclick = function () { $('fCam').click(); }; $('fCam').onchange = function () { anadeFotos(Array.prototype.slice.call(this.files)); this.value = ''; }; }
   c.onclick = function (ev) {
@@ -875,8 +882,9 @@ function leeEditor() {
 function guardar(cerrar) {
   if (!E || E.guardando) return;
   var e = leeEditor();
-  var vacia = !e.titulo && !plano(e) && !E.fotos.length;
+  var vacia = !e.titulo && !plano(e) && !E.fotos.length && !(E.audios || []).length;
   if (E.nueva && vacia) { borraBorrador(); cerrarCapa(); return; }
+  if (VOZ && VOZ.rec) { toast('🎙 Primero para la grabación'); return; }
   if (!E.cambio && !E.quitadas.length) { borraBorrador(); if (cerrar) { var id0 = e.id; cerrarCapa(); leer(id0); } return; }
   E.guardando = true; $('eG').disabled = true; $('eEst').textContent = '💾 Guardando…';
   var ed = E, fila = { id: e.id, diario_id: e.diario_id, fecha: e.fecha, titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas || [], lugar: e.lugar, lat: e.lat, lng: e.lng, animo: e.animo, favorita: !!e.favorita, personas: e.personas || [], viaje_id: e.viaje_id || null, enlace: e.enlace || null, editada: new Date().toISOString() };
@@ -910,7 +918,8 @@ function guardar(cerrar) {
         });
       });
     }, Promise.resolve());
-    return Promise.all([pQ, pN]).then(function () {
+    var pA = guardaAudios(ed, e, anio);   // 🎙 notas de voz (extras.js)
+    return Promise.all([pQ, pN, pA]).then(function () {
       var cambiosOrden = ed.fotos.map(function (f, i) { return f.orden !== i && !f._nueva ? SBC.from('diario_fotos').update({ orden: i }).eq('id', f.id) : null; }).filter(Boolean);
       ed.fotos.forEach(function (f, i) { f.orden = i; });
       return Promise.all(cambiosOrden);
@@ -924,6 +933,8 @@ function guardar(cerrar) {
     D.fotos[e.id] = ed.fotos.map(function (f) { return { id: f.id, entrada_id: e.id, drive_id: f.drive_id || null, mini: f.mini, nombre: f.nombre, mime: f.mime, ancho: f.ancho, alto: f.alto, orden: f.orden }; });
     apuntaTiempo(D.porId[e.id] || e, true);   // ☀️ el tiempo que hacía (si tiene lugar), sin esperar
     if (!D.fotos[e.id].length) delete D.fotos[e.id];
+    D.audios[e.id] = ed.audios.map(function (f) { return { id: f.id, entrada_id: e.id, drive_id: f.drive_id || null, mini: null, nombre: f.nombre, mime: f.mime, ancho: f.ancho, orden: f.orden }; });
+    if (!D.audios[e.id].length) delete D.audios[e.id];
     borraBorrador();
     toast('✅ Guardada');
     if (E === ed) { cerrarCapa(); if (!cerrar) leer(e.id); }
@@ -1162,7 +1173,7 @@ function subirPendientes(aviso) {
           var did = res[0] && res[0].drive_id; if (!did) throw new Error((res[0] && res[0].error) || 'sin id de Drive');
           return SBC.from('diario_fotos').update({ drive_id: did }).eq('id', x.foto_id).then(function (u) {
             if (u.error) throw new Error(u.error.message);
-            Object.keys(D.fotos).forEach(function (k) { D.fotos[k].forEach(function (f) { if (f.id === x.foto_id) f.drive_id = did; }); });
+            [D.fotos, D.audios || {}].forEach(function (M) { Object.keys(M).forEach(function (k) { M[k].forEach(function (f) { if (f.id === x.foto_id) f.drive_id = did; }); }); });
             bien++;
             return pendientes('delete', x.foto_id);
           });

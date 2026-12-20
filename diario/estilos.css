@@ -340,3 +340,13 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 .subeVid i { display: block; height: 6px; background: #ffffff33; border-radius: 3px; margin-top: 7px; overflow: hidden; }
 .subeVid b { display: block; height: 100%; width: 0; background: #e58fe0; transition: width .3s; }
 @media (max-width: 760px) { .subeVid { bottom: 78px; } }
+
+/* 🎙 Notas de voz */
+.audE { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; align-items: flex-start; }
+.audiosL { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; }
+.aud { display: flex; align-items: center; gap: 10px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 22px; padding: 4px 8px 4px 4px; max-width: 100%; }
+.aud audio { height: 36px; max-width: 70vw; }
+.aud .audPlay { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--pri); color: #fff; font-size: 14px; cursor: pointer; flex: none; }
+.aud .x { border: 0; background: none; color: #999; font-size: 15px; cursor: pointer; }
+#eGrab.grabando { background: #c62828; color: #fff; border-color: #c62828; animation: latido 1.2s infinite; }
+@keyframes latido { 50% { opacity: .75; } }
