@@ -548,6 +548,7 @@ function leer(id) {
     '<div class="diaDe" id="mismoDia"></div></div></div></div>');
   var c = $('capa');
   activaMinis(c);
+  miniVideos(e, fs);
   // Cambia las miniaturas por la foto buena de Drive, una tras otra (máx. 12) mientras la entrada siga abierta
   var cajas = Array.prototype.slice.call(c.querySelectorAll('.fotosL div')).filter(function (el) { return !el.classList.contains('vid'); }).slice(0, 12);
   cajas.reduce(function (p, el) {
@@ -703,9 +704,9 @@ function pintaFotosEditor() {
   var c = $('eFotos'); if (!c) return;
   var esMovil = matchMedia('(hover: none)').matches;
   c.innerHTML = E.fotos.map(function (f, i) {
-    return '<div class="f" draggable="true" data-i="' + i + '" data-fid="' + f.id + '" data-mini="' + esc(f.mini || '') + '"><button class="x" data-q="' + i + '" title="Quitar foto">✕</button>' +
+    return '<div class="f' + (/^video/.test(f.mime || '') ? ' vid' : '') + '" draggable="true" data-i="' + i + '" data-fid="' + f.id + '" data-mini="' + esc(f.mini || '') + '"><button class="x" data-q="' + i + '" title="Quitar foto">✕</button>' +
       (f._nueva ? '<span class="est">nueva</span>' : (!f.drive_id ? '<span class="est" title="Aún no está en Drive">⏳</span>' : '')) + '</div>';
-  }).join('') + '<button class="add" id="eAddF">🖼️<span>Fotos</span></button>' + (esMovil ? '<button class="add" id="eCamF">📷<span>Cámara</span></button>' : '');
+  }).join('') + '<button class="add" id="eAddF">🖼️<span>Fotos y vídeos</span></button>' + (esMovil ? '<button class="add" id="eCamF">📷<span>Cámara</span></button>' : '');
   activaMinis(c);
   $('eAddF').onclick = function () { $('fGal').click(); };
   if ($('eCamF')) { $('eCamF').onclick = function () { $('fCam').click(); }; $('fCam').onchange = function () { anadeFotos(Array.prototype.slice.call(this.files)); this.value = ''; }; }
@@ -725,13 +726,21 @@ function pintaFotosEditor() {
     };
   });
 }
+function esVideo(file) { return /^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(file.name); }
 function anadeFotos(files) {
-  files = files.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name); });
+  files = files.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name) || esVideo(f); });
   if (!files.length || !E) return;
-  $('eEst').textContent = '⏳ Preparando ' + files.length + (files.length === 1 ? ' foto…' : ' fotos…');
+  $('eEst').textContent = '⏳ Preparando ' + files.length + (files.length === 1 ? ' archivo…' : ' archivos…');
   var original = !!D.config.fotos_original, fechas = [], gps = null;
   files.reduce(function (p, file) {
     return p.then(function () {
+      if (esVideo(file)) return prepararVideo(file).then(function (r) {   // 🎬 el vídeo va tal cual a Drive; aquí solo su miniatura
+        var id = uuid();
+        MINI_LOCAL[id] = URL.createObjectURL(r.mini);
+        E.fotos.push({ id: id, _nueva: true, _mini: r.mini, _grande: file, nombre: file.name, mime: file.type || mimeDe(file.name), ancho: r.ancho, alto: r.alto, tam: file.size });
+        if (file.lastModified) fechas.push(new Date(file.lastModified));
+        E.cambio = true; pintaFotosEditor();
+      });
       return prepararFoto(file, original).then(function (r) {
         var id = uuid();
         MINI_LOCAL[id] = URL.createObjectURL(r.mini);
@@ -742,7 +751,7 @@ function anadeFotos(files) {
       }).catch(function (er) { toast('⚠️ ' + file.name + ': ' + (er.message || er)); });
     });
   }, Promise.resolve()).then(function () {
-    $('eEst').textContent = 'Fotos listas: se guardan al pulsar Guardar';
+    $('eEst').textContent = 'Listo: se guarda al pulsar Guardar';
     if (gps && E && E.e.lat == null) { E.e.lat = gps.lat; E.e.lng = gps.lng; ponLugarDe(gps.lat, gps.lng, true); }
     if (fechas.length && E) {
       fechas.sort(); var f = fechas[0], act = new Date(E.e.fecha);
@@ -775,6 +784,28 @@ function prepararFoto(file, original) {
       if (vale) return { mini: mini.blob, grande: file, ancho: w, alto: h, exif: exif };
       return aJpeg(img, 2560, 0.86).then(function (g) { return { mini: mini.blob, grande: g.blob, ancho: g.w, alto: g.h, exif: exif }; });
     });
+  });
+}
+/* 🎬 Miniatura de un vídeo: un fotograma del segundo 1 (si el navegador no sabe leerlo, un cartel 🎬) */
+function prepararVideo(file) {
+  return new Promise(function (ok) {
+    var u = URL.createObjectURL(file), v = document.createElement('video'), hecho = false;
+    function fin(cv, w, h) {
+      if (hecho) return; hecho = true; clearTimeout(t); URL.revokeObjectURL(u);
+      cv.toBlob(function (b) { ok({ mini: b, ancho: w || null, alto: h || null }); }, 'image/jpeg', 0.75);
+    }
+    function cartel() { var cv = document.createElement('canvas'); cv.width = 360; cv.height = 240; var cx = cv.getContext('2d'); cx.fillStyle = '#3a2a3a'; cx.fillRect(0, 0, 360, 240); cx.font = '90px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('🎬', 180, 125); fin(cv, v.videoWidth, v.videoHeight); }
+    var t = setTimeout(cartel, 12000);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadeddata = function () { try { v.currentTime = Math.min(1, (v.duration || 0) / 3); } catch (x) { cartel(); } };
+    v.onseeked = function () {
+      var w = v.videoWidth, h = v.videoHeight; if (!w || !h) return cartel();
+      var k = Math.min(1, 360 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      try { cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); } catch (x) { return cartel(); }
+      fin(cv, w, h);
+    };
+    v.onerror = cartel;
+    v.src = u;
   });
 }
 /* Lee de la foto (JPEG) la fecha en que se hizo y el GPS, si los tiene */
@@ -1007,7 +1038,15 @@ function pintaVisor() {
   img.dataset.g = ''; if (VIS.z) VIS.z.poner(1, 0, 0);
   var yo = f, esVid = /^video\//.test(f.mime || '');
   var vv = $('visor').querySelector('video'); if (vv) vv.remove();
+  var vf = $('visor').querySelector('.vDrive'); if (vf) vf.remove();
   img.style.display = esVid ? 'none' : '';
+  var did = f.drive_id || (D.fotos[f.entrada_id] || []).filter(function (x) { return x.id === f.id; }).map(function (x) { return x.drive_id; })[0];
+  if (esVid && did) {   // 🎬 ya está en Drive: se ve con el reproductor de Drive (empieza a verse sin bajarlo entero)
+    $('visor').insertAdjacentHTML('beforeend', '<div class="vDrive"><iframe src="https://drive.google.com/file/d/' + encodeURIComponent(did) + '/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>' +
+      '<a href="https://drive.google.com/file/d/' + encodeURIComponent(did) + '/view" target="_blank" rel="noopener">¿No se ve? Ábrelo en Google Drive ↗</a></div>');
+    info.textContent = VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length : '';
+    return;
+  }
   if (esVid) info.textContent = (VIS.fotos.length > 1 ? (VIS.i + 1) + ' / ' + VIS.fotos.length + ' · ' : '') + 'Cargando el vídeo…';
   cargaGrande(f).then(function (u) {
     if (!VIS || VIS.fotos[VIS.i] !== yo) return;
@@ -1116,9 +1155,10 @@ function subirPendientes(aviso) {
     return ls.reduce(function (p, x) {
       return p.then(function () {
         if (err) return;
-        return aBase64(x.blob).then(function (b64) {
+        var grande = /^video/.test(x.mime || '') || (x.blob && x.blob.size > 15 * 1024 * 1024);
+        return (grande ? subeVideo(x) : aBase64(x.blob).then(function (b64) {
           return ayudante([{ accion: 'diarioSubir', id: x.foto_id, nombre: x.nombre || (x.foto_id + '.jpg'), mime: x.mime || 'image/jpeg', anio: x.anio, datos: b64 }]);
-        }).then(function (res) {
+        })).then(function (res) {
           var did = res[0] && res[0].drive_id; if (!did) throw new Error((res[0] && res[0].error) || 'sin id de Drive');
           return SBC.from('diario_fotos').update({ drive_id: did }).eq('id', x.foto_id).then(function (u) {
             if (u.error) throw new Error(u.error.message);
@@ -1136,6 +1176,74 @@ function subirPendientes(aviso) {
       if (bien && aviso) toast('☁️ ' + bien + (bien === 1 ? ' foto subida' : ' fotos subidas') + ' a tu Drive');
     });
   }).catch(function () { SUBIENDO = false; });
+}
+
+/* 🎬 Vídeos sin miniatura (los de Diarium): se la pido a Drive y la guardo, una vez */
+var MINI_PEDIDA = {};
+function miniVideos(e, fs) {
+  fs.filter(function (f) { return /^video/.test(f.mime || '') && !f.mini && f.drive_id && !MINI_PEDIDA[f.id]; }).reduce(function (p, f) {
+    MINI_PEDIDA[f.id] = 1;
+    return p.then(function () {
+      return ayudante([{ accion: 'diarioMiniVideo', drive_id: f.drive_id }]).then(function (r) {
+        var y = r[0]; if (!y || !y.datos) return;
+        var bin = atob(y.datos), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return cargaImagen(new Blob([arr], { type: y.mime || 'image/png' })).then(function (img) { return aJpeg(img, 360, 0.75); }).then(function (m) {
+          var ruta = new Date(e.fecha).getFullYear() + '/' + e.id + '/' + f.id + '.jpg';
+          return SBC.storage.from(BUCKET).upload(ruta, m.blob, { contentType: 'image/jpeg', upsert: true }).then(function (u) {
+            if (u.error) throw new Error(u.error.message);
+            return SBC.from('diario_fotos').update({ mini: ruta }).eq('id', f.id);
+          }).then(function (x) {
+            if (x.error) throw new Error(x.error.message);
+            f.mini = ruta; MINI_LOCAL[f.id] = URL.createObjectURL(m.blob);
+            document.querySelectorAll('[data-fid="' + f.id + '"]').forEach(function (el) { el.dataset.mini = ruta; pintaFondo(el); });
+          });
+        });
+      }).catch(function (er) { console.warn('Miniatura del vídeo:', er.message || er); });
+    });
+  }, Promise.resolve());
+}
+
+/* 🎬 Sube un vídeo a Drive por trozos de 8 MB, con barra de avance. Si se corta (o cierras la app), sigue donde iba. */
+var TROZO = 8 * 1024 * 1024;
+function subeVideo(x) {
+  var clave = 'diario-subida-' + x.foto_id, total = x.blob.size, mb = function (n) { return (n / 1048576).toLocaleString('es-ES', { maximumFractionDigits: total < 10485760 ? 1 : 0 }); };
+  var ses; try { ses = JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { ses = null; }
+  function barra(n) {
+    var b = $('subeVid'); if (!b) { document.body.insertAdjacentHTML('beforeend', '<div id="subeVid" class="subeVid"><span></span><i><b></b></i></div>'); b = $('subeVid'); }
+    var pc = Math.floor(n * 100 / total); b.querySelector('span').textContent = '🎬 Subiendo «' + (x.nombre || 'vídeo') + '» a tu Drive: ' + pc + ' % (' + mb(n) + ' de ' + mb(total) + ' MB)';
+    b.querySelector('b').style.width = pc + '%';
+  }
+  function quita() { var b = $('subeVid'); if (b) b.remove(); }
+  function empieza() {
+    return ayudante([{ accion: 'diarioVideoIniciar', nombre: x.nombre || 'video.mp4', mime: x.mime || 'video/mp4', tam: total, anio: x.anio }]).then(function (r) {
+      if (!r[0] || !r[0].url) throw new Error((r[0] && r[0].error) || 'Drive no deja subir el vídeo');
+      ses = { url: r[0].url }; localStorage.setItem(clave, JSON.stringify(ses)); return 0;
+    });
+  }
+  function cuanto() {   // pregunta a Drive cuánto tiene ya
+    return ayudante([{ accion: 'diarioVideoTrozo', url: ses.url, total: total }]).then(function (r) {
+      var y = r[0] || {}; if (y.caducada) return empieza(); if (y.hecho) return { fin: y.drive_id }; return y.recibido || 0;
+    });
+  }
+  function trozo(desde, intentos) {
+    if (desde && desde.fin) return Promise.resolve(desde.fin);
+    barra(desde);
+    var parte = x.blob.slice(desde, Math.min(total, desde + TROZO));
+    return aBase64(parte).then(function (b64) {
+      return ayudante([{ accion: 'diarioVideoTrozo', url: ses.url, desde: desde, total: total, mime: x.mime, datos: b64 }]);
+    }).then(function (r) {
+      var y = r[0] || {}; if (y.error) throw new Error(y.error);
+      if (y.hecho) return y.drive_id;
+      if (y.caducada) return empieza().then(function (d) { return trozo(d, 0); });
+      return trozo(y.recibido != null ? y.recibido : desde + parte.size, 0);
+    }, function (er) {
+      if (intentos >= 3) throw er;
+      return new Promise(function (ok) { setTimeout(ok, 3000 * (intentos + 1)); }).then(cuanto).then(function (d) { return trozo(d, intentos + 1); });
+    });
+  }
+  return (ses && ses.url ? cuanto().catch(empieza) : empieza()).then(function (d) { return trozo(d, 0); }).then(function (did) {
+    localStorage.removeItem(clave); quita(); return [{ drive_id: did }];
+  }, function (er) { quita(); throw er; });
 }
 
 /* ===================== Candado ===================== */

@@ -329,3 +329,14 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 .visor .vPie { position: absolute; bottom: 38px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; }
 .visor .vPie .btn { position: static; width: auto; height: auto; border-radius: 18px; background: var(--pri); padding: 6px 14px; font-size: 13.5px; white-space: nowrap; }
 .visor .vPie span { max-width: 100%; }
+
+/* 🎬 Vídeos */
+.vid:not([data-mini=""])::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%; background: #000a; color: #fff; font-size: 18px; line-height: 40px; text-align: center; padding-left: 3px; box-sizing: border-box; pointer-events: none; }
+.fotosL div.vid { position: relative; cursor: pointer; }
+.visor .vDrive { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.visor .vDrive iframe { width: min(94vw, 1100px); height: min(78vh, 620px); border: 0; border-radius: 8px; background: #000; }
+.visor .vDrive a { color: #fff; opacity: .75; font-size: 13px; }
+.subeVid { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 70; background: #2a1029; color: #fff; padding: 10px 14px; border-radius: 12px; box-shadow: 0 4px 18px #0006; width: min(92vw, 480px); font-size: 13.5px; }
+.subeVid i { display: block; height: 6px; background: #ffffff33; border-radius: 3px; margin-top: 7px; overflow: hidden; }
+.subeVid b { display: block; height: 100%; width: 0; background: #e58fe0; transition: width .3s; }
+@media (max-width: 760px) { .subeVid { bottom: 78px; } }
