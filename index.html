@@ -4071,6 +4071,8 @@ function camposDe(ed, propias) {
   DP_EXTRA.forEach(function (k) { if (vals[k] && ks.indexOf(k) < 0 && !(k === 'Fecha' && !fic)) ks.push(k); });
   (propias || []).forEach(function (k) { if (DP_EXTRA.indexOf(k) >= 0 && ks.indexOf(k) < 0) ks.push(k); });
   ks = ks.filter(function (k) { return !repMia[k] && !(vals[k] || []).some(function (v) { return /^https?:\/\//.test(v); }); });
+  // si ya hay una fecha con apellido («Fecha del pedido», «Fecha de entrega»…), la «Fecha» a secas sobra (se puede seguir añadiendo a mano con «＋ Añadir dato…»)
+  if (ks.some(function (k) { return /^Fecha ./.test(k); }) && (ED.dpx || []).indexOf('Fecha') < 0) ks = ks.filter(function (k) { return k !== 'Fecha'; });
   return ks.map(function (k) {
       var vs = vals[k] || [];
       if (/qui[eé]n/i.test(k)) {   // personas: las que ya salen en cualquier parte de la app
@@ -4080,15 +4082,23 @@ function camposDe(ed, propias) {
       if (enl) return { k: k, link: true, cand: candidatosEnlace(k, ed) };
       var multi = /qui[eé]n/i.test(k) || (vs.some(function (v) { return /, /.test(v); }) && !vs.some(function (v) { return /\d/.test(v); }));
       var fr = {}; vs.forEach(function (v) { (multi ? v.split(/\s*,\s*/) : [v]).forEach(function (x) { x = x.trim(); if (x) fr[x] = (fr[x] || 0) + 1; }); });
+      // «Amazon (vendido por Amazon.es)» es la misma opción que «Amazon»: se cuenta con ella y no sale aparte
+      if (!multi) Object.keys(fr).forEach(function (x) { var m = x.match(/^(.+?)\s*\(.*\)$/); if (m && fr[m[1]]) { fr[m[1]] += fr[x]; delete fr[x]; } });
       var DRE = /^\d{1,2}\/\d{1,2}\/\d{4}/;
-      if (k === 'Fecha' || (vs.length && vs.filter(function (v) { return DRE.test(v); }).length * 2 > vs.length)) return { k: k, fecha: true };
+      if (k === 'Fecha' || (vs.length && vs.filter(function (v) { return DRE.test(v); }).length * 2 > vs.length)) return { k: k, fecha: true, hora: vs.some(function (v) { return /·\s*\d{1,2}:\d{2}/.test(v); }) };
+      // número (importes): cada uno es distinto, así que va en una casilla y sin sugerencias
+      var NRE = /^\d{1,3}(?:[.\s]?\d{3})*(?:[.,]\d{1,2})?\s*(?:€|eur)/i;
+      if (vs.length ? vs.filter(function (v) { return NRE.test(v); }).length * 2 > vs.length : /^(Importe|Coste|Total)$/.test(k)) return { k: k, num: true };
       var op = Object.keys(fr).sort(function (a, b) { return fr[b] - fr[a]; });
       if (/qui[eé]n va/i.test(k)) op = DP_FAM.concat(op.filter(function (x) { return DP_FAM.indexOf(x) < 0; }));
       if (DP_DEF[k] && (!op.length || op.some(function (x) { return DP_DEF[k].indexOf(x) >= 0; }))) op = DP_DEF[k].concat(op.filter(function (x) { return DP_DEF[k].indexOf(x) < 0; }));
       if (k === 'Estado') ordenEstados(op);
       if (k === 'Valoración' && !op.length) op = ['⭐', '⭐⭐', '⭐⭐⭐', '⭐⭐⭐⭐', '⭐⭐⭐⭐⭐'];
       var chips = multi ? op.length <= 40 : op.length <= 24 && op.every(function (x) { return x.length <= 30; });
-      return { k: k, multi: multi, chips: chips, op: chips ? op.slice(0, multi ? 16 : 24) : op.slice(0, 60) };
+      // de una sola opción y con más de 6 valores: desplegable (una línea) en vez de filas de botones; Estado y Valoración siguen con botones
+      var sel = chips && !multi && op.length > 6 && k !== 'Estado' && k !== 'Valoración';
+      if (sel && !DP_DEF[k]) op.sort(function (a, b) { return a.localeCompare(b, 'es'); });
+      return { k: k, multi: multi, chips: chips && !sel, sel: sel, op: chips ? op.slice(0, multi ? 16 : 24) : op.slice(0, 60) };
     });
 }
 function enlazaDpAdd(box) {
@@ -4137,7 +4147,14 @@ function pintaDP() {
     } else if (c.fecha) {
       var fm = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*·\s*(\d{1,2}):(\d{2}))?/), d2 = function (x) { return ('0' + x).slice(-2); };
       h += '<div class="dpc"><input type="date" class="dpi" style="flex:0 1 170px" data-dpf="' + ci + '" value="' + (fm ? fm[3] + '-' + d2(fm[2]) + '-' + d2(fm[1]) : '') + '">' +
-        '<input type="time" class="dpi" style="flex:0 1 110px" data-dph="' + ci + '" value="' + (fm && fm[4] ? d2(fm[4]) + ':' + fm[5] : '') + '"></div>';
+        (c.hora || (fm && fm[4]) ? '<input type="time" class="dpi" style="flex:0 1 110px" data-dph="' + ci + '" value="' + (fm && fm[4] ? d2(fm[4]) + ':' + fm[5] : '') + '">' : '') + '</div>';
+    } else if (c.num) {
+      h += '<div class="dpc"><input class="dpi" style="flex:0 1 170px" inputmode="decimal" data-dpn="' + ci + '" value="' + esc(v) + '" placeholder="0,00 €"></div>';
+    } else if (c.sel) {
+      var os = c.op.slice(); if (v && os.indexOf(v) < 0) os.push(v);
+      h += '<div class="dpc"><select class="dpi" style="flex:0 1 240px" data-dps="' + ci + '"><option value="">—</option>' +
+        os.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+        '<input class="dpo" data-dpo="' + ci + '" placeholder="＋ otro"></div>';
     } else if (c.chips) {
       var op = c.op.slice(); sel.forEach(function (x) { if (x && op.indexOf(x) < 0) op.push(x); });
       h += '<div class="dpc">' + op.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' dpon' : '') + '" data-dpk="' + ci + '" data-dpv="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
@@ -4170,7 +4187,7 @@ function pintaDP() {
   });
   box.querySelectorAll('[data-dpf],[data-dph]').forEach(function (i) {
     i.onchange = function () {
-      var ci = i.dataset.dpf || i.dataset.dph, f = box.querySelector('[data-dpf="' + ci + '"]').value, hh = box.querySelector('[data-dph="' + ci + '"]').value;
+      var ci = i.dataset.dpf || i.dataset.dph, f = box.querySelector('[data-dpf="' + ci + '"]').value, eh = box.querySelector('[data-dph="' + ci + '"]'), hh = eh ? eh.value : '';
       pon(cs[+ci], f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) + (hh ? ' · ' + hh : '') : '');
     };
   });
@@ -4187,6 +4204,16 @@ function pintaDP() {
     b.onclick = function () { var c = cs[+b.dataset.dplq], l = enlacesDe(ED.dp[c.k]); l.splice(+b.dataset.dpli, 1); pon(c, l.map(function (y) { return '[[' + y + ']]'; }).join(', ')); pintaDP(); };
   });
   enlazaDpAdd(box);
+  box.querySelectorAll('[data-dps]').forEach(function (s) {
+    s.onchange = function () { pon(cs[+s.dataset.dps], s.value); };
+  });
+  box.querySelectorAll('[data-dpn]').forEach(function (i) {
+    i.onchange = function () {
+      var x = i.value.trim(), m = x.match(/^(\d+)(?:[.,](\d{1,2}))?$/);   // «74.9» o «74,9» → «74,90 €»; lo demás se guarda como se escribe
+      if (m) { x = m[1] + ',' + ((m[2] || '') + '00').slice(0, 2) + ' €'; i.value = x; }
+      pon(cs[+i.dataset.dpn], x);
+    };
+  });
   box.querySelectorAll('[data-dpt]').forEach(function (i) {
     i.onchange = function () { var c = cs[+i.dataset.dpt]; pon(c, i.value.trim()); };
   });
@@ -7984,7 +8011,7 @@ function pintaEd() {
     '<button class="mini" id="ePeg" type="button">📋 Pegar</button>' +
     '<button class="mini" id="eLk">🔗 Enlace</button></div>' +
     '<div class="line" id="eLkB" style="margin-top:8px;display:none"><input class="in" id="eLu" placeholder="Pega el enlace (correo, Drive, web…)"><button class="mini" id="eLa">Añadir</button></div>' +
-    '<div class="note">Puedes elegir varias fotos o archivos de una vez (o arrastrarlos aquí desde el PC). Fotos, PDF, planos (DWG, SKP…), Excel… hasta 25 MB cada uno. Se guardan en tu Supabase, junto con Mis Tareas.</div></div>';
+    '<div class="note">Varios a la vez o arrastrándolos desde el PC · hasta 25 MB cada uno. Se guardan en tu Supabase, junto con Mis Tareas.</div></div>';
   if (!esSub) h += '<div id="eDP"></div>';
   h += '<div class="fl"><label style="display:flex;align-items:center;gap:8px">Notas<span style="flex:1"></span>' +
     '<button class="mini" id="eNe" type="button">＋ Entrada</button><button class="mini" id="eNa" type="button">⤢ Ampliar</button></label>' +
