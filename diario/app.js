@@ -375,21 +375,45 @@ function pintaDia(m) {
 function vMapa() {
   var v = $('vista'); v.innerHTML = '<div id="mapa"></div>';
   var con = visibles().filter(function (e) { return e.lat != null && e.lng != null; });
-  $('barra').innerHTML = '<span>' + con.length + ' entradas con lugar</span>';
+  var nFotos = con.reduce(function (n, e) { return n + ((D.fotos[e.id] || []).length); }, 0);
+  $('barra').innerHTML = '<span>' + con.length + ' entradas con lugar · ' + nFotos.toLocaleString('es-ES') + ' fotos</span>';
   cargaCss(LEAFLET + 'css');
   (window.L ? Promise.resolve() : cargaScript(LEAFLET + 'js')).then(function () {
     var mapa = L.map('mapa').setView([39.47, -0.38], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
-    var grupos = {};
-    con.forEach(function (e) { var k = e.lat.toFixed(4) + ',' + e.lng.toFixed(4); (grupos[k] = grupos[k] || []).push(e); });
-    var lim = [];
-    Object.keys(grupos).forEach(function (k) {
-      var es = grupos[k], e0 = es[0];
-      var mk = L.circleMarker([e0.lat, e0.lng], { radius: 7 + Math.min(es.length, 10), color: '#fff', weight: 2, fillColor: '#8e1a86', fillOpacity: .9 }).addTo(mapa);
-      mk.bindPopup('<b>' + esc(e0.lugar || '') + '</b><br>' + es.slice(0, 8).map(function (e) { return '<a href="#" data-id="' + e.id + '">' + claveDia(e.fecha).split('-').reverse().join('/') + ' · ' + esc(e.titulo || plano(e).slice(0, 40)) + '</a>'; }).join('<br>') + (es.length > 8 ? '<br>… y ' + (es.length - 8) + ' más' : ''));
-      lim.push([e0.lat, e0.lng]);
-    });
+    var capa = L.layerGroup().addTo(mapa), GRUPOS = [];
+    // 📷 Se agrupan las entradas que caen cerca en la pantalla (cambia al acercar o alejar)
+    function pintar() {
+      capa.clearLayers(); GRUPOS = [];
+      var z = mapa.getZoom(), celdas = {}, PX = 64;
+      con.forEach(function (e) {
+        var pt = mapa.project([e.lat, e.lng], z), k = Math.floor(pt.x / PX) + ':' + Math.floor(pt.y / PX);
+        var g = celdas[k]; if (!g) { g = celdas[k] = { es: [], fotos: [], sitios: {} }; GRUPOS.push(g); }
+        g.es.push(e); g.sitios[e.lat.toFixed(4) + ',' + e.lng.toFixed(4)] = 1;
+      });
+      GRUPOS.forEach(function (g, gi) {
+        g.es.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });   // las más nuevas primero
+        g.es.forEach(function (e) { (D.fotos[e.id] || []).forEach(function (f) { g.fotos.push(Object.assign({}, f, { _e: e.id })); }); });
+        var lat = 0, lng = 0; g.es.forEach(function (e) { lat += e.lat; lng += e.lng; }); lat /= g.es.length; lng /= g.es.length;
+        var mk;
+        if (g.fotos.length) {
+          var f = g.fotos[0];
+          mk = L.marker([lat, lng], { icon: L.divIcon({ className: 'mFotoI', iconSize: [52, 52], iconAnchor: [26, 26],
+            html: '<div class="mFoto" data-g="' + gi + '"><div class="mF" data-mini="' + esc(f.mini || '') + '" data-fid="' + esc(f.id) + '"></div>' + (g.fotos.length > 1 ? '<b>' + g.fotos.length + '</b>' : '') + '</div>' }) });
+          mk.on('click', function () { abrirVisor(g.fotos, 0, g.fotos[0]._e, true); });
+        } else {
+          mk = L.circleMarker([lat, lng], { radius: 7 + Math.min(g.es.length, 10), color: '#fff', weight: 2, fillColor: '#8e1a86', fillOpacity: .9 });
+          var e0 = g.es[0];
+          mk.bindPopup('<b>' + esc(Object.keys(g.sitios).length > 1 ? g.es.length + ' entradas' : (e0.lugar || '')) + '</b><br>' + g.es.slice(0, 8).map(function (e) { return '<a href="#" data-id="' + e.id + '">' + claveDia(e.fecha).split('-').reverse().join('/') + ' · ' + esc(e.titulo || plano(e).slice(0, 40)) + '</a>'; }).join('<br>') + (g.es.length > 8 ? '<br>… y ' + (g.es.length - 8) + ' más (acerca el mapa)' : ''));
+        }
+        mk.addTo(capa);
+      });
+      if ($('mapa')) activaMinis($('mapa'));
+    }
+    var lim = con.map(function (e) { return [e.lat, e.lng]; });
     if (lim.length) mapa.fitBounds(lim, { padding: [30, 30], maxZoom: 13 });
+    pintar(); mapa.on('zoomend', pintar);
+    mapa.on('moveend', function () { if ($('mapa')) activaMinis($('mapa')); });
     $('mapa').addEventListener('click', function (ev) { var a = ev.target.closest('a[data-id]'); if (a) { ev.preventDefault(); leer(a.dataset.id); } });
     setTimeout(function () { mapa.invalidateSize(); }, 200);
   }).catch(function () { v.innerHTML = '<div class="vacio">No he podido cargar el mapa (¿sin conexión?).</div>'; });
@@ -957,11 +981,12 @@ function cargaGrande_(f) {
   });
 }
 var VIS = null;
-function abrirVisor(fotos, i, entradaId) {
+function abrirVisor(fotos, i, entradaId, conPie) {
   if (!fotos || !fotos.length) return;
   VIS = { fotos: fotos, i: i, e: entradaId };
   var v = $('visor'); v.style.display = '';
-  v.innerHTML = '<img id="vImg" alt=""><button class="cerrar">✕</button>' + (fotos.length > 1 ? '<button class="ant">‹</button><button class="sig">›</button>' : '') + '<div class="info" id="vInfo"></div>';
+  v.innerHTML = '<img id="vImg" alt=""><button class="cerrar">✕</button>' + (fotos.length > 1 ? '<button class="ant">‹</button><button class="sig">›</button>' : '') + '<div class="info" id="vInfo"></div>' + (conPie ? '<div class="vPie" id="vPie"></div>' : '');
+  if (conPie) $('vPie').onclick = function (ev) { var b = ev.target.closest('[data-id]'); if (b) { cerrarVisor(); leer(b.dataset.id); } };
   v.querySelector('.cerrar').onclick = cerrarVisor;
   if (fotos.length > 1) { v.querySelector('.ant').onclick = function () { pasoVisor(-1); }; v.querySelector('.sig').onclick = function () { pasoVisor(1); }; }
   v.onclick = function (ev) { if (ev.target === v) cerrarVisor(); };
@@ -971,6 +996,8 @@ function abrirVisor(fotos, i, entradaId) {
 }
 function pintaVisor() {
   var f = VIS.fotos[VIS.i], img = $('vImg'), info = $('vInfo');
+  var pie = $('vPie'), ef = f._e && D.porId[f._e];
+  if (pie && ef) pie.innerHTML = '<span>' + esc(claveDia(ef.fecha).split('-').reverse().join('/') + (ef.titulo ? ' · ' + ef.titulo : '') + (ef.lugar ? ' · 📍 ' + ef.lugar : '')) + '</span><button class="btn" data-id="' + ef.id + '">📖 Abrir la entrada</button>';
   // Se pinta ya a su tamaño final (la miniatura estirada) y se cambia por la buena en cuanto llega
   var mini = GRANDES[f.id] || fondoDe(f); img.src = mini || '';
   if (f.ancho && f.alto) { var k = Math.min(innerWidth / f.ancho, innerHeight / f.alto); img.style.width = Math.round(f.ancho * k) + 'px'; img.style.height = Math.round(f.alto * k) + 'px'; }
