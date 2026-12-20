@@ -1026,6 +1026,7 @@ function vAjustes() {
     '<div class="fila"><button class="btn sec" id="aProbar">Probar la conexión con Drive</button><span id="aProbarR"></span></div></div>' +
     '<div class="panel"><h3>🗑️ Papelera (' + borr.length + ')</h3>' + (borr.length ? '<div id="aPap"></div>' : '<p>Vacía.</p>') + '</div>' +
     '<div class="panel"><h3>📥 Importar de Diarium</h3><div id="aImp"></div></div>' +
+    '<div class="panel" id="aRepP" style="display:none"><h3>🧹 Fotos repetidas</h3><div id="aRep"></div></div>' +
     '<div class="panel"><h3>💾 Copia</h3><p>Descarga todas tus entradas en un archivo (sin las fotos, que ya están en tu Drive).</p><button class="btn sec" id="aExp">Descargar copia (.json)</button></div>' +
     '<div class="panel"><h3>👤 Sesión</h3><div class="fila"><button class="btn sec" id="aSalir">Cerrar sesión</button></div></div>';
   // diarios
@@ -1112,6 +1113,7 @@ function vAjustes() {
     });
   }
   panelImportar($('aImp'));
+  panelRepetidas();
   $('aExp').onclick = function () {
     var datos = { exportado: new Date().toISOString(), diarios: D.diarios, entradas: D.entradas.map(function (e) { var c = Object.assign({}, e); delete c._plano; delete c._planoDe; c.fotos = (D.fotos[e.id] || []).map(function (f) { return { drive_id: f.drive_id, nombre: f.nombre }; }); return c; }) };
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], { type: 'application/json' }));
@@ -1165,9 +1167,13 @@ function fechaDiarium(s) {   // "2004-06-13T17:46:24.1868423" en hora de aquí
 }
 function mimeDe(n) { var x = (n.split('.').pop() || '').toLowerCase(); return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', mp4: 'video/mp4', mov: 'video/quicktime' }[x] || 'application/octet-stream'; }
 var IMP = null;
+var IMPORTANDO = false;
 function panelImportar(cont) {
+  if (IMPORTANDO) { cont.innerHTML = '<p>⏳ Hay una importación en marcha en esta pestaña. Mira su avance arriba del todo o espera a que termine.</p>'; return; }
   cont.innerHTML = '<p>Elige el .zip que sacaste de Diarium (Exportar › JSON, con los adjuntos). Se lee en este aparato: las entradas van al diario, las fotos originales a tu Drive y aquí una miniatura. Si se corta, vuelve a elegirlo y sigue donde se quedó.</p>' +
     '<div class="fila"><input type="file" id="impF" accept=".zip,application/zip"></div><div id="impR"></div>';
+  var otra = +localStorage.getItem('diario-importando') || 0;
+  if (otra && Date.now() - otra < 120000) cont.insertAdjacentHTML('afterbegin', '<div class="pend">⚠️ Parece que otra pestaña está importando ahora mismo. No lances otra a la vez: saldrían fotos repetidas.</div>');
   $('impF').onchange = function () {
     var f = this.files[0]; if (!f) return;
     var r = $('impR'); r.innerHTML = '<p>⏳ Leyendo el zip…</p>';
@@ -1194,6 +1200,9 @@ function panelImportar(cont) {
   };
 }
 function importar(diarioId) {
+  if (IMPORTANDO) { toast('Ya hay una importación en marcha'); return; }
+  IMPORTANDO = true;
+  try { localStorage.setItem('diario-importando', String(Date.now())); } catch (e) {}
   var I = IMP, P = $('impP'), parar = false, lock = null;
   try { navigator.wakeLock && navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
   P.innerHTML = '<div style="background:var(--borde);border-radius:6px;height:10px;margin:10px 0"><div id="impB" style="background:var(--pri);height:10px;border-radius:6px;width:0"></div></div><p id="impT">Empezando…</p><button class="btn sec" id="impStop">⏸ Parar</button>';
@@ -1270,6 +1279,7 @@ function importar(diarioId) {
   }
   var ini = 0;
   function obrero() {
+    try { localStorage.setItem('diario-importando', String(Date.now())); } catch (e) {}
     if (parar || !trabajo.length) return Promise.resolve();
     var t = trozo();
     return hazTrozo(t).then(function () {
@@ -1307,5 +1317,39 @@ function importar(diarioId) {
   }).catch(function (er) {
     txt('⚠️ Se ha parado: ' + (er.message || er) + '. Vuelve a elegir el zip para seguir donde se quedó.');
     if ($('impStop')) $('impStop').remove();
-  }).then(function () { try { lock && lock.release(); } catch (e) {} });
+  }).then(function () { IMPORTANDO = false; try { localStorage.removeItem('diario-importando'); } catch (e) {} try { lock && lock.release(); } catch (e) {} });
+}
+
+/* 🧹 Fotos repetidas (misma entrada y mismo archivo de origen): se deja la primera y el resto se quita
+   de la base de datos, su miniatura de Supabase y el original de Drive (a la papelera de Drive) */
+function repetidas() {
+  var sobran = [];
+  Object.keys(D.fotos).forEach(function (k) {
+    var vistas = {};
+    D.fotos[k].forEach(function (f) { if (!f.nombre) return; if (vistas[f.nombre]) sobran.push(f); else vistas[f.nombre] = 1; });
+  });
+  return sobran;
+}
+function panelRepetidas() {
+  var sobran = repetidas(); if (!sobran.length || !$('aRepP')) return;
+  $('aRepP').style.display = '';
+  $('aRep').innerHTML = '<p>Hay <b>' + sobran.length.toLocaleString('es-ES') + '</b> fotos repetidas (se trajeron dos veces). Se deja una de cada y las otras se quitan del diario, de Supabase y de tu Drive (van a la papelera de Drive).</p>' +
+    (IMPORTANDO ? '<p>Espera a que termine la importación.</p>' : '<button class="btn" id="aRepGo">🧹 Quitar las repetidas</button>') + '<p id="aRepT"></p>';
+  if (!$('aRepGo')) return;
+  $('aRepGo').onclick = function () {
+    this.disabled = true; var hechas = 0, total = sobran.length, err = '';
+    function lote() {
+      if (!sobran.length) return Promise.resolve();
+      var l = sobran.splice(0, 100);
+      return SBC.from('diario_fotos').delete().in('id', l.map(function (f) { return f.id; })).then(function (r) {
+        if (r.error) throw new Error(r.error.message);
+        l.forEach(function (f) { var a = D.fotos[f.entrada_id]; if (a) D.fotos[f.entrada_id] = a.filter(function (x) { return x.id !== f.id; }); });
+        var rutas = l.map(function (f) { return f.mini; }).filter(Boolean);
+        var dr = l.filter(function (f) { return f.drive_id; }).map(function (f) { return { accion: 'papelera', file_id: f.drive_id }; });
+        return Promise.all([rutas.length ? SBC.storage.from(BUCKET).remove(rutas) : null, dr.length ? ayudante(dr).catch(function (e) { err = e.message || String(e); }) : null]);
+      }).then(function () { hechas += l.length; $('aRepT').textContent = '🧹 ' + hechas.toLocaleString('es-ES') + ' de ' + total.toLocaleString('es-ES') + '…'; return lote(); });
+    }
+    lote().then(function () { $('aRepT').textContent = '✅ Quitadas ' + hechas.toLocaleString('es-ES') + ' fotos repetidas' + (err ? ' (⚠️ alguna de Drive no se pudo mandar a la papelera: ' + err + ')' : '') + '.'; pintaRacha(); })
+      .catch(function (e) { $('aRepT').textContent = '⚠️ ' + (e.message || e) + '. Vuelve a pulsar para seguir.'; $('aRepGo').disabled = false; });
+  };
 }
