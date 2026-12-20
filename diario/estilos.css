@@ -318,3 +318,4 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
   @page { margin: 18mm 16mm; }
 }
 .libroMes::first-letter { text-transform: uppercase; }
+.barra select option { color: #222; background: #fff; }
