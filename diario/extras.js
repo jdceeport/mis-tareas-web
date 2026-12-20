@@ -734,3 +734,30 @@ function guardaAudios(ed, e, anio) {
     }, Promise.resolve());
   });
 }
+
+/* ===================== 📲 Compartir › Mi Diario (desde la galería u otra app del móvil) =====================
+   El service worker (sw.js) deja los archivos en la caché 'diario-compartido'; aquí se abre una entrada nueva con ellos.
+   Se mira en cada arranque (no solo con ?compartido) por si antes hubo que entrar con Google. */
+function desdeCompartir() {
+  if (!window.caches) return;
+  caches.has('diario-compartido').then(function (hay) {
+    if (!hay) return;
+    return caches.open('diario-compartido').then(function (c) {
+      var base = new URL('__compartido/', location.href.split('?')[0].replace(/[^/]*$/, '')).href;
+      return c.match(base + 'info').then(function (r) { return r ? r.json() : null; }).then(function (info) {
+        if (!info || Date.now() - (info.cuando || 0) > 86400000) return caches.delete('diario-compartido');
+        return Promise.all(info.archivos.map(function (a) {
+          return c.match(base + a.n).then(function (r) { return r ? r.blob() : null; }).then(function (b) { return b ? new File([b], a.nombre, { type: a.tipo || b.type, lastModified: a.fecha || Date.now() }) : null; });
+        })).then(function (files) {
+          files = files.filter(Boolean);
+          caches.delete('diario-compartido');
+          var txt = String(info.texto || '').trim();
+          nueva({ titulo: info.titulo || '', texto: txt ? txt.split(/\n/).map(function (l) { return '<div>' + (esc(l) || '<br>') + '</div>'; }).join('') : '' });
+          if (files.length) anadeFotos(files, true);
+          if (E) E.cambio = true;
+          toast('📲 ' + (files.length ? files.length + (files.length === 1 ? ' archivo recibido' : ' archivos recibidos') : 'Recibido') + ': escribe lo que quieras y guarda');
+        });
+      });
+    });
+  }).catch(function (er) { console.warn('Compartir:', er); });
+}

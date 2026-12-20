@@ -91,6 +91,7 @@ document.addEventListener('DOMContentLoaded', function () {
           ir(D.vista);
           if (abrirE && D.porId[abrirE]) leer(abrirE);
           desdeMisTareas();
+          desdeCompartir();
           revisarBorrador();
           subirPendientes();
         });
@@ -734,7 +735,7 @@ function pintaFotosEditor() {
   });
 }
 function esVideo(file) { return /^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(file.name); }
-function anadeFotos(files) {
+function anadeFotos(files, fechaSola) {
   files = files.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name) || esVideo(f); });
   if (!files.length || !E) return;
   $('eEst').textContent = '⏳ Preparando ' + files.length + (files.length === 1 ? ' archivo…' : ' archivos…');
@@ -762,7 +763,8 @@ function anadeFotos(files) {
     if (gps && E && E.e.lat == null) { E.e.lat = gps.lat; E.e.lng = gps.lng; ponLugarDe(gps.lat, gps.lng, true); }
     if (fechas.length && E) {
       fechas.sort(); var f = fechas[0], act = new Date(E.e.fecha);
-      if (claveDia(f) !== claveDia(act) || Math.abs(f - act) > 3 * 3600000) {
+      if (fechaSola) { var li0 = aLocalInput(f.toISOString()); $('eF').value = li0.f; $('eH').value = li0.h; E.cambio = true; }
+      else if (claveDia(f) !== claveDia(act) || Math.abs(f - act) > 3 * 3600000) {
         $('eSug').innerHTML = '<div class="pend" style="margin:0 0 10px">📷 La foto es del ' + f.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }) + '.<button class="btn sec" id="eUsaF">Usar esa fecha</button></div>';
         $('eUsaF').onclick = function () { var li = aLocalInput(f.toISOString()); $('eF').value = li.f; $('eH').value = li.h; E.cambio = true; $('eSug').innerHTML = ''; };
       }
