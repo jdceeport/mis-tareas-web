@@ -718,6 +718,13 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
 
 .grrama{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);padding:5px 10px;border-radius:999px;border:1px dashed var(--bd);white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
 .grrama.on{background:#FFF4E5;border:1px solid #F59E0B;color:#92400E;font-weight:600}
+.grcen{background:#F3EEFF!important;border-color:#8B5CF6!important;color:#5B21B6!important}
+.grcen button{color:#5B21B6!important;border-color:#DDD0FB!important}
+.grsal{display:inline-flex}.grsal .mini:first-child{border-radius:999px 0 0 999px}.grsal .mini:last-child{border-radius:0 999px 999px 0;margin-left:-1px}
+.grtip{margin:-4px 0 8px;font-size:12px}
+.grct{min-width:0;overflow:hidden;text-overflow:ellipsis}.grcen button{flex:none}
+@media (max-width:640px){.grcen{flex:1 1 100%!important;order:-1}.grtip{display:none}.grrec{display:none}.grafo.grloc{height:calc(100vh - 420px);min-height:330px}}
+.grvacio{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:90%;text-align:center;font-size:13px;color:var(--tx2);background:var(--card);padding:8px 12px;border-radius:10px;border:1px solid var(--bd)}
 .grrama button{font-size:12px;font-weight:600;color:#B45309;background:#fff;border:1px solid #F5C77E;border-radius:999px;padding:1px 8px}
 .wlmen{display:inline-flex;align-items:center;gap:4px;max-width:100%}
 .wlen{padding:2px 8px!important;font-size:12px!important}
@@ -3479,7 +3486,7 @@ var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 's�
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo }; if (o.calModo === 'mes') UI.calModo = 'mes'; } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -4425,7 +4432,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 
   var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo';
   document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo');
-  if (UI.vista !== 'grafo' && GRAFO.net) { try { Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
+  if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
   $('bSearch').classList.toggle('on', !propia && UI.busca);
@@ -5987,7 +5994,9 @@ function pintaWL() {
   var men = id ? mencionesSin(porId(id)) : [];
   if (men.length) h += '<div class="wlrow"><span class="wlk">💡 Te mencionan sin enlace</span>' + men.map(function (m) { return '<span class="wlmen">' + chipEnl(m.o) + '<button class="mini wlen" data-wlen="' + m.o.id + '" title="Convertir la mención en un enlace [[ ]] en sus notas">🔗 Enlazar</button></span>'; }).join('') + '</div>';
   if (!h) h = '<div class="note" style="margin:4px 0 0">💡 Escribe <b>[[</b> en las notas para enlazar otra tarea o nota. Se verá en el 🧠 Grafo. <b>Ctrl+Enter</b> guarda y cierra.</div>';
+  else if (id && !ED.padre) h += '<div class="wlrow"><button class="mini" id="eGL" type="button" title="Ver en el grafo solo esta tarea y lo que tiene enlazado">🧠 Grafo local</button></div>';
   box.innerHTML = h;
+  if ($('eGL')) $('eGL').onclick = function (e) { e.stopPropagation(); grafoLocal(id); };
   box.querySelectorAll('[data-wlen]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); enlazaMencion(id, b.dataset.wlen); }; });
 }
 
@@ -6145,9 +6154,83 @@ function datosGrafo() {
   var nT = tareas.filter(function (t) { return !esNota(t); }).length;
   return { nodos: nodos, aristas: aristas, nT: nT, nN: tareas.length - nT, nE: enl.length };
 }
+// 🎯 Grafo local: solo una tarea y lo que está enlazado con ella [[ ]] (en las dos direcciones), a 1 o 2 saltos
+function vecinosEnl() {
+  var mc = mapaCodigos(), ady = {};
+  var principal = function (t) { return t && t.padre ? porId(t.padre) || t : t; };
+  var une = function (a, b) { (ady[a.id] = ady[a.id] || {})[b.id] = 1; (ady[b.id] = ady[b.id] || {})[a.id] = 1; };
+  S.tareas.forEach(function (t) {
+    if (!t.notas || String(t.notas).indexOf('[[') < 0 || esPlantilla(t) || esPlantilla(porId(t.padre))) return;
+    var a = principal(t);
+    enlacesTexto(t.notas, mc).forEach(function (e) {
+      if (!e.t) return;
+      var b = principal(e.t); if (!a || !b || a.id === b.id || esPlantilla(b)) return;
+      une(a, b);
+    });
+  });
+  return ady;
+}
+function datosGrafoLocal(c) {
+  var G = UI.gr, ady = vecinosEnl(), nivel = {}, de = {}, orden = [c.id], nodos = [], aristas = [], vistos = {};
+  nivel[c.id] = 0;
+  var pasa = function (t) { return t && !esPlantilla(t) && (G.hechas || t.estado !== 'hecha' || esNota(t)); };
+  for (var i = 0; i < orden.length; i++) {
+    var id = orden[i]; if (nivel[id] >= G.saltos) continue;
+    Object.keys(ady[id] || {}).forEach(function (x) { if (nivel[x] === undefined && pasa(porId(x))) { nivel[x] = nivel[id] + 1; de[x] = id; orden.push(x); } });
+  }
+  // 📐 en círculos: la del centro en medio, las enlazadas alrededor y las de 2 saltos por fuera, junto a la que las trae
+  var pos = {}, uno = orden.filter(function (x) { return nivel[x] === 1; }), dos = {};
+  pos[c.id] = { x: 0, y: 0 };
+  orden.forEach(function (x) { if (nivel[x] === 2) (dos[de[x]] = dos[de[x]] || []).push(x); });
+  var r1 = Math.max(190, uno.length * 34), r2 = r1 + Math.max(170, 40 * Math.sqrt(orden.length));
+  uno.forEach(function (x, i) {
+    var paso = 2 * Math.PI / uno.length, a = -Math.PI / 2 + i * paso, hijos = dos[x] || [];
+    pos[x] = { x: r1 * Math.cos(a), y: r1 * Math.sin(a) };
+    hijos.forEach(function (h, j) {
+      var b = a + (hijos.length > 1 ? (j / (hijos.length - 1) - 0.5) * paso * 0.8 : 0), r = r2 + (hijos.length > 6 ? (j % 2) * 90 : 0);
+      pos[h] = { x: r * Math.cos(b), y: r * Math.sin(b) };
+    });
+  });
+  var ocultas = Object.keys(ady[c.id] || {}).filter(function (x) { return !pasa(porId(x)); }).length;
+  var colorTarea = function (t) { return esNota(t) ? '#8B5CF6' : t.estado === 'hecha' ? '#A8B3C4' : prioDe(t.prioridad).h; };
+  orden.forEach(function (id) {
+    var t = porId(id), n = nivel[id], col = colorTarea(t), centro = n === 0;
+    var ti = (esNota(t) ? '📝 ' : t.estado === 'hecha' ? '✅ ' : '') + (codigo(t) ? codigo(t) + ' · ' : '') + t.titulo;
+    var largo = centro ? 48 : 34, tit = String(t.titulo);
+    nodos.push({ id: id, k: 't', nivel: n, x: pos[id].x, y: pos[id].y, label: tit.length > largo ? tit.slice(0, largo - 2) + '…' : tit,
+      title: ti + (nodoDe(t.lista) ? '\n📄 ' + rutaNodo(t.lista) : '') + '\n' + (centro ? 'Pulsa para abrirla' : 'Pulsa para centrar el grafo en ella · doble clic para abrirla'),
+      value: centro ? 30 : n === 1 ? 12 : 6, shape: esNota(t) ? 'square' : 'dot', borderWidth: centro ? 4 : 1,
+      color: { background: col, border: centro ? '#1E2230' : col, highlight: { background: col, border: '#1E2230' }, hover: { background: col, border: '#1E2230' } },
+      opacity: n === 2 ? 0.7 : t.estado === 'hecha' && !esNota(t) ? 0.6 : 1,
+      font: { color: n === 2 ? '#64748B' : '#1E2230', bold: centro, size: centro ? 18 : n === 1 ? 14 : 12 } });
+  });
+  orden.forEach(function (a) {
+    Object.keys(ady[a] || {}).forEach(function (b) {
+      if (nivel[b] === undefined) return;
+      var k = a < b ? a + '|' + b : b + '|' + a; if (vistos[k]) return; vistos[k] = 1;
+      aristas.push({ from: a, to: b, k: 'enl', lejos: nivel[a] === 2 || nivel[b] === 2 });
+    });
+  });
+  var n1 = orden.filter(function (x) { return nivel[x] === 1; }).length;
+  return { local: true, nodos: nodos, aristas: aristas, n1: n1, n2: orden.length - 1 - n1, ocultas: ocultas };
+}
+function grafoLocal(id) {
+  var t = porId(id); if (!t) return;
+  if (t.padre && porId(t.padre)) t = porId(t.padre);           // las subtareas cuentan como su madre
+  if (!UI.gr) UI.gr = { hechas: false, etiq: false, solo: false };
+  if (ED && $('ed').classList.contains('on')) { cierraEdGuardando(); if (ED && $('ed').classList.contains('on')) return; }
+  if (NV && $('nv') && $('nv').classList.contains('on')) cierraNotas(true);
+  UI.gr.centro = t.id; if (!UI.gr.saltos) UI.gr.saltos = 1;
+  GRAFO.posL = null;
+  if (UI.vista !== 'grafo') { UI.vista = 'grafo'; guardaUI(); pinta(); window.scrollTo(0, 0); }
+  else { guardaUI(); pintaGrafo(); }
+}
 function pintaGrafo() {
   if (!UI.gr) UI.gr = { hechas: false, etiq: false, solo: false };
   var G = UI.gr;
+  var cen = G.centro ? porId(G.centro) : null;
+  if (G.centro && !cen) { G.centro = ''; guardaUI(); }
+  if (cen) { pintaGrafoLocal(cen); return; }
   var rama = !hayNodo() ? '' : UI.nodos.length ? UI.nodos.map(function (id) { return (nodoDe(id) || {}).nombre || ''; }).filter(Boolean).join(' + ') : UI.nodo === '__sin' ? '📭 Sin lista' : (nodoDe(UI.nodo) || {}).nombre || '';
   var ops = rama ? '<span class="grrama on" title="Lo eliges en el árbol de la izquierda">🌳 ' + esc(rama) + '<button id="grX" title="Quitar el filtro de rama">✕ Ver todo</button></span>'
     : '<span class="grrama" title="Elige un espacio, carpeta o lista en el árbol (o pulsa una bola gris) para ver solo esa rama">🌳 Todas las ramas</span>';
@@ -6159,6 +6242,7 @@ function pintaGrafo() {
     '<button class="mini' + (G.solo ? ' on' : '') + '" id="grS" title="Solo las tareas y notas que tienen enlaces [[ ]]">🔗 Solo enlazadas</button>' +
     '<input class="in grq" id="grQ" placeholder="🔎 Buscar en el grafo…" autocomplete="off">' +
     '<button class="mini" id="grC" title="Volver a colocar todo">⟲ Recolocar</button></div>' +
+    '<div class="note grtip">🎯 <b>Grafo local</b>: clic derecho en una tarea (en el móvil, mantenla pulsada) para ver solo ella y lo que tiene enlazado.</div>' +
     '<div class="grleg"><span><i class="gl esp"></i>Espacio / carpeta / lista</span><span><i class="gl" style="background:var(--p2)"></i>Tarea (color = prioridad)</span><span><i class="gl nota"></i>Nota</span><span><i class="gl ln"></i>Enlace [[ ]]</span>' +
     (d ? '<b>' + d.nT + ' tareas · ' + d.nN + ' notas · ' + d.nE + (d.nE === 1 ? ' enlace' : ' enlaces') + '</b>' : '') + '</div>' +
     '<div class="grafo" id="grafo"></div>';
@@ -6178,25 +6262,66 @@ function pintaGrafo() {
   }
   dibujaGrafo(d);
 }
+function pintaGrafoLocal(cen) {
+  var G = UI.gr, d = window.vis && window.vis.Network ? datosGrafoLocal(cen) : null;
+  var tit = (codigo(cen) ? codigo(cen) + ' · ' : '') + (sinSello(cen.titulo) || cen.titulo);
+  var h = '<div class="calbar grbar"><span class="ctit">🎯 Grafo local</span>' +
+    '<span class="grrama on grcen" title="' + esc(tit) + '"><span class="grct">' + (esNota(cen) ? '📝 ' : '🎯 ') + esc(tit) + '</span><button id="grX" title="Volver al grafo entero">✕ Grafo entero</button></span>' +
+    '<span class="grsal"><button class="mini' + (G.saltos === 1 ? ' on' : '') + '" data-sal="1" title="Solo lo enlazado directamente">1 salto</button><button class="mini' + (G.saltos === 2 ? ' on' : '') + '" data-sal="2" title="También lo enlazado con lo enlazado">2 saltos</button></span>' +
+    '<button class="mini' + (G.hechas ? ' on' : '') + '" id="grH" title="Enseñar también las tareas hechas">✅ Hechas</button>' +
+    '<button class="mini" id="grA" title="Abrir la ficha de esta tarea">✏️ Abrir</button>' +
+    '<input class="in grq" id="grQ" placeholder="🔎 Centrar en otra tarea…" autocomplete="off">' +
+    '<button class="mini grrec" id="grC" title="Volver a colocar todo">⟲ Recolocar</button></div>' +
+    '<div class="grleg"><span><i class="gl" style="background:var(--p2);box-shadow:0 0 0 2px #1E2230"></i>La del centro</span><span><i class="gl" style="background:var(--p2)"></i>Enlazada (color = prioridad)</span><span><i class="gl nota"></i>Nota</span>' +
+    (G.saltos === 2 ? '<span><i class="gl" style="background:#CBD2DD;width:7px;height:7px"></i>A 2 saltos</span>' : '') +
+    (d ? '<b>' + d.n1 + (d.n1 === 1 ? ' enlazada' : ' enlazadas') + (G.saltos === 2 ? ' · ' + d.n2 + ' a 2 saltos' : '') + (d.ocultas ? ' · ' + d.ocultas + ' hecha' + (d.ocultas === 1 ? '' : 's') + ' oculta' + (d.ocultas === 1 ? '' : 's') : '') + '</b>' : '') + '</div>' +
+    '<div class="grafo grloc" id="grafo"></div>';
+  $('lista').innerHTML = h;
+  $('grX').onclick = function () { G.centro = ''; guardaUI(); pintaGrafo(); };
+  document.querySelectorAll('[data-sal]').forEach(function (b) { b.onclick = function () { G.saltos = +b.dataset.sal; GRAFO.posL = null; guardaUI(); pintaGrafo(); }; });
+  $('grH').onclick = function () { G.hechas = !G.hechas; guardaUI(); pintaGrafo(); };
+  $('grA').onclick = function () { editar(cen.id); };
+  $('grC').onclick = function () { GRAFO.posL = null; pintaGrafo(); };
+  // 🔎 aquí el buscador elige otra tarea para el centro (de todas, no solo de las que se ven)
+  $('grQ').oninput = function () { buscaGrafo(this.value, false); };
+  $('grQ').onkeydown = function (e) {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    var q = norm(this.value); if (!q) return;
+    var vis_ = GRAFO.nodos ? GRAFO.nodos.get({ filter: function (n) { return n.id !== cen.id && norm(n.label + ' ' + (n.title || '')).indexOf(q) >= 0; } }) : [];
+    if (vis_.length) { grafoLocal(vis_[0].id); return; }
+    var l = S.tareas.filter(function (t) { return !t.padre && !esPlantilla(t) && norm((codigo(t) || '') + ' ' + t.titulo).indexOf(q) >= 0; });
+    l.sort(function (a, b) { return (a.estado === 'hecha') - (b.estado === 'hecha'); });
+    if (l.length) grafoLocal(l[0].id); else toast('🔎 Nada con «' + this.value + '»');
+  };
+  if (!d) {
+    $('grafo').innerHTML = '<div class="empty" style="padding-top:80px">' + (GRAFO.fallo ? '⚠️ No he podido cargar el dibujo del grafo. Mira la conexión a internet y vuelve a entrar en la pestaña.' : '⏳ Preparando el grafo…') + '</div>';
+    if (!GRAFO.fallo) cargaVis(function () { }); else GRAFO.fallo = false;
+    return;
+  }
+  dibujaGrafo(d);
+  if (d.nodos.length === 1) $('grafo').insertAdjacentHTML('beforeend', '<div class="grvacio">🔗 ' + (d.ocultas ? 'Solo tiene enlaces con tareas hechas: pulsa «✅ Hechas» para verlas.' : 'Esta tarea aún no tiene enlaces. En sus notas escribe <b>[[</b> y elige otra tarea o nota, o enlázala desde otra.') + '</div>');
+}
 function dibujaGrafo(d) {
-  if (GRAFO.net) { try { Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
+  if (GRAFO.net) { try { Object.assign(GRAFO.local ? (GRAFO.posL = GRAFO.posL || {}) : GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
+  GRAFO.local = !!d.local;
+  var POS = d.local ? (GRAFO.posL = GRAFO.posL || {}) : GRAFO.pos;
   var cont = $('grafo');
   if (!d.nodos.length) { cont.innerHTML = '<div class="empty" style="padding-top:80px">' + (UI.gr.solo ? '🔗 Aún no hay enlaces aquí. En las notas de una tarea escribe <b>[[</b> y elige otra tarea o nota.' : '🌱 No hay nada que enseñar con estos filtros.') + '</div>'; return; }
   var conPos = 0;
-  d.nodos.forEach(function (n) { var p = GRAFO.pos[n.id]; if (p) { n.x = p.x; n.y = p.y; conPos++; } });
+  d.nodos.forEach(function (n) { var p = POS[n.id]; if (p) { n.x = p.x; n.y = p.y; conPos++; } });
   var colA = { arbol: function () { return { color: '#CBD2DD', opacity: 0.8 }; }, enl: function () { return { color: '#8B5CF6', opacity: 0.9 }; } };
   d.aristas.forEach(function (a, i) {
     a.id = 'a' + i;
-    if (a.k === 'enl') { a.width = 2.2; a.color = colA.enl(); a.smooth = { type: 'continuous' }; }
+    if (a.k === 'enl') { a.width = a.lejos ? 1.4 : 2.2; a.color = a.lejos ? { color: '#B9A3F5', opacity: 0.7 } : colA.enl(); a.smooth = { type: 'continuous' }; }
     else if (a.k === 'etq') { a.width = 1; a.dashes = [3, 4]; a.color = a.color || { color: '#94A3B8', opacity: 0.35 }; }
     else { a.width = 1; a.color = colA.arbol(); }
   });
   var nodos = new vis.DataSet(d.nodos), aristas = new vis.DataSet(d.aristas);
   var net = new vis.Network(cont, { nodes: nodos, edges: aristas }, {
-    nodes: { borderWidth: 1, scaling: { min: 7, max: 34, label: { enabled: true, min: 10, max: 30, drawThreshold: 6, maxVisible: 22 } }, font: { face: '-apple-system,Segoe UI,Roboto,Arial,sans-serif', strokeWidth: 3, strokeColor: '#ffffff' } },
+    nodes: { borderWidth: 1, scaling: { min: 7, max: 34, label: { enabled: !d.local, min: 10, max: 30, drawThreshold: 6, maxVisible: 22 } }, font: { face: '-apple-system,Segoe UI,Roboto,Arial,sans-serif', strokeWidth: 3, strokeColor: '#ffffff' } },
     edges: { selectionWidth: 1.5, hoverWidth: 0.5 },
     interaction: { hover: true, tooltipDelay: 250, hideEdgesOnDrag: d.nodos.length > 600, navigationButtons: false, keyboard: false, multiselect: false },
-    physics: { solver: 'forceAtlas2Based', forceAtlas2Based: { gravitationalConstant: -38, centralGravity: 0.012, springLength: 70, springConstant: 0.08, avoidOverlap: 0.25 }, maxVelocity: 40, minVelocity: 0.75,
+    physics: d.local ? false : { solver: 'forceAtlas2Based', forceAtlas2Based: { gravitationalConstant: d.local ? -90 : -38, centralGravity: d.local ? 0.02 : 0.012, springLength: d.local ? 150 : 70, springConstant: 0.08, avoidOverlap: 0.25 }, maxVelocity: 40, minVelocity: 0.75,
       stabilization: { enabled: true, iterations: conPos > d.nodos.length * 0.8 ? 40 : 260, updateInterval: 40, fit: !conPos } },
     layout: { improvedLayout: d.nodos.length < 150, randomSeed: 7 }
   });
@@ -6204,15 +6329,23 @@ function dibujaGrafo(d) {
   d.aristas.forEach(function (a) { GRAFO.baseA[a.id] = { color: a.color.color, opacity: a.color.opacity }; });
   d.nodos.forEach(function (n) { GRAFO.base[n.id] = { opacity: n.opacity === undefined ? 1 : n.opacity }; });
   net.once('stabilizationIterationsDone', function () { if (!conPos) net.fit({ animation: false }); });
+  if (d.local) net.fit({ animation: false, maxZoomLevel: 1.3 });
   // al pasar por encima se iluminan sus conexiones; el resto se apaga
   var foco = null;
   net.on('hoverNode', function (p) { foco = p.node; ilumina(p.node); });
   net.on('blurNode', function () { foco = null; ilumina(null); });
-  net.on('dragEnd', function () { try { Object.assign(GRAFO.pos, net.getPositions()); } catch (e) { } });
+  net.on('dragEnd', function () { try { Object.assign(POS, net.getPositions()); } catch (e) { } });
+  // 🎯 grafo local: clic en otra = centrarse en ella; clic en la del centro o doble clic = abrirla.
+  //    En el grafo entero: clic derecho (o mantener pulsado en el móvil) = grafo local de esa tarea
+  var aLocal = function (p) { var id = net.getNodeAt(p.pointer.DOM); var n = id !== undefined && nodos.get(id); if (n && n.k === 't') { if (p.event && p.event.preventDefault) p.event.preventDefault(); grafoLocal(n.id); return true; } };
+  net.on('oncontext', function (p) { aLocal(p); });
+  net.on('hold', function (p) { aLocal(p); });
+  net.on('doubleClick', function (p) { if (d.local && p.nodes.length) { clearTimeout(GRAFO.tClic); editar(p.nodes[0]); } });
   net.on('click', function (p) {
     if (!p.nodes.length) { if (!foco) ilumina(null); return; }
     var n = nodos.get(p.nodes[0]); if (!n) return;
-    if (n.k === 't') editar(n.id);
+    if (n.k === 't' && d.local) { clearTimeout(GRAFO.tClic); if (n.nivel === 0) editar(n.id); else GRAFO.tClic = setTimeout(function () { grafoLocal(n.id); }, 260); }
+    else if (n.k === 't') editar(n.id);
     else if (n.k === 'l' || n.k === 'sin') {
       var nid = n.k === 'sin' ? '__sin' : n.lid, ya = UI.nodo === nid && !UI.nodos.length;
       UI.nodos = []; UI.arbMulti = false; UI.nodo = ya ? '' : nid; guardaUI(); pinta();
@@ -7080,6 +7213,7 @@ function menuTarea(id, x, y) {
   var pop = $('pop'), punto = { getBoundingClientRect: function () { return { left: x, right: x, top: y, bottom: y }; } };
   var ops = [['ren', '✎', 'Renombrar', 'F2']];
   if (!t.padre) ops.push(['dup', '⧉', 'Duplicar', '']);
+  if (!t.padre) ops.push(['gl', '🧠', 'Grafo local', '']);
   if (!t.padre) ops.push(['sel', '🕐', SELLO_RE.test(String(t.titulo || '').trim()) ? 'Cambiar fecha y hora' : 'Poner fecha y hora', '']);
   pop.innerHTML = '<div class="pform"><div class="pt" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(sinSello(t.titulo) || t.titulo) + '</div>' +
     ops.map(function (o) { return '<button class="etop" data-mt="' + o[0] + '" style="white-space:nowrap;min-width:190px"><span style="flex:1">' + o[1] + '&nbsp; ' + o[2] + '</span>' + (o[3] ? '<span style="color:var(--tx2);font-size:12px">' + o[3] + '</span>' : '') + '</button>'; }).join('') + '</div>';
@@ -7090,6 +7224,7 @@ function menuTarea(id, x, y) {
       if (!porId(id)) return;
       if (b.dataset.mt === 'ren') editaNombre(id);
       else if (b.dataset.mt === 'sel') selloMenu(id, punto);
+      else if (b.dataset.mt === 'gl') grafoLocal(id);
       else duplicarRapido(id);
     };
   });
