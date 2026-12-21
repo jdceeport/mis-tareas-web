@@ -732,6 +732,22 @@ body.selon .quick{display:none}
 .mpsw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
 @media (max-width:640px){.mpbar .ctit{display:none}.mapa{height:calc(100vh - 300px);min-height:340px}.mpani{flex-direction:column;align-items:stretch;padding:8px}.mpsvg{max-width:100%;min-width:0}.mpley{flex:none;max-height:none}.mpb{padding:3px 5px}}
 .mptop .rsrow .m{color:#B42318}
+/* 🔥 mapa de calor */
+.hcbox{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin-bottom:12px;overflow-x:auto}
+.hcin{display:inline-flex;gap:6px;min-width:min-content}
+.hcsem{display:grid;grid-template-rows:repeat(7,13px);gap:3px;font-size:10px;color:var(--tx2);line-height:13px;margin-top:17px}
+.hcmes{position:relative;height:14px;font-size:11px;color:var(--tx2);margin-bottom:3px}.hcmes span{position:absolute;top:0;white-space:nowrap}
+.hcgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);grid-auto-columns:13px;gap:3px}
+.hc{display:block;width:13px;height:13px;border-radius:3px;background:#E9ECF2;cursor:pointer}
+.hc.hcx{visibility:hidden}.hc.hcf{background:none;border:1px dashed var(--bd);cursor:default}
+.hc.hc1{background:#FDE68A}.hc.hc2{background:#FDBA74}.hc.hc3{background:#F97316}.hc.hc4{background:#B91C1C}
+.hc:hover{outline:2px solid var(--ac);outline-offset:1px}.hc.hcsel{outline:2px solid #1E2230;outline-offset:1px}.hc.hchoy{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.hcley{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--tx2);margin-top:10px}.hcley .hc{cursor:default}.hcley .hc:hover{outline:0}
+.hcnum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.hcnum div{flex:1 1 130px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--tx2)}.hcnum b{display:block;font-size:20px;color:var(--tx);font-weight:800}
+.hcdia .anfila{grid-template-columns:22px minmax(0,1fr) minmax(0,.8fr)}.hcdia .anfila.hcar{cursor:default;color:var(--tx2)}
+.hcsemana .rsrow{grid-template-columns:90px 2fr 52px}
+@media (max-width:640px){.hcdia .anfila{grid-template-columns:22px minmax(0,1fr)}}
 /* 🍂 mapa de antigüedad */
 .anbar .mini.on{background:var(--acs);border-color:var(--ac);color:var(--ac)}
 .anley{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
@@ -2414,6 +2430,15 @@ function archivarTareas(ids) {
 }
 
 /* Consulta del archivo: f = { q, desde, hasta } (fechas de completada aaaa-mm-dd) */
+/* 🔥 Mapa de calor: lo del archivo, resumido (sin títulos ni notas): [día completada, día creada, lista, ¿subtarea?, ¿hecha de verdad?, ¿repetición?] */
+function calorArchivo() {
+  const todas = leer_('Archivo').map(o => tareaLimpia_(o));
+  const porId = {};
+  todas.forEach(t => porId[t.id] = t);
+  return todas.filter(t => !(porId[t.padre] || t).tipo && !t.tipo).map(t => [
+    String(t.completada || '').slice(0, 10), String(t.creada || '').slice(0, 10), (porId[t.padre] || t).lista || '',
+    t.padre ? 1 : 0, t.estado === 'hecha' && !t.nolohare ? 1 : 0, t.origen === 'repeticion' ? 1 : 0]);
+}
 function buscarArchivo(f) {
   if (typeof f !== 'object' || f === null) f = { q: f };
   const sinTildes = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -3335,7 +3360,7 @@ function bajarTabla_(nombre) {
     RAW_[nombre] = L; delete DB_[nombre];
   });
 }
-var NECESITA_ = { buscarArchivo: ['Archivo'], reabrirArchivada: ['Archivo'], borrarArchivada: ['Archivo'], archivarAhora: ['Archivo'], archivarTareas: ['Archivo'], archivarAntiguas: ['Archivo'] };
+var NECESITA_ = { buscarArchivo: ['Archivo'], calorArchivo: ['Archivo'], reabrirArchivada: ['Archivo'], borrarArchivada: ['Archivo'], archivarAhora: ['Archivo'], archivarTareas: ['Archivo'], archivarAntiguas: ['Archivo'] };
 function cargar_(nombres, fresco) {
   var faltan = nombres.filter(function (n) { return fresco || (!DB_[n] && !RAW_[n]); });
   return Promise.all(faltan.map(bajarTabla_));
@@ -3395,7 +3420,7 @@ var API_ = {
   guardarFase: guardarFase, faseFinal: faseFinal, borrarFase: borrarFase, ordenarFases: ordenarFases,
   guardarEtiqueta: guardarEtiqueta, borrarEtiqueta: borrarEtiqueta, ordenarEtiquetas: ordenarEtiquetas,
   setMesesArchivo: setMesesArchivo, archivarAhora: archivarAhora, archivarTareas: archivarTareas, archivarAntiguas: archivarAntiguas,
-  buscarArchivo: buscarArchivo, reabrirArchivada: reabrirArchivada, borrarArchivada: borrarArchivada,
+  buscarArchivo: buscarArchivo, calorArchivo: calorArchivo, reabrirArchivada: reabrirArchivada, borrarArchivada: borrarArchivada,
   apuntarTiempo: apuntarTiempo, borrarTiempo: borrarTiempo, activarAvisos: activarAvisos, desactivarAvisos: desactivarAvisos
 };
 
@@ -3578,15 +3603,15 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, calModo: UI.calModo || 'semana' })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -4531,7 +4556,7 @@ function modoGrupo() {
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
   var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'mental';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'linea' || UI.vista === 'mental');
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'linea' || UI.vista === 'mental');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4544,7 +4569,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4590,6 +4615,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
   if (UI.vista === 'mapa') { pintaMapa(); return; }
   if (UI.vista === 'antig') { pintaAntig(); return; }
+  if (UI.vista === 'calor') { pintaCalor(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
@@ -5538,7 +5564,7 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
   guardaUI(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
@@ -7324,6 +7350,106 @@ function mapaEnlaza() {
 }
 var MAPA_RT = 0;
 window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
+// ===================== 🔥 Mapa de calor: ¿cuándo trabajo de verdad? =====================
+// Un cuadrito por día (una columna por semana); más oscuro cuantas más tareas se completaron (o se crearon) ese día.
+var CALOR = { arch: null, pidiendo: false, fallo: false, dia: {} };
+var HC_DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+function calorEstado() { if (!UI.calor || typeof UI.calor !== 'object') UI.calor = {}; var A = UI.calor; if (A.m !== 'creadas') A.m = 'hechas'; if (!/^\d{4}$/.test(A.a || '')) A.a = 'ult'; return A; }
+function calorFecha(d) { return HC_DIAS[(diaSem(d) + 6) % 7].slice(0, 3) + ' ' + (+d.slice(8)) + ' ' + MESES[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); }
+/* lo que cuenta: [día, ¿subtarea?, tarea (si está viva), ¿del archivo?] */
+function calorFilas() {
+  var A = calorEstado(), out = [], ok = function (d) { return /^\d{4}-\d\d-\d\d$/.test(d); };
+  S.tareas.forEach(function (t) {
+    if (esNota(t) || esFicha(t) || esOpcion(t) || esPlantilla(t) || esPlantilla(porId(t.padre))) return;
+    if (hayNodo() && !enNodo(t)) return;
+    var d;
+    if (A.m === 'hechas') { if (t.estado !== 'hecha' || t.nolohare) return; d = String(t.completada || '').slice(0, 10); }
+    else { if (t.padre || t.origen === 'repeticion') return; d = String(t.creada || '').slice(0, 10); }
+    if (ok(d)) out.push({ d: d, sub: !!t.padre, t: t });
+  });
+  (CALOR.arch || []).forEach(function (r) {
+    if (hayNodo() && !enNodo({ lista: r[2] })) return;
+    var d;
+    if (A.m === 'hechas') { if (!r[4]) return; d = r[0]; } else { if (r[3] || r[5]) return; d = r[1]; }
+    if (ok(d)) out.push({ d: d, sub: !!r[3], ar: true });
+  });
+  return out;
+}
+function pintaCalor() {
+  var A = calorEstado(), nn = UI.nodo && !UI.nodos.length ? nodoDe(UI.nodo) : null;
+  if (CALOR.arch === null && !CALOR.pidiendo) {
+    CALOR.pidiendo = true;
+    run('calorArchivo').then(function (r) { CALOR.arch = Array.isArray(r) ? r : []; CALOR.pidiendo = false; if (UI.vista === 'calor') pintaCalor(); })
+      .catch(function () { CALOR.arch = []; CALOR.fallo = true; CALOR.pidiendo = false; if (UI.vista === 'calor') pintaCalor(); });
+  }
+  var filas = calorFilas(), hoy = S.hoy, anoHoy = hoy.slice(0, 4);
+  var minA = filas.reduce(function (m, x) { return x.d.slice(0, 4) < m ? x.d.slice(0, 4) : m; }, anoHoy);
+  if (A.a !== 'ult' && (A.a < minA || A.a > anoHoy)) A.a = 'ult';
+  var ini = A.a === 'ult' ? sumaDias(hoy, -364) : A.a + '-01-01', fin = A.a === 'ult' ? hoy : A.a + '-12-31';
+  var porDia = {}, tot = 0, subs = 0, sem = [0, 0, 0, 0, 0, 0, 0];
+  filas.forEach(function (x) { if (x.d < ini || x.d > fin) return; (porDia[x.d] = porDia[x.d] || []).push(x); tot++; if (x.sub) subs++; sem[(diaSem(x.d) + 6) % 7]++; });
+  var dias = Object.keys(porDia).sort(), vals = dias.map(function (d) { return porDia[d].length; }).sort(function (a, b) { return a - b; });
+  var tope = vals.length ? Math.max(1, vals[Math.floor(.9 * (vals.length - 1))]) : 1;
+  var mejor = dias.reduce(function (m, d) { return !m || porDia[d].length > porDia[m].length ? d : m; }, '');
+  // rachas: la más larga del periodo y la que llevas ahora (cuenta si hoy aún no has hecho nada pero ayer sí)
+  var larga = 0, seg = 0, ant = '';
+  dias.forEach(function (d) { seg = ant && sumaDias(ant, 1) === d ? seg + 1 : 1; if (seg > larga) larga = seg; ant = d; });
+  var todosD = {}; filas.forEach(function (x) { todosD[x.d] = 1; });
+  var racha = 0, p = todosD[hoy] ? hoy : sumaDias(hoy, -1); while (todosD[p]) { racha++; p = sumaDias(p, -1); }
+  var que = A.m === 'hechas' ? ['completada', 'completadas'] : ['creada', 'creadas'];
+  var anos = []; for (var y = +anoHoy; y >= +minA; y--) anos.push(String(y));
+  var h = '<div class="calbar anbar"><span class="ctit">🔥 Mapa de calor · ¿Cómo voy de ritmo?</span>' +
+    '<span class="grsal"><button class="mini' + (A.m === 'hechas' ? ' on' : '') + '" data-hcm="hechas" title="Tareas y subtareas que completaste cada día">✅ Completadas</button><button class="mini' + (A.m === 'creadas' ? ' on' : '') + '" data-hcm="creadas" title="Tareas que apuntaste cada día">🌱 Creadas</button></span>' +
+    '<span class="grsal"><button class="mini' + (A.a === 'ult' ? ' on' : '') + '" data-hca="ult">Últimos 12 meses</button>' + anos.map(function (a) { return '<button class="mini' + (A.a === a ? ' on' : '') + '" data-hca="' + a + '">' + a + '</button>'; }).join('') + '</span></div>';
+  h += '<div class="note mptip">' + (nn ? 'Solo lo de <b>' + esc(nn.nombre) + '</b>. ' : '') + 'Cada cuadrito es un día: más oscuro cuantas más ' + que[1] + '. Pulsa un día para ver cuáles.' +
+    (CALOR.pidiendo ? ' ⏳ Sumando lo del archivo…' : CALOR.fallo ? ' ⚠️ No he podido sumar lo del archivo.' : '') + '</div>';
+  h += '<div class="hcnum"><div><b>' + tot + '</b>' + (tot === 1 ? que[0] : que[1]) + (subs ? ' (' + subs + ' son subtareas)' : '') + '</div>' +
+    '<div><b>' + dias.length + '</b>' + (dias.length === 1 ? 'día' : 'días') + ' con movimiento</div>' +
+    '<div><b>' + (dias.length ? (tot / dias.length).toFixed(1).replace('.', ',') : 0) + '</b>de media esos días</div>' +
+    '<div><b>' + (mejor ? porDia[mejor].length : 0) + '</b>el mejor día' + (mejor ? ' · ' + calorFecha(mejor) : '') + '</div>' +
+    '<div><b>' + racha + (racha === 1 ? ' día' : ' días') + '</b>racha de ahora</div><div><b>' + larga + (larga === 1 ? ' día' : ' días') + '</b>racha más larga</div></div>';
+  // cuadrícula: columnas = semanas (de lunes a domingo)
+  var d0 = lunesDe(ini), d1 = sumaDias(lunesDe(fin), 6), celdas = '', meses = '', col = 0, mesAnt = '', etqs = [];
+  for (var d = d0; d <= d1; d = sumaDias(d, 1)) {
+    var fila = (diaSem(d) + 6) % 7;
+    if (fila === 0) { var j = sumaDias(d, 6), m = (j < ini ? ini : j > fin ? fin : j).slice(0, 7); if (m !== mesAnt && j >= ini) { if (etqs.length && col - etqs[etqs.length - 1].c < 3) etqs.pop(); etqs.push({ c: col, m: m }); mesAnt = m; } }
+    if (d < ini || d > fin) celdas += '<i class="hc hcx"></i>';
+    else if (d > hoy) celdas += '<i class="hc hcf"></i>';
+    else { var n = (porDia[d] || []).length, niv = n ? Math.max(1, Math.min(4, Math.ceil(n / tope * 4))) : 0;
+      celdas += '<i class="hc' + (niv ? ' hc' + niv : '') + (d === A.d ? ' hcsel' : '') + (d === hoy ? ' hchoy' : '') + '" data-hcd="' + d + '" title="' + calorFecha(d) + ' · ' + (n ? n + ' ' + (n === 1 ? que[0] : que[1]) : 'nada') + '"></i>'; }
+    if (fila === 6) col++;
+  }
+  meses = etqs.map(function (e, i) { return '<span style="left:' + e.c * 16 + 'px">' + MESES[+e.m.slice(5) - 1] + (e.m.slice(5) === '01' || !i ? ' ' + e.m.slice(2, 4) : '') + '</span>'; }).join('');
+  h += '<div class="hcbox"><div class="hcin"><div class="hcsem"><span>L</span><span></span><span>X</span><span></span><span>V</span><span></span><span>D</span></div>' +
+    '<div><div class="hcmes" style="width:' + col * 16 + 'px">' + meses + '</div><div class="hcgrid">' + celdas + '</div></div></div>' +
+    '<div class="hcley">Menos <i class="hc"></i><i class="hc hc1"></i><i class="hc hc2"></i><i class="hc hc3"></i><i class="hc hc4"></i> Más' + (tope > 1 ? ' · el más oscuro: ' + (Math.floor(tope * .75) + 1) + ' o más' : '') + '</div></div>';
+  // el día elegido
+  if (A.d && A.d >= ini && A.d <= fin) {
+    var L = porDia[A.d] || [], vivas = L.filter(function (x) { return x.t; }), nAr = L.length - vivas.length, arD = CALOR.dia[A.d];
+    h += '<div class="rsbox hcdia"><h4>📅 ' + calorFecha(A.d) + ' · ' + (L.length ? L.length + ' ' + (L.length === 1 ? que[0] : que[1]) : 'nada') + '</h4>' +
+      vivas.map(function (x) { var t = x.t, mad = t.padre ? porId(t.padre) : null;
+        return '<div class="anfila" data-hct="' + esc(mad ? mad.id : t.id) + '"><span>' + (t.estado === 'hecha' ? '✅' : '⬜') + '</span><span>' + esc(String(t.titulo || '')) + (mad ? ' <em>· de «' + esc(String(mad.titulo || '')) + '»</em>' : '') + '</span><em>' + esc(nodoDe((mad || t).lista) ? rutaNodo((mad || t).lista) : 'Sin lista') + '</em></div>'; }).join('');
+    if (nAr && A.m === 'hechas') {
+      if (arD) h += arD.map(function (t) { return '<div class="anfila hcar"><span>🗄️</span><span>' + esc(t.titulo) + (t.subtareas && t.subtareas.length ? ' <em>· ' + t.subtareas.length + ' subtareas</em>' : '') + '</span><em>En el archivo</em></div>'; }).join('');
+      else h += '<div class="note">⏳ Buscando las ' + nAr + ' del archivo…</div>';
+    } else if (nAr) h += '<div class="note">🗄️ Y ' + nAr + ' más que ya están en el archivo.</div>';
+    h += '</div>';
+    if (nAr && A.m === 'hechas' && !arD && !CALOR.diaPid) {
+      var dd = A.d; CALOR.diaPid = dd;
+      run('buscarArchivo', { q: '', desde: dd, hasta: dd }).then(function (r) { CALOR.dia[dd] = (r && r.lista) || []; CALOR.diaPid = ''; if (UI.vista === 'calor') pintaCalor(); }).catch(function () { CALOR.dia[dd] = []; CALOR.diaPid = ''; if (UI.vista === 'calor') pintaCalor(); });
+    }
+  }
+  var mxS = Math.max.apply(null, sem) || 1;
+  h += '<div class="rsbox hcsemana"><h4>📆 Por día de la semana</h4>' + sem.map(function (n, i) {
+    return '<div class="rsrow"><span class="nm">' + HC_DIAS[i].charAt(0).toUpperCase() + HC_DIAS[i].slice(1) + '</span><span class="bar"><i style="width:' + (n ? Math.max(2, Math.round(n / mxS * 100)) : 0) + '%;background:#F97316"></i></span><span class="n">' + n + '</span></div>'; }).join('') + '</div>';
+  $('lista').innerHTML = h;
+  var Lst = $('lista');
+  Lst.querySelectorAll('[data-hcm]').forEach(function (b) { b.onclick = function () { A.m = b.dataset.hcm; guardaUI(); pintaCalor(); }; });
+  Lst.querySelectorAll('[data-hca]').forEach(function (b) { b.onclick = function () { A.a = b.dataset.hca; guardaUI(); pintaCalor(); }; });
+  Lst.querySelectorAll('[data-hcd]').forEach(function (el) { el.onclick = function () { A.d = A.d === el.dataset.hcd ? '' : el.dataset.hcd; pintaCalor(); }; });
+  Lst.querySelectorAll('[data-hct]').forEach(function (el) { el.onclick = function () { editar(el.dataset.hct); }; });
+  var caja = Lst.querySelector('.hcbox'); if (caja && A.a === 'ult' && !A.d) caja.scrollLeft = caja.scrollWidth;
+}
 // ===================== 🍂 Mapa de antigüedad: ¿qué se me está pudriendo? =====================
 // Cada tarea pendiente es un punto; el color (y el tamaño) dicen cuántos días lleva sin tocarse (o desde que se creó).
 var ANT_T = [
