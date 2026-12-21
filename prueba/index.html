@@ -7429,7 +7429,7 @@ function pintaEtqs() {
   var nodos = [], aristas = [], mxE = D.etqs[0].l.length;
   D.etqs.forEach(function (e) {
     nodos.push({ id: 'e:' + e.k, k: 'e', etq: e.k, label: '#' + e.nombre + '  ' + e.l.length, shape: 'dot', size: 12 + Math.round(Math.sqrt(e.l.length / mxE) * 34), color: { background: e.color, border: '#ffffff', highlight: { background: e.color, border: '#1E2230' }, hover: { background: e.color, border: '#1E2230' } }, borderWidth: 2,
-      font: { size: 13 + Math.round(Math.sqrt(e.l.length / mxE) * 9), color: '#1E2230' }, title: '#' + e.nombre + ' · ' + e.l.length + (e.l.length === 1 ? ' tarea' : ' tareas') });
+      font: { size: (A.m === 'temas' ? 15 : 24) + Math.round(Math.sqrt(e.l.length / mxE) * (A.m === 'temas' ? 10 : 22)), color: '#1E2230' }, title: '#' + e.nombre + ' · ' + e.l.length + (e.l.length === 1 ? ' tarea' : ' tareas') });
   });
   if (A.m === 'temas') D.pares.forEach(function (p) {
     aristas.push({ id: 'p:' + p.id, par: p.id, from: 'e:' + p.a, to: 'e:' + p.b, width: 1 + Math.sqrt(p.l.length / mxP) * 9, color: { color: '#8B5CF6', opacity: 0.25 + 0.55 * (p.l.length / mxP), highlight: '#6D28D9', hover: '#6D28D9' }, title: '#' + D.E[p.a].nombre + ' + #' + D.E[p.b].nombre + ': ' + p.l.length + ' en común', smooth: { type: 'continuous' } });
