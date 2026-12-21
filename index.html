@@ -732,6 +732,21 @@ body.selon .quick{display:none}
 .mpsw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
 @media (max-width:640px){.mpbar .ctit{display:none}.mapa{height:calc(100vh - 300px);min-height:340px}.mpani{flex-direction:column;align-items:stretch;padding:8px}.mpsvg{max-width:100%;min-width:0}.mpley{flex:none;max-height:none}.mpb{padding:3px 5px}}
 .mptop .rsrow .m{color:#B42318}
+/* 🍂 mapa de antigüedad */
+.anbar .mini.on{background:var(--acs);border-color:var(--ac);color:var(--ac)}
+.anley{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.anley button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);background:var(--card);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer;color:var(--tx)}
+.anley button.on{border-color:var(--ac);background:var(--acs)}.anley button b{font-weight:700}
+.anley i,.anfila i{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}
+.angr{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.angr h4{margin:0 0 8px;font-size:13.5px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.angr h4 span{font-weight:400;color:var(--tx2);font-size:12px}
+.anpts{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.anp{display:block;border-radius:50%;cursor:pointer;flex:none;border:1px solid #0002;transition:transform .1s}
+.anp:hover{transform:scale(1.35);outline:2px solid var(--ac);outline-offset:1px}
+.anp.an3,.anp.an4{box-shadow:0 0 0 2px #EF444433}
+.anfila{display:grid;grid-template-columns:14px minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;align-items:center;font-size:13px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.anfila:hover{background:var(--bg)}.anfila span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.anfila em{font-style:normal;color:var(--tx2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.anfila b{white-space:nowrap}
+@media (max-width:640px){.anfila{grid-template-columns:14px minmax(0,1fr) auto}.anfila em{display:none}.anbar .ctit{flex:1 1 100%}}
 /* 🔗 enlaces [[ ]] y 🧠 grafo */
 .wlbox{margin-top:6px}
 .wlrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
@@ -3563,15 +3578,15 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calModo: UI.calModo || 'semana' })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -4516,7 +4531,7 @@ function modoGrupo() {
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
   var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'mental';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'linea' || UI.vista === 'mental');
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'linea' || UI.vista === 'mental');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4529,7 +4544,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4574,6 +4589,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'linea') { pintaLinea(); return; }
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
   if (UI.vista === 'mapa') { pintaMapa(); return; }
+  if (UI.vista === 'antig') { pintaAntig(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
@@ -5522,7 +5538,7 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
   guardaUI(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
@@ -7308,6 +7324,74 @@ function mapaEnlaza() {
 }
 var MAPA_RT = 0;
 window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
+// ===================== 🍂 Mapa de antigüedad: ¿qué se me está pudriendo? =====================
+// Cada tarea pendiente es un punto; el color (y el tamaño) dicen cuántos días lleva sin tocarse (o desde que se creó).
+var ANT_T = [
+  { h: 7, n: 'Hasta 1 semana', c: '#86EFAC', s: 12 }, { h: 30, n: '1 semana a 1 mes', c: '#FDE047', s: 14 }, { h: 90, n: '1 a 3 meses', c: '#FB923C', s: 17 },
+  { h: 180, n: '3 a 6 meses', c: '#EF4444', s: 21 }, { h: Infinity, n: 'Más de 6 meses', c: '#7F1D1D', s: 26 }];
+function antEstado() { if (!UI.ant || typeof UI.ant !== 'object') UI.ant = {}; var A = UI.ant; if (A.m !== 'creada') A.m = 'toque'; if (A.g !== 'junto') A.g = 'rama'; if (!(A.b >= 0 && A.b < ANT_T.length)) A.b = -1; return A; }
+function antDias(f) { var a = String(f || '').slice(0, 10).split('-'), b = S.hoy.split('-'); if (a.length < 3) return 0; return Math.max(0, Math.round((Date.UTC(+b[0], b[1] - 1, +b[2]) - Date.UTC(+a[0], a[1] - 1, +a[2])) / 864e5)); }
+function antTramo(d) { for (var i = 0; i < ANT_T.length; i++) if (d <= ANT_T[i].h) return i; return ANT_T.length - 1; }
+function antTxt(d) { return d === 0 ? 'hoy' : d === 1 ? 'ayer' : d < 60 ? 'hace ' + d + ' días' : d < 730 ? 'hace ' + Math.round(d / 30.4) + ' meses' : 'hace ' + (d / 365).toFixed(1).replace('.', ',').replace(',0', '') + ' años'; }
+/* último toque: lo más reciente entre la tarea y sus subtareas (cambiar una subtarea también cuenta) */
+function antToque(t) { var u = String(t.actualizada || t.creada || ''); hijas(t.id).forEach(function (s) { var x = String(s.actualizada || s.creada || ''); if (x > u) u = x; }); return u; }
+function antDatos() {
+  var A = antEstado(), base = UI.nodo && UI.nodo !== '__sin' && !UI.nodos.length ? UI.nodo : '';
+  return S.tareas.filter(function (t) {
+    return !(t.estado === 'hecha' || t.padre || esNota(t) || esFicha(t) || esPlantilla(t) || esFinal(t)) && (!hayNodo() || enNodo(t));
+  }).map(function (t) {
+    var dc = antDias(t.creada), dt = Math.min(dc || Infinity, antDias(antToque(t))); if (dt === Infinity) dt = 0;
+    var d = A.m === 'creada' ? dc : dt;
+    // grupo: la rama que cuelga justo de donde estás (o el espacio, si estás en «Todas»)
+    var n = nodoDe(t.lista), g = n ? n.id : '__sin', k = 0;
+    while (n && n.id !== base && k++ < 8) { g = n.id; var p = nodoDe(n.padre); if (!p || p.id === base) break; n = p; }
+    return { t: t, d: d, dc: dc, dt: dt, b: antTramo(d), g: g };
+  });
+}
+function antTitulo(x) {
+  var t = x.t;
+  return (t.num ? 'T-' + t.num + ' · ' : '') + String(t.titulo || '') + (nodoDe(t.lista) ? '\n📄 ' + rutaNodo(t.lista) : '') + '\n🕓 Sin tocar: ' + antTxt(x.dt) + '\n🌱 Creada: ' + antTxt(x.dc) + (t.fecha ? '\n📅 Fecha: ' + txtFecha(t.fecha) : '') + '\nPulsa para abrirla';
+}
+function pintaAntig() {
+  var A = antEstado(), todos = antDatos(), nn = UI.nodo && !UI.nodos.length ? nodoDe(UI.nodo) : null;
+  var cu = ANT_T.map(function () { return 0; }), suma = 0;
+  todos.forEach(function (x) { cu[x.b]++; suma += x.d; });
+  var h = '<div class="calbar anbar"><span class="ctit">🍂 Mapa de antigüedad · ¿Qué se me está pudriendo?</span>' +
+    '<span class="grsal"><button class="mini' + (A.m === 'toque' ? ' on' : '') + '" data-anm="toque" title="Días desde el último cambio (en ella o en sus subtareas)">🕓 Sin tocar</button><button class="mini' + (A.m === 'creada' ? ' on' : '') + '" data-anm="creada" title="Días desde que se creó">🌱 Desde que se creó</button></span>' +
+    '<span class="grsal"><button class="mini' + (A.g === 'rama' ? ' on' : '') + '" data-ang="rama">🌳 Por rama</button><button class="mini' + (A.g === 'junto' ? ' on' : '') + '" data-ang="junto">⚫ Todo junto</button></span></div>';
+  if (!todos.length) { $('lista').innerHTML = h + '<div class="empty"><div>🎉</div>Nada pendiente' + (hayNodo() ? ' en esta rama' : '') + '.</div>'; antEnlaza(); return; }
+  var viejas = cu[3] + cu[4];
+  h += '<div class="note mptip"><b>' + todos.length + '</b> ' + (todos.length === 1 ? 'tarea pendiente' : 'tareas pendientes') + (nn ? ' en <b>' + esc(nn.nombre) + '</b>' : '') +
+    ' · media: <b>' + Math.round(suma / todos.length) + '</b> días ' + (A.m === 'creada' ? 'desde que se crearon' : 'sin tocarse') +
+    (viejas ? ' · 🍂 <b>' + viejas + '</b> ' + (viejas === 1 ? 'lleva' : 'llevan') + ' más de 3 meses' : ' · ninguna pasa de 3 meses 👏') + '. Cada punto es una tarea: pulsa para abrirla.</div>';
+  h += '<div class="anley">' + ANT_T.map(function (T, i) { return '<button data-anb="' + i + '"' + (A.b === i ? ' class="on"' : '') + ' title="Ver solo estas"><i style="background:' + T.c + '"></i>' + T.n + ' <b>' + cu[i] + '</b></button>'; }).join('') +
+    (A.b >= 0 ? '<button data-anb="-1">✕ Ver todas</button>' : '') + '</div>';
+  var ver = A.b >= 0 ? todos.filter(function (x) { return x.b === A.b; }) : todos;
+  ver.sort(function (a, b) { return b.d - a.d || String(a.t.creada).localeCompare(String(b.t.creada)); });
+  var punto = function (x) { var T = ANT_T[x.b]; return '<i class="anp an' + x.b + '" data-ant="' + esc(x.t.id) + '" style="width:' + T.s + 'px;height:' + T.s + 'px;background:' + T.c + '" title="' + esc(antTitulo(x)) + '"></i>'; };
+  if (!ver.length) h += '<div class="empty">Ninguna en este tramo.</div>';
+  else if (A.g === 'junto') h += '<div class="angr"><div class="anpts">' + ver.map(punto).join('') + '</div></div>';
+  else {
+    var gs = {}, orden = [];
+    ver.forEach(function (x) { if (!gs[x.g]) { gs[x.g] = { id: x.g, l: [], v: 0, s: 0 }; orden.push(gs[x.g]); } var G = gs[x.g]; G.l.push(x); G.s += x.d; if (x.b >= 3) G.v++; });
+    orden.sort(function (a, b) { return b.v - a.v || b.s / b.l.length - a.s / a.l.length; });
+    h += orden.map(function (G) {
+      var n = nodoDe(G.id), nom = n ? (n.icono ? n.icono + ' ' : '') + n.nombre + (nn && G.id === nn.id ? ' (sueltas)' : '') : '📭 Sin lista';
+      return '<div class="angr"><h4>' + esc(nom) + '<span>' + G.l.length + (G.l.length === 1 ? ' tarea' : ' tareas') + ' · media ' + Math.round(G.s / G.l.length) + ' días' + (G.v ? ' · 🍂 ' + G.v + ' de más de 3 meses' : '') + ' · la más vieja, ' + antTxt(G.l[0].d) + '</span></h4><div class="anpts">' + G.l.map(punto).join('') + '</div></div>';
+    }).join('');
+  }
+  if (ver.length) h += '<div class="rsbox"><h4>🧓 Las más viejas</h4>' + ver.slice(0, 15).map(function (x) {
+    return '<div class="anfila" data-ant="' + esc(x.t.id) + '" title="' + esc(antTitulo(x)) + '"><i style="background:' + ANT_T[x.b].c + '"></i><span>' + esc(String(x.t.titulo || '')) + '</span><em>' + esc(nodoDe(x.t.lista) ? rutaNodo(x.t.lista) : 'Sin lista') + '</em><b>' + x.d + ' días</b></div>';
+  }).join('') + '</div>';
+  $('lista').innerHTML = h; antEnlaza();
+}
+function antEnlaza() {
+  var L = $('lista'), A = UI.ant;
+  L.querySelectorAll('[data-anm]').forEach(function (b) { b.onclick = function () { A.m = b.dataset.anm; guardaUI(); pintaAntig(); }; });
+  L.querySelectorAll('[data-ang]').forEach(function (b) { b.onclick = function () { A.g = b.dataset.ang; guardaUI(); pintaAntig(); }; });
+  L.querySelectorAll('[data-anb]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.anb; A.b = A.b === i ? -1 : i; guardaUI(); pintaAntig(); }; });
+  L.querySelectorAll('[data-ant]').forEach(function (el) { el.onclick = function () { editar(el.dataset.ant); }; });
+}
 // ===================== ⏩ Posponer =====================
 function idsAtrasadas() { return visibles('atrasadas').filter(function (t) { return t.fecha && t.fecha < S.hoy; }).map(function (t) { return t.id; }); }
 function popPosponer(el, ids) {
