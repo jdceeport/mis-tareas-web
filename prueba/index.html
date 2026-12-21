@@ -4644,7 +4644,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'antig') { pintaAntig(); return; }
   if (UI.vista === 'calor') { pintaCalor(); return; }
   if (UI.vista === 'flujo') { pintaFlujo(); return; }
-  if (UI.vista === 'bloques') { pintaBloques(); return; }
+  if (UI.vista === 'bloques') { pintaDiaB(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
@@ -7394,7 +7394,7 @@ function dbTareas() {
     return !hayNodo() || enNodo(t);
   });
 }
-function pintaBloques() {
+function pintaDiaB() {
   if (!DB.f) DB.f = S.hoy;
   var F = DB.f, esHoy = F === S.hoy, todas = dbTareas();
   var delDia = todas.filter(function (t) { return t.fecha === F; });
@@ -7450,7 +7450,7 @@ function pintaBloques() {
   h += '<div class="dbdos"><div class="dbgrid" id="dbGrid" style="height:' + alto + 'px">' + g + '</div><div>' + pila + '</div></div>';
   $('lista').innerHTML = h;
   // moverse de día
-  var ir = function (f) { if (/^\d{4}-\d\d-\d\d$/.test(f)) { DB.f = f; pintaBloques(); } };
+  var ir = function (f) { if (/^\d{4}-\d\d-\d\d$/.test(f)) { DB.f = f; pintaDiaB(); } };
   $('dbP').onclick = function () { ir(sumaDias(F, -1)); }; $('dbN').onclick = function () { ir(sumaDias(F, 1)); };
   $('dbH').onclick = function () { ir(S.hoy); }; $('dbD').onchange = function () { ir(this.value); };
   var L = $('lista');
