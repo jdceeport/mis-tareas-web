@@ -716,6 +716,42 @@ body.selon .quick{display:none}
 div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!important;white-space:pre-line!important;background:#1E2230!important;color:#fff!important;border:0!important;border-radius:8px!important;padding:7px 10px!important;max-width:320px;box-shadow:0 6px 20px rgba(0,0,0,.2)!important}
 @media (max-width:640px){.grbar .ctit{display:none}.grbar .grq{width:100%;order:9}.grbar .grrama{max-width:100%;flex:1}.grafo{height:calc(100vh - 290px)}.grleg b{margin-left:0}}
 
+/* 🧭 Mapa mental */
+.mmbar .mmniv{display:inline-flex;gap:0;border:1px solid var(--bd);border-radius:9px;overflow:hidden}
+.mmbar .mmniv .mini{border:0;border-radius:0;margin:0}
+.mmbar .mmniv .mini+.mini{border-left:1px solid var(--bd)}
+.grq.nohay{border-color:var(--late);background:#FEF2F2}
+.mm{height:calc(100vh - 300px);min-height:420px;background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;position:relative;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+  background-image:radial-gradient(circle,#E9ECF3 1px,transparent 1px);background-size:22px 22px}
+.mm.mueve{cursor:grabbing}
+.mmin{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.mmsvg{position:absolute;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round}
+.mmn{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;font-size:13px;line-height:1.25;padding:4px 9px;border-radius:9px;border:1.5px solid transparent;background:var(--card);color:var(--tx);max-width:280px;box-sizing:border-box}
+.mmn .mmt{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mmn .mmi{flex:none;font-size:.95em}
+.mmn .mmc{flex:none;font-size:11px;font-weight:600;color:var(--tx2);background:#F1F3F8;border-radius:999px;padding:1px 7px}
+.mmn .mmmas{flex:none;width:17px;height:17px;border-radius:50%;border:1.5px solid;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1;background:var(--card);margin-right:-2px}
+.mmn.izq{flex-direction:row-reverse}
+.mmn.izq .mmmas{margin-right:0;margin-left:-2px}
+.mmn:hover{filter:brightness(.97);box-shadow:0 2px 8px rgba(30,34,48,.12)}
+.mm-raiz{font-size:17px;font-weight:700;padding:10px 18px;border-radius:16px;background:#1E2230;color:#fff;box-shadow:0 6px 18px rgba(30,34,48,.22);cursor:default;max-width:320px}
+.mm-raiz .mmc{background:rgba(255,255,255,.18);color:#fff}
+.mm-espacio,.mm-sin{font-size:15px;font-weight:700;color:#fff;padding:7px 13px;border-radius:13px;box-shadow:0 3px 10px rgba(30,34,48,.15)}
+.mm-espacio .mmc,.mm-sin .mmc{background:rgba(255,255,255,.25);color:#fff}
+.mm-carpeta{font-weight:700;font-size:14px;border-width:2px;padding:5px 11px}
+.mm-lista{font-weight:600;background:#F8F9FC}
+.mm-tarea{font-size:12.5px;padding:2px 8px;border-radius:7px;max-width:260px;background:transparent}
+.mm-tarea:hover{background:var(--card)}
+.mm-mas{font-size:12px;color:var(--ac);font-weight:600;padding:2px 8px;background:transparent}
+.mmdot{flex:none;width:8px;height:8px;border-radius:50%}
+.mmn.marca{outline:3px solid #F59E0B;outline-offset:2px;background:#FFF7E6}
+.mmzoom{position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:2px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:3px;box-shadow:0 2px 8px rgba(30,34,48,.08);cursor:default}
+.mmzoom button{width:32px;height:30px;border:0;background:none;font-size:16px;border-radius:7px;cursor:pointer;color:var(--tx)}
+.mmzoom button:hover{background:var(--acs)}
+.mmzoom span{font-size:11.5px;color:var(--tx2);min-width:38px;text-align:center}
+.mmayuda{position:absolute;left:12px;bottom:12px;font-size:11.5px;color:var(--tx2);background:rgba(255,255,255,.85);padding:3px 8px;border-radius:7px;pointer-events:none;max-width:calc(100% - 200px)}
+@media (max-width:640px){.mm{height:calc(100vh - 290px)}.mmayuda{display:none}.mmbar .mmniv{order:8;width:100%}.mmbar .mmniv .mini{flex:1;padding-left:2px;padding-right:2px}}
+
 .grrama{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);padding:5px 10px;border-radius:999px;border:1px dashed var(--bd);white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
 .grrama.on{background:#FFF4E5;border:1px solid #F59E0B;color:#92400E;font-weight:600}
 .grcen{background:#F3EEFF!important;border-color:#8B5CF6!important;color:#5B21B6!important}
@@ -3478,7 +3514,7 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
@@ -4430,8 +4466,8 @@ function modoGrupo() {
 // ===================== Pintar =====================
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
-  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo');
+  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa';
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4444,7 +4480,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4487,6 +4523,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'matriz') { pintaMatriz(); return; }
   if (UI.vista === 'resumen') { pintaResumen(); return; }
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
+  if (UI.vista === 'mapa') { pintaMapa(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
   if (!lista.length) {
@@ -6066,6 +6103,269 @@ function caretXY(ta, pos) {
   var sr = s.getBoundingClientRect(), lh = parseFloat(cs.lineHeight) || 20;
   d.remove();
   return { x: sr.left, y: Math.min(Math.max(sr.top - ta.scrollTop, r.top), r.bottom - lh), h: lh };
+}
+
+// ===================== 🧭 Mapa mental: el árbol dibujado con ramas que salen del centro =====================
+// En medio «Mis Tareas» (o la rama elegida en el árbol); a los lados los espacios, y de ellos carpetas, listas y tareas.
+// Pulsar una rama la despliega o la pliega; doble clic la abre en la lista; pulsar una tarea abre su ficha.
+var MM = { z: 1, x: 0, y: 0, ab: {}, todas: {}, nivel: 2, tareas: true, hechas: false, vacias: false, ajusta: true, raiz: '', q: '', qi: 0, marca: '' };
+(function () { try { var o = JSON.parse(localStorage.getItem('tareasMM') || '{}'); if (o.nivel >= 1 && o.nivel <= 4) MM.nivel = o.nivel; if (o.ab && typeof o.ab === 'object') MM.ab = o.ab; MM.tareas = o.tareas !== false; MM.hechas = !!o.hechas; MM.vacias = !!o.vacias; } catch (e) { } })();
+function guardaMM() { try { localStorage.setItem('tareasMM', JSON.stringify({ nivel: MM.nivel, ab: MM.ab, tareas: MM.tareas, hechas: MM.hechas, vacias: MM.vacias })); } catch (e) { } }
+var MM_COL = ['#4F46E5', '#E5484D', '#16A34A', '#F59E0B', '#0EA5E9', '#DB2777', '#7C3AED', '#0D9488', '#EA580C', '#65A30D', '#2563EB', '#C026D3'];
+var MM_MAX = 12;   // tareas que se ven por lista antes del «+N más»
+var MM_NIV = [{ v: 1, n: '🗂️ Espacios' }, { v: 2, n: '📁 Carpetas' }, { v: 3, n: '📄 Listas' }, { v: 4, n: '✔️ Tareas' }];
+// qué tipo se abre solo con cada nivel: con «Carpetas» se ven las carpetas (se abren los espacios), etc.
+function mmNivelAbre(tipo) { return { raiz: 1, espacio: 2, carpeta: 3, lista: 4, sin: 4 }[tipo] <= MM.nivel; }
+function mmAbierto(n) { if (!n.hijos.length) return false; if (n.tipo === 'raiz') return true; var v = MM.ab[n.id]; return v === undefined ? mmNivelAbre(n.tipo) : !!v; }
+function mmDatos() {
+  var pasa = function (t) {
+    if (!t || t.padre || esPlantilla(t)) return false;
+    if (t.estado === 'hecha' && !esNota(t) && !MM.hechas) return false;
+    if (UI.etiq.length && !UI.etiq.every(function (e) { return t.etiquetas.some(function (x) { return norm(x) === norm(e); }); })) return false;
+    if (UI.prio.length && !esNota(t) && UI.prio.indexOf(t.prioridad) < 0) return false;
+    return true;
+  };
+  var porLista = {}, sinL = [];
+  S.tareas.forEach(function (t) { if (!pasa(t)) return; if (nodoDe(t.lista)) (porLista[t.lista] = porLista[t.lista] || []).push(t); else sinL.push(t); });
+  var hazTareas = function (padreId, l, col) {
+    if (!MM.tareas || !l.length) return [];
+    l = l.slice().sort(ordenar);
+    var ver = MM.todas[padreId] ? l : l.slice(0, MM_MAX);
+    var r = ver.map(function (t) { return { id: 't' + t.id, tid: t.id, tipo: 'tarea', t: t, nombre: sinSello(t.titulo) || t.titulo || '(sin título)', hijos: [], n: 1, col: col }; });
+    if (ver.length < l.length) r.push({ id: 'm' + padreId, tipo: 'mas', mas: padreId, nombre: '+ ' + (l.length - ver.length) + ' más…', hijos: [], n: 0, col: col });
+    return r;
+  };
+  var hazNodo = function (ln, col, prof) {
+    var c = ln.tipo === 'espacio' ? (ln.color || col) : col;
+    var hijos = hijosVista(ln.id).map(function (h) { return hazNodo(h, c, prof + 1); }).filter(Boolean);
+    var tl = porLista[ln.id] || [];
+    var n = hijos.reduce(function (s, h) { return s + h.n; }, 0) + tl.length;
+    if (!n && !MM.vacias && prof > 0) return null;                    // espacios, carpetas y listas sin nada: fuera (botón «Vacías»)
+    hijos = hijos.concat(hazTareas(ln.id, tl, c));
+    return { id: ln.id, lid: ln.id, tipo: ln.tipo, nombre: ln.nombre, hijos: hijos, n: n, col: c };
+  };
+  var raiz, sin = UI.nodo === '__sin' && !UI.nodos.length;
+  var elegidos = sin ? [] : UI.nodos.length ? UI.nodos.filter(nodoDe) : UI.nodo ? [UI.nodo].filter(nodoDe) : [];
+  if (elegidos.length === 1) {
+    raiz = hazNodo(nodoDe(elegidos[0]), nodoDe(elegidos[0]).color || MM_COL[0], 0);
+    raiz.tipoReal = raiz.tipo; raiz.tipo = 'raiz';
+  } else {
+    var tops = elegidos.length ? elegidos.map(nodoDe) : sin ? [] : hijosVista('');
+    var hijos = tops.map(function (ln, i) { return hazNodo(ln, MM_COL[i % MM_COL.length], 1); }).filter(Boolean);
+    if (!elegidos.length && sinL.length) {
+      var col = '#94A3B8';
+      hijos.push({ id: '__sin', tipo: 'sin', nombre: '📭 Sin lista', hijos: hazTareas('__sin', sinL, col), n: sinL.length, col: col });
+    }
+    raiz = { id: '__raiz', tipo: 'raiz', nombre: elegidos.length ? '☑ ' + elegidos.length + ' ramas' : sin ? '📭 Sin lista' : 'Mis Tareas', hijos: hijos, n: hijos.reduce(function (s, h) { return s + h.n; }, 0), col: '#1E2230' };
+    if (sin) raiz.hijos = hazTareas('__sin', sinL, '#94A3B8');
+  }
+  return raiz;
+}
+function mmIco(n) {
+  if (n.tipo === 'tarea') { var t = n.t; return esNota(t) ? '📝' : esFicha(t) ? '📇' : t.estado === 'hecha' ? '✅' : ''; }
+  if (n.tipo === 'raiz') return n.tipoReal ? ICO_NODO[n.tipoReal] : n.id === '__raiz' && n.nombre === 'Mis Tareas' ? '🧭' : '';
+  return ICO_NODO[n.tipo] || '';
+}
+function mmHtml(n) {
+  var ab = mmAbierto(n), cls = 'mmn mm-' + n.tipo + (n.hijos.length ? ' rama' : '') + (MM.marca && MM.marca === n.id ? ' marca' : '');
+  var sty = n.tipo === 'espacio' || n.tipo === 'sin' ? 'background:' + n.col + ';border-color:' + n.col
+    : n.tipo === 'carpeta' ? 'border-color:' + n.col + ';color:' + n.col
+    : n.tipo === 'lista' ? 'border-color:' + n.col : '';
+  var dot = n.tipo === 'tarea' && !esNota(n.t) ? '<i class="mmdot" style="background:' + (n.t.estado === 'hecha' ? '#A8B3C4' : prioDe(n.t.prioridad).h) + '"></i>' : '';
+  var tit = n.tipo === 'tarea' ? (codigo(n.t) ? codigo(n.t) + ' · ' : '') + n.t.titulo + (n.t.fecha ? '\n📅 ' + txtFecha(n.t.fecha) : '') + '\nPulsa para abrirla'
+    : n.tipo === 'mas' ? 'Ver todas las tareas de esta lista'
+    : n.n + (n.n === 1 ? ' tarea' : ' tareas') + (n.hijos.length ? '\nPulsa para ' + (ab ? 'plegar' : 'desplegar') : '') + (n.lid ? '\nDoble clic: ver sus tareas en la lista' : '');
+  var num = n.tipo !== 'tarea' && n.tipo !== 'mas' ? '<b class="mmc">' + n.n + '</b>' : '';
+  var mas = n.hijos.length && !ab ? '<span class="mmmas" style="border-color:' + n.col + ';color:' + n.col + '">+</span>' : '';
+  var ico = mmIco(n);
+  return '<div class="' + cls + '" data-mm="' + esc(n.id) + '" title="' + esc(tit) + '" style="' + sty + '">' + dot + (ico ? '<span class="mmi">' + ico + '</span>' : '') + '<span class="mmt">' + esc(n.nombre) + '</span>' + num + mas + '</div>';
+}
+// 📐 colocación: cada hijo a la derecha (o a la izquierda) de su madre, y los hermanos uno debajo de otro
+function mmColoca(raiz, medidas) {
+  var GX = 44, GY = 7, todos = [];
+  var alto = function (n) {
+    var m = medidas[n.id]; n.w = m.w; n.h = m.h; todos.push(n);
+    var vis = mmAbierto(n) ? n.hijos : [];
+    n.vis = vis;
+    var hs = vis.reduce(function (s, h) { return s + alto(h) + GY; }, 0) - (vis.length ? GY : 0);
+    n.hs = hs; n.sub = Math.max(n.h, hs);
+    return n.sub;
+  };
+  var pon = function (n, borde, arriba, lado) {
+    n.lado = lado; n.cy = arriba + n.sub / 2;
+    n.x = lado > 0 ? borde : borde - n.w;
+    var bx = lado > 0 ? n.x + n.w + GX : n.x - GX, y = arriba + (n.sub - n.hs) / 2;
+    n.vis.forEach(function (h) { pon(h, bx, y, lado); y += h.sub + GY; });
+  };
+  var m = medidas[raiz.id]; raiz.w = m.w; raiz.h = m.h; todos.push(raiz);
+  var hijos = mmAbierto(raiz) ? raiz.hijos : [];
+  // ⚖️ reparto a derecha e izquierda para que pesen parecido (en el móvil, todo a la derecha si es estrecho)
+  var dcha = [], izq = [], pd = 0, pi = 0;
+  hijos.forEach(function (h) { var a = alto(h); if (pd <= pi || hijos.length < 3) { dcha.push(h); pd += a + GY; } else { izq.push(h); pi += a + GY; } });
+  raiz.vis = hijos; raiz.x = -raiz.w / 2; raiz.cy = 0; raiz.lado = 0;
+  var y = -(pd - GY) / 2; dcha.forEach(function (h) { pon(h, raiz.w / 2 + GX * 1.6, y, 1); y += h.sub + GY; });
+  y = -(pi - GY) / 2; izq.forEach(function (h) { pon(h, -raiz.w / 2 - GX * 1.6, y, -1); y += h.sub + GY; });
+  return todos;
+}
+function mmRamas(todos) {
+  var p = [];
+  todos.forEach(function (n) {
+    (n.vis || []).forEach(function (h) {
+      var x1 = h.lado > 0 ? n.x + n.w : n.x, y1 = n.cy;
+      var x2 = h.lado > 0 ? h.x : h.x + h.w, y2 = h.cy, mx = (x1 + x2) / 2;
+      var gr = n.tipo === 'raiz' ? 5 : n.tipo === 'espacio' || n.tipo === 'sin' ? 3.2 : n.tipo === 'carpeta' ? 2.2 : 1.4;
+      p.push('<path d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'C' + mx.toFixed(1) + ' ' + y1.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '" stroke="' + h.col + '" stroke-width="' + gr + '"' + (h.tipo === 'tarea' || h.tipo === 'mas' ? ' stroke-opacity=".45"' : ' stroke-opacity=".8"') + '/>');
+    });
+  });
+  return p.join('');
+}
+function mmTransf() { var c = $('mmin'); if (c) c.style.transform = 'translate(' + MM.x + 'px,' + MM.y + 'px) scale(' + MM.z + ')'; var z = $('mmZ'); if (z) z.textContent = Math.round(MM.z * 100) + '%'; }
+function mmAjusta() {
+  var cont = $('mm'), b = MM.caja; if (!cont || !b) return;
+  var W = cont.clientWidth, H = cont.clientHeight, pad = 24;
+  var z = Math.min((W - pad * 2) / (b.x2 - b.x1), (H - pad * 2) / (b.y2 - b.y1), 1.1);
+  var min = W < 700 ? 0.6 : 0.3;                                    // en el móvil, que se pueda leer (y se arrastra para ver el resto)
+  MM.z = Math.max(z, min);
+  MM.x = W / 2 - (b.x1 + b.x2) / 2 * MM.z; MM.y = H / 2 - (b.y1 + b.y2) / 2 * MM.z;
+  if (MM.z === min) { MM.x = W / 2; MM.y = H / 2; }                 // si es enorme: «Mis Tareas» en el centro de la pantalla
+  mmTransf();
+}
+function pintaMapa() {
+  var raiz = mmDatos();
+  var rama = !hayNodo() ? '' : UI.nodos.length ? UI.nodos.map(function (id) { return (nodoDe(id) || {}).nombre || ''; }).filter(Boolean).join(' + ') : UI.nodo === '__sin' ? '📭 Sin lista' : (nodoDe(UI.nodo) || {}).nombre || '';
+  var h = '<div class="calbar grbar mmbar"><span class="ctit">🧭 Mapa mental</span>' +
+    (rama ? '<span class="grrama on" title="Lo eliges en el árbol de la izquierda">🌳 ' + esc(rama) + '<button id="mmX" title="Ver todo el árbol">✕ Ver todo</button></span>' : '') +
+    '<span class="mmniv" title="Hasta dónde se despliega">' + MM_NIV.map(function (x) { return '<button class="mini' + (MM.nivel === x.v ? ' on' : '') + '" data-mmniv="' + x.v + '">' + x.n + '</button>'; }).join('') + '</span>' +
+    '<button class="mini' + (MM.tareas ? ' on' : '') + '" id="mmT" title="Colgar las tareas de cada lista">✔️ Con tareas</button>' +
+    '<button class="mini' + (MM.hechas ? ' on' : '') + '" id="mmH" title="Enseñar también las tareas hechas">✅ Hechas</button>' +
+    '<button class="mini' + (MM.vacias ? ' on' : '') + '" id="mmV" title="Enseñar también los espacios, carpetas y listas sin tareas">▫️ Vacías</button>' +
+    '<input class="in grq" id="mmQ" placeholder="🔎 Buscar en el mapa…" autocomplete="off" value="' + esc(MM.q) + '"></div>' +
+    '<div class="mm" id="mm"><div class="mmin" id="mmin"></div>' +
+    '<div class="mmzoom"><button id="mmMas" title="Acercar">＋</button><span id="mmZ"></span><button id="mmMenos" title="Alejar">－</button><button id="mmFit" title="Encajar todo en la pantalla">⤢</button></div>' +
+    '<div class="mmayuda">Pulsa una rama para desplegarla o plegarla · doble clic: verla en la lista · arrastra para moverte · rueda o pellizco para el zoom</div></div>';
+  $('lista').innerHTML = h;
+  // 1) se pintan todos los nodos visibles para medirlos
+  var vis = [], recoge = function (n) { vis.push(n); if (mmAbierto(n)) n.hijos.forEach(recoge); };
+  recoge(raiz);
+  var cont = $('mmin');
+  cont.innerHTML = '<svg class="mmsvg" id="mmsvg"></svg>' + vis.map(mmHtml).join('');
+  var med = {};
+  cont.querySelectorAll('.mmn').forEach(function (el) { med[el.dataset.mm] = { w: el.offsetWidth, h: el.offsetHeight, el: el }; });
+  // 2) se colocan
+  var todos = mmColoca(raiz, med), b = { x1: 1e9, y1: 1e9, x2: -1e9, y2: -1e9 };
+  todos.forEach(function (n) {
+    var el = med[n.id].el; el.style.left = n.x + 'px'; el.style.top = (n.cy - n.h / 2) + 'px';
+    if (n.lado < 0) el.classList.add('izq');
+    b.x1 = Math.min(b.x1, n.x); b.x2 = Math.max(b.x2, n.x + n.w); b.y1 = Math.min(b.y1, n.cy - n.h / 2); b.y2 = Math.max(b.y2, n.cy + n.h / 2);
+  });
+  MM.caja = b; MM.pos = {}; todos.forEach(function (n) { MM.pos[n.id] = { x: n.x + n.w / 2, y: n.cy }; });
+  var svg = $('mmsvg');
+  svg.setAttribute('viewBox', (b.x1 - 10) + ' ' + (b.y1 - 10) + ' ' + (b.x2 - b.x1 + 20) + ' ' + (b.y2 - b.y1 + 20));
+  svg.style.left = (b.x1 - 10) + 'px'; svg.style.top = (b.y1 - 10) + 'px'; svg.style.width = (b.x2 - b.x1 + 20) + 'px'; svg.style.height = (b.y2 - b.y1 + 20) + 'px';
+  svg.innerHTML = mmRamas(todos);
+  MM.mapa = {}; var indexa = function (n) { MM.mapa[n.id] = n; n.hijos.forEach(function (h) { h.madre = n; indexa(h); }); }; indexa(raiz);
+  // 3) se encuadra: la primera vez todo a la vista; al desplegar, la rama pulsada no se mueve de donde estaba
+  var clave = UI.nodo + '|' + UI.nodos.join(',');
+  if (MM.raiz !== clave) { MM.raiz = clave; MM.ajusta = true; }
+  if (MM.ajusta) { MM.ajusta = false; mmAjusta(); }
+  else if (MM.fijo && MM.pos[MM.fijo.id]) { var q = MM.pos[MM.fijo.id]; MM.x = MM.fijo.sx - q.x * MM.z; MM.y = MM.fijo.sy - q.y * MM.z; MM.fijo = null; mmTransf(); }
+  else mmTransf();
+  if (MM.marca && MM.pos[MM.marca] && MM.centra) { var c = $('mm'), p = MM.pos[MM.marca]; if (MM.z < 0.8) MM.z = 0.9; MM.x = c.clientWidth / 2 - p.x * MM.z; MM.y = c.clientHeight / 2 - p.y * MM.z; MM.centra = false; mmTransf(); }
+  mmEventos();
+}
+function mmEventos() {
+  var cont = $('mm');
+  if ($('mmX')) $('mmX').onclick = function () { UI.nodo = ''; UI.nodos = []; UI.arbMulti = false; guardaUI(); pinta(); };
+  document.querySelectorAll('[data-mmniv]').forEach(function (bt) { bt.onclick = function () { MM.nivel = +bt.dataset.mmniv; MM.ab = {}; MM.todas = {}; MM.ajusta = true; guardaMM(); pintaMapa(); }; });
+  $('mmT').onclick = function () { MM.tareas = !MM.tareas; guardaMM(); MM.ajusta = true; pintaMapa(); };
+  $('mmH').onclick = function () { MM.hechas = !MM.hechas; guardaMM(); pintaMapa(); };
+  $('mmV').onclick = function () { MM.vacias = !MM.vacias; guardaMM(); MM.ajusta = true; pintaMapa(); };
+  $('mmMas').onclick = function () { mmZoom(1.25); };
+  $('mmMenos').onclick = function () { mmZoom(0.8); };
+  $('mmFit').onclick = function () { mmAjusta(); };
+  $('mmQ').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); mmBusca(this.value, true); } if (e.key === 'Escape') { this.value = ''; mmBusca('', false); } };
+  $('mmQ').oninput = function () { mmBusca(this.value, false); };
+  // 🖐️ arrastrar para moverse, rueda y pellizco para el zoom; un toque sin moverse es un clic en la rama
+  var ptrs = {}, ini = null, movido = false, pin = null;
+  cont.onpointerdown = function (e) {
+    if (e.target.closest('.mmzoom')) return;
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(ptrs);
+    if (ids.length === 1) { ini = { x: e.clientX, y: e.clientY, mx: MM.x, my: MM.y }; movido = false; }
+    if (ids.length === 2) { var a = ptrs[ids[0]], c = ptrs[ids[1]]; pin = { d: Math.hypot(a.x - c.x, a.y - c.y), z: MM.z }; movido = true; }
+    try { cont.setPointerCapture(e.pointerId); } catch (er) { }
+  };
+  cont.onpointermove = function (e) {
+    if (!ptrs[e.pointerId]) return;
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(ptrs);
+    if (ids.length === 2 && pin) {
+      var a = ptrs[ids[0]], c = ptrs[ids[1]], r = cont.getBoundingClientRect();
+      mmZoomA(pin.z * Math.hypot(a.x - c.x, a.y - c.y) / pin.d, (a.x + c.x) / 2 - r.left, (a.y + c.y) / 2 - r.top);
+      return;
+    }
+    if (!ini) return;
+    if (!movido && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 5) return;
+    movido = true; cont.classList.add('mueve');
+    MM.x = ini.mx + e.clientX - ini.x; MM.y = ini.my + e.clientY - ini.y; mmTransf();
+  };
+  var fin = function (e) {
+    var era = ptrs[e.pointerId]; delete ptrs[e.pointerId];
+    var quedan = Object.keys(ptrs).length;
+    if (quedan === 1) { var o = ptrs[Object.keys(ptrs)[0]]; ini = { x: o.x, y: o.y, mx: MM.x, my: MM.y }; pin = null; return; }
+    if (quedan) return;
+    cont.classList.remove('mueve'); pin = null;
+    if (era && ini && !movido && e.type === 'pointerup') mmToque(e);
+    ini = null;
+  };
+  cont.onpointerup = fin; cont.onpointercancel = fin;
+  cont.onwheel = function (e) { e.preventDefault(); var r = cont.getBoundingClientRect(); mmZoomA(MM.z * Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top); };
+  cont.ondblclick = function (e) {
+    var el = document.elementFromPoint(e.clientX, e.clientY); el = el && el.closest('.mmn'); if (!el) return;
+    var n = MM.mapa[el.dataset.mm]; if (!n) return;
+    if (n.lid) { clearTimeout(MM.tTo); eligeNodo(n.lid); }
+    else if (n.id === '__sin') { clearTimeout(MM.tTo); eligeNodo('__sin'); }
+  };
+}
+function mmToque(e) {
+  var el = document.elementFromPoint(e.clientX, e.clientY); el = el && el.closest('.mmn'); if (!el) return;
+  var n = MM.mapa[el.dataset.mm]; if (!n) return;
+  if (n.tipo === 'tarea') { editar(n.tid); return; }
+  if (n.tipo === 'mas') { MM.todas[n.mas] = 1; mmFija(n.id); pintaMapa(); return; }
+  if (!n.hijos.length || n.tipo === 'raiz') return;
+  // un poco de espera para que el doble clic (abrir en la lista) no pliegue antes
+  clearTimeout(MM.tTo);
+  MM.tTo = setTimeout(function () { MM.ab[n.id] = !mmAbierto(n); MM.marca = ''; guardaMM(); mmFija(n.id); pintaMapa(); }, e.pointerType === 'mouse' ? 230 : 0);
+}
+function mmFija(id) { var p = MM.pos && MM.pos[id]; if (p) MM.fijo = { id: id, sx: MM.x + p.x * MM.z, sy: MM.y + p.y * MM.z }; }
+function mmZoom(f) { var c = $('mm'); mmZoomA(MM.z * f, c.clientWidth / 2, c.clientHeight / 2); }
+function mmZoomA(z, px, py) {
+  z = Math.max(0.15, Math.min(2.5, z));
+  MM.x = px - (px - MM.x) * z / MM.z; MM.y = py - (py - MM.y) * z / MM.z; MM.z = z; mmTransf();
+}
+// 🔎 buscar: abre el camino hasta lo encontrado (aunque esté plegado) y lo pone en el centro; Intro = el siguiente
+function mmBusca(q, sig) {
+  MM.q = q; var nq = norm(q).trim();
+  if (!nq) { if (MM.marca) { MM.marca = ''; pintaMapa(); } return; }
+  var hall = [], mira = function (n) { if (n.tipo !== 'raiz' && n.tipo !== 'mas' && norm(n.nombre).indexOf(nq) >= 0) hall.push(n); n.hijos.forEach(mira); };
+  // las tareas escondidas tras «+N más» también se buscan
+  var guarda = MM.todas; MM.todas = new Proxy({}, { get: function () { return 1; } }); var raiz = mmDatos(); MM.todas = guarda;
+  mira(raiz);
+  if (!hall.length) { $('mmQ').classList.add('nohay'); return; }
+  $('mmQ').classList.remove('nohay');
+  MM.qi = sig ? (MM.qi + 1) % hall.length : 0;
+  var n = hall[MM.qi], camino = [], b = function (x, p) { if (x === n) { camino = p.slice(); return true; } return x.hijos.some(function (h) { return b(h, p.concat([x])); }); };
+  b(raiz, []);
+  camino.forEach(function (x) { if (x.tipo !== 'raiz') MM.ab[x.id] = true; });
+  if (n.tipo === 'tarea') {                                         // si está tras «+N más», se enseñan todas las de su lista
+    var m = camino[camino.length - 1], k = m && m.id === '__raiz' ? '__sin' : m && m.id;
+    if (m && m.hijos.filter(function (x) { return x.tipo === 'tarea'; }).indexOf(n) >= MM_MAX) MM.todas[k] = 1;
+  }
+  MM.marca = n.id; MM.centra = true; guardaMM();
+  var foco = document.activeElement === $('mmQ'), pos = foco ? $('mmQ').selectionStart : 0;
+  pintaMapa();
+  if (foco) { $('mmQ').focus(); try { $('mmQ').setSelectionRange(pos, pos); } catch (e) { } }
+  toast('🔎 ' + (MM.qi + 1) + ' de ' + hall.length + (hall.length > 1 ? ' · Intro para el siguiente' : ''));
 }
 
 // ===================== 🧠 Grafo (como en Obsidian) =====================
