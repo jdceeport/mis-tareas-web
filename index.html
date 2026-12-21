@@ -732,6 +732,25 @@ body.selon .quick{display:none}
 .mpsw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
 @media (max-width:640px){.mpbar .ctit{display:none}.mapa{height:calc(100vh - 300px);min-height:340px}.mpani{flex-direction:column;align-items:stretch;padding:8px}.mpsvg{max-width:100%;min-width:0}.mpley{flex:none;max-height:none}.mpb{padding:3px 5px}}
 .mptop .rsrow .m{color:#B42318}
+/* 🧱 día por bloques */
+.dbdos{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start}
+.dbgrid{position:relative;background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden}
+.dbh{position:absolute;left:0;right:0;border-top:1px solid var(--bd);font-size:11px;color:var(--tx2);padding:1px 0 0 8px;pointer-events:none}
+.dbh.med{border-top:1px dashed #EEF0F4}
+.dbfuera{position:absolute;left:0;right:0;background:#F3F4F8;opacity:.6;pointer-events:none}
+.dbarea{position:absolute;left:52px;right:8px;top:0;bottom:0}
+.dbb{position:absolute;box-sizing:border-box;border:1px solid;border-left-width:4px;border-radius:8px;padding:2px 7px;font-size:12.5px;line-height:1.25;overflow:hidden;cursor:pointer;color:#1E2230;background:#EEF0FF;border-color:#4F46E5}
+.dbb b{font-weight:600}.dbb span{display:block;font-size:11px;color:#4B5263;white-space:nowrap}
+.dbb.sinfin{border-style:dashed;border-left-style:solid}.dbb.hecha{opacity:.5;text-decoration:line-through}.dbb.choca{box-shadow:0 0 0 2px #EF444455}
+.dbb:hover{filter:brightness(.96);z-index:3}
+.dbahora{position:absolute;left:44px;right:0;height:0;border-top:2px solid #EF4444;z-index:4;pointer-events:none}.dbahora:before{content:'';position:absolute;left:0;top:-5px;width:8px;height:8px;border-radius:50%;background:#EF4444}
+.dbguia{position:absolute;left:52px;right:8px;border:2px dashed var(--ac);border-radius:8px;background:#4F46E514;pointer-events:none;z-index:5;font-size:12px;color:var(--ac);padding:1px 6px;font-weight:700}
+.dbpila{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.dbpila.sobre{outline:2px dashed var(--ac)}
+.dbpila h4{margin:0 0 8px;font-size:13.5px}.dbpila h4 span{font-weight:400;color:var(--tx2);font-size:12px}
+.dbt{display:block;border:1px solid var(--bd);border-left:4px solid #9AA1B2;border-radius:8px;padding:5px 8px;margin-bottom:5px;font-size:13px;cursor:pointer;background:var(--card)}
+.dbt:hover{background:var(--bg)}.dbt em{display:block;font-style:normal;font-size:11px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dbt.hecha{opacity:.5;text-decoration:line-through}
+@media (max-width:820px){.dbdos{grid-template-columns:1fr}}
 /* ⚖️ entradas contra salidas */
 .fjbox{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .fjsvg{width:100%;height:auto;display:block}.fjsvg text{font-size:11px;fill:#6B7385}.fjsvg .fjcol{fill:transparent;cursor:pointer}.fjsvg .fjcol:hover{fill:#4F46E514}.fjsvg .fjsel{fill:#4F46E51F}
@@ -3611,7 +3630,7 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'flujo', n: '⚖️ Entradas y salidas' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'bloques', n: '🧱 Día por bloques' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'flujo', n: '⚖️ Entradas y salidas' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
@@ -4564,7 +4583,7 @@ function modoGrupo() {
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
   var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'mental';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'linea' || UI.vista === 'mental');
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'bloques' || UI.vista === 'linea' || UI.vista === 'mental');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4577,7 +4596,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4625,6 +4644,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'antig') { pintaAntig(); return; }
   if (UI.vista === 'calor') { pintaCalor(); return; }
   if (UI.vista === 'flujo') { pintaFlujo(); return; }
+  if (UI.vista === 'bloques') { pintaDiaB(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
@@ -5573,7 +5593,7 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
   guardaUI(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
@@ -7359,6 +7379,115 @@ function mapaEnlaza() {
 }
 var MAPA_RT = 0;
 window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
+// ===================== 🧱 Día por bloques: ¿me cabe todo hoy? =====================
+// Las tareas con hora (y hora de fin) sobre las horas del día; las que no tienen hora, en una pila al lado.
+// Con ratón: arrastra de la pila a una hora para ponérsela, mueve un bloque, o suéltalo en la pila para quitársela.
+var DB = { f: '', px: 52, j0: 8, j1: 20, arr: null };   // px por hora · jornada para la cuenta de huecos (8 a 20)
+function dbDur(t) { var d = t.hora_fin ? durMin(t.hora, t.hora_fin) : null; return d && d < 1440 ? d : 30; }
+function dbHM(m) { return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : ''); }
+function dbTareas() {
+  return S.tareas.filter(function (t) {
+    if (esNota(t) || esFicha(t) || esOpcion(t) || esPlantilla(t) || esPlantilla(porId(t.padre)) || !t.fecha) return false;
+    if (t.nolohare) return false;
+    var m = t.padre ? porId(t.padre) : null;
+    if (m && m.estado === 'hecha' && t.estado !== 'hecha') return false;
+    return !hayNodo() || enNodo(t);
+  });
+}
+function pintaDiaB() {
+  if (!DB.f) DB.f = S.hoy;
+  var F = DB.f, esHoy = F === S.hoy, todas = dbTareas();
+  var delDia = todas.filter(function (t) { return t.fecha === F; });
+  var conH = delDia.filter(function (t) { return aMin(t.hora) !== null && t.hora; }).sort(function (a, b) { return aMin(a.hora) - aMin(b.hora) || dbDur(b) - dbDur(a); });
+  var sinH = delDia.filter(function (t) { return conH.indexOf(t) < 0; }).sort(function (a, b) { return (a.estado === 'hecha') - (b.estado === 'hecha') || (b.prioridad - a.prioridad); });
+  var atr = esHoy ? todas.filter(function (t) { return t.fecha < S.hoy && t.estado !== 'hecha' && !esFinal(t); }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); }) : [];
+  // columnas para las que se pisan
+  var items = conH.map(function (t) { var a = aMin(t.hora); return { t: t, a: a, b: Math.min(1440, a + dbDur(t)), col: 0, cols: 1 }; });
+  var grupo = [], finG = -1, cierra = function () { var n = grupo.reduce(function (m, x) { return Math.max(m, x.col + 1); }, 1); grupo.forEach(function (x) { x.cols = n; }); grupo = []; };
+  items.forEach(function (x) {
+    if (grupo.length && x.a >= finG) cierra();
+    var usadas = {}; grupo.forEach(function (y) { if (y.b > x.a) usadas[y.col] = 1; });
+    var k = 0; while (usadas[k]) k++; x.col = k; grupo.push(x); finG = Math.max(finG, x.b);
+  }); if (grupo.length) cierra();
+  var chocan = items.filter(function (x) { return x.cols > 1 && x.t.estado !== 'hecha'; }).length;
+  // las cuentas: lo planificado (sin contar dos veces lo que se pisa) y lo que queda libre en la jornada
+  var ahora = new Date(), minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+  var desde = Math.max(DB.j0 * 60, esHoy ? minAhora : F < S.hoy ? DB.j1 * 60 : 0), hasta = DB.j1 * 60;
+  var ocup = 0, ocupJ = 0, fin = -1;
+  items.filter(function (x) { return x.t.estado !== 'hecha'; }).forEach(function (x) {
+    var a = Math.max(x.a, fin), b = x.b; if (b > a) { ocup += b - a; var ja = Math.max(a, desde), jb = Math.min(b, hasta); if (jb > ja) ocupJ += jb - ja; fin = b; }
+  });
+  var libre = Math.max(0, hasta - desde - ocupJ), pend = sinH.filter(function (t) { return t.estado !== 'hecha'; }).length, falta = pend * 30;
+  var tit = (esHoy ? 'Hoy, ' : F === sumaDias(S.hoy, 1) ? 'Mañana, ' : F === sumaDias(S.hoy, -1) ? 'Ayer, ' : '') + calorFecha(F);
+  var h = '<div class="calbar anbar"><span class="ctit">🧱 Día por bloques · ¿Me cabe todo ' + (esHoy ? 'hoy' : 'ese día') + '?</span>' +
+    '<button class="mini" id="dbP" title="Día anterior">‹</button><button class="mini' + (esHoy ? ' on' : '') + '" id="dbH">Hoy</button><button class="mini" id="dbN" title="Día siguiente">›</button>' +
+    '<input type="date" class="in" id="dbD" value="' + F + '" style="width:auto;padding:4px 8px;font-size:13px"></div>';
+  var cls = F < S.hoy ? 'par' : !pend && !ocup ? 'par' : falta > libre ? 'mal' : 'bien';
+  h += '<div class="fjver ' + cls + '"><b>' + esc(tit) + '.</b> ' + (F < S.hoy ? 'Día pasado.' : !pend && !ocup ? 'No tienes nada puesto.' :
+    (falta > libre ? '🟥 <b>No te cabe todo.</b>' : '🟩 <b>Te cabe.</b>') + ' Tienes <b>' + dbHM(ocup) + '</b> con hora y <b>' + pend + '</b> sin hora (unas ' + dbHM(falta) + ', a 30 min cada una); te quedan <b>' + dbHM(libre) + '</b> libres ' + (esHoy ? 'de aquí a' : 'entre las ' + DB.j0 + ' y') + ' las ' + DB.j1 + ':00.') +
+    (chocan ? ' ⚠️ ' + chocan + ' se pisan de hora.' : '') + (atr.length ? ' Aparte, arrastras <b>' + atr.length + '</b> atrasadas de otros días.' : '') + '</div>';
+  // qué horas se ven: de 7 a 22, o más si hay algo fuera
+  var h0 = 7, h1 = 22; items.forEach(function (x) { h0 = Math.min(h0, Math.floor(x.a / 60)); h1 = Math.max(h1, Math.ceil(x.b / 60)); });
+  if (esHoy) { h0 = Math.min(h0, ahora.getHours()); h1 = Math.max(h1, ahora.getHours() + 1); }
+  h1 = Math.min(24, h1);
+  var px = DB.px, Y = function (m) { return (m - h0 * 60) / 60 * px; }, alto = (h1 - h0) * px, g = '';
+  if (DB.j0 > h0) g += '<div class="dbfuera" style="top:0;height:' + Y(DB.j0 * 60) + 'px"></div>';
+  if (DB.j1 < h1) g += '<div class="dbfuera" style="top:' + Y(DB.j1 * 60) + 'px;bottom:0"></div>';
+  for (var hh = h0; hh < h1; hh++) g += '<div class="dbh" style="top:' + Y(hh * 60) + 'px">' + hh + ':00</div><div class="dbh med" style="top:' + Y(hh * 60 + 30) + 'px"></div>';
+  var bl = items.map(function (x) {
+    var t = x.t, p = prioDe(t.prioridad), m = t.padre ? porId(t.padre) : null, an = 100 / x.cols, altoB = Math.max(20, (x.b - x.a) / 60 * px - 2);
+    return '<div class="dbb' + (t.hora_fin ? '' : ' sinfin') + (t.estado === 'hecha' ? ' hecha' : '') + (x.cols > 1 && t.estado !== 'hecha' ? ' choca' : '') + '" data-dbt="' + esc(t.id) + '"' + (DND_OK ? ' draggable="true"' : '') +
+      ' style="top:' + Y(x.a) + 'px;height:' + altoB + 'px;left:calc(' + x.col * an + '% + 1px);width:calc(' + an + '% - 3px);border-color:' + p.h + ';background:' + p.h + '1F"' +
+      ' title="' + esc(txtHoras(t) + (t.hora_fin ? ' · ' + durTxt(t.hora, t.hora_fin) : ' · sin hora de fin (cuento 30 min)') + '\n' + String(t.titulo || '') + (m ? '\n↳ de «' + String(m.titulo || '') + '»' : '')) + '">' +
+      '<b>' + esc(String(t.titulo || '')) + '</b>' + (altoB >= 34 ? '<span>' + esc(txtHoras(t)) + (m ? ' · ' + esc(String(m.titulo || '')) : '') + '</span>' : '') + '</div>';
+  }).join('');
+  g += '<div class="dbarea" id="dbArea">' + bl + '</div>' + (esHoy && minAhora >= h0 * 60 && minAhora <= h1 * 60 ? '<div class="dbahora" style="top:' + Y(minAhora) + 'px"></div>' : '');
+  var tarj = function (t, conF) { var p = prioDe(t.prioridad), m = t.padre ? porId(t.padre) : null, l = (m || t).lista;
+    return '<div class="dbt' + (t.estado === 'hecha' ? ' hecha' : '') + '" data-dbt="' + esc(t.id) + '"' + (DND_OK && t.estado !== 'hecha' ? ' draggable="true"' : '') + ' style="border-left-color:' + p.h + '">' + esc(String(t.titulo || '')) +
+      '<em>' + (conF ? '⚠️ ' + txtFecha(t.fecha) + ' · ' : '') + esc(m ? '↳ ' + String(m.titulo || '') : nodoDe(l) ? rutaNodo(l) : 'Sin lista') + '</em></div>'; };
+  var pila = '<div class="dbpila" id="dbPila"><h4>📥 Sin hora <span>' + sinH.length + (DND_OK && sinH.length ? ' · arrástralas a una hora' : '') + '</span></h4>' + (sinH.length ? sinH.map(function (t) { return tarj(t); }).join('') : '<div class="note">Nada sin hora' + (DND_OK && conH.length ? '. Suelta aquí un bloque para quitarle la hora.' : '.') + '</div>') + '</div>';
+  if (atr.length) pila += '<div class="dbpila"><h4>⚠️ Atrasadas <span>' + atr.length + (DND_OK ? ' · arrástralas a una hora de hoy' : '') + '</span></h4>' + atr.slice(0, 40).map(function (t) { return tarj(t, true); }).join('') + (atr.length > 40 ? '<div class="note">… y ' + (atr.length - 40) + ' más.</div>' : '') + '</div>';
+  h += '<div class="dbdos"><div class="dbgrid" id="dbGrid" style="height:' + alto + 'px">' + g + '</div><div>' + pila + '</div></div>';
+  $('lista').innerHTML = h;
+  // moverse de día
+  var ir = function (f) { if (/^\d{4}-\d\d-\d\d$/.test(f)) { DB.f = f; pintaDiaB(); } };
+  $('dbP').onclick = function () { ir(sumaDias(F, -1)); }; $('dbN').onclick = function () { ir(sumaDias(F, 1)); };
+  $('dbH').onclick = function () { ir(S.hoy); }; $('dbD').onchange = function () { ir(this.value); };
+  var L = $('lista');
+  L.querySelectorAll('[data-dbt]').forEach(function (el) {
+    el.onclick = function () { editar(el.dataset.dbt); };
+    if (!DND_OK) return;
+    el.addEventListener('dragstart', function (e) {
+      var t = porId(el.dataset.dbt), r = el.getBoundingClientRect(), esB = el.classList.contains('dbb');
+      DB.arr = { id: el.dataset.dbt, dur: t && t.hora ? dbDur(t) : 30, dy: esB ? e.clientY - r.top : 0 };
+      try { e.dataTransfer.setData('text/plain', el.dataset.dbt); e.dataTransfer.effectAllowed = 'move'; } catch (x) { }
+    });
+    el.addEventListener('dragend', function () { DB.arr = null; var gu = $('dbGuia'); if (gu) gu.remove(); if ($('dbPila')) $('dbPila').classList.remove('sobre'); });
+  });
+  if (!DND_OK) return;
+  var grid = $('dbGrid'), minDe = function (e) { var r = grid.getBoundingClientRect(), m = h0 * 60 + (e.clientY - r.top - (DB.arr ? DB.arr.dy : 0)) / px * 60; m = Math.round(m / 15) * 15; return Math.max(0, Math.min(1440 - 15, m)); };
+  grid.addEventListener('dragover', function (e) {
+    if (!DB.arr) return; e.preventDefault();
+    var m = minDe(e), gu = $('dbGuia'); if (!gu) { gu = document.createElement('div'); gu.id = 'dbGuia'; gu.className = 'dbguia'; grid.appendChild(gu); }
+    gu.style.top = Y(m) + 'px'; gu.style.height = Math.max(18, DB.arr.dur / 60 * px - 2) + 'px'; gu.textContent = deMin(m) + '–' + deMin(Math.min(1439, m + DB.arr.dur));
+  });
+  grid.addEventListener('dragleave', function (e) { if (e.relatedTarget && grid.contains(e.relatedTarget)) return; var gu = $('dbGuia'); if (gu) gu.remove(); });
+  grid.addEventListener('drop', function (e) {
+    if (!DB.arr) return; e.preventDefault();
+    var t = porId(DB.arr.id), m = minDe(e), dur = DB.arr.dur; DB.arr = null; if (!t) return;
+    var v = { id: t.id, fecha: F, hora: deMin(m), hora_fin: deMin(Math.min(1439, m + dur)) };
+    t.fecha = v.fecha; t.hora = v.hora; t.hora_fin = v.hora_fin; pinta();
+    run('guardarTarea', v).then(setData);
+  });
+  var pl = $('dbPila');
+  pl.addEventListener('dragover', function (e) { var t = DB.arr && porId(DB.arr.id); if (!t || !t.hora || t.fecha !== F) return; e.preventDefault(); pl.classList.add('sobre'); });
+  pl.addEventListener('dragleave', function (e) { if (e.relatedTarget && pl.contains(e.relatedTarget)) return; pl.classList.remove('sobre'); });
+  pl.addEventListener('drop', function (e) {
+    var t = DB.arr && porId(DB.arr.id); DB.arr = null; if (!t || !t.hora) return; e.preventDefault();
+    t.hora = ''; t.hora_fin = ''; pinta();
+    run('guardarTarea', { id: t.id, fecha: t.fecha, hora: '', hora_fin: '' }).then(setData);
+  });
+}
 // ===================== ⚖️ Entradas contra salidas: ¿me entra más de lo que saco? =====================
 // Dos curvas por semana: tareas creadas y tareas hechas (solo tareas principales). Si se separan, la lista engorda.
 function flujoEstado() { if (!UI.flujo || typeof UI.flujo !== 'object') UI.flujo = {}; var A = UI.flujo; if (['12', '52', 'todo'].indexOf(A.r) < 0) A.r = '26'; A.sinImp = !!A.sinImp; return A; }
