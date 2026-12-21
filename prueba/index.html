@@ -3645,8 +3645,8 @@ var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El 
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, flujo: UI.flujo, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r, sinImp: !!o.flujo.sinImp }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, flujo: UI.flujo, etqs: UI.etqs, calModo: UI.calModo || 'semana' })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.etqs && typeof o.etqs === 'object') UI.etqs = { m: o.etqs.m, oc: Array.isArray(o.etqs.oc) ? o.etqs.oc.map(String) : [] }; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r, sinImp: !!o.flujo.sinImp }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -7392,15 +7392,15 @@ window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return;
 // ===================== 🏷️ Grafo de etiquetas: ¿qué temas se cruzan? =====================
 // Las tareas pendientes se agrupan alrededor de sus etiquetas; las que llevan varias hacen de puente entre temas.
 var EG = { net: null, sel: null };
-function etqsEstado() { if (!UI.etqs || typeof UI.etqs !== 'object') UI.etqs = {}; if (UI.etqs.m !== 'temas') UI.etqs.m = 'todo'; return UI.etqs; }
+function etqsEstado() { if (!UI.etqs || typeof UI.etqs !== 'object') UI.etqs = {}; if (UI.etqs.m !== 'temas') UI.etqs.m = 'todo'; if (!Array.isArray(UI.etqs.oc)) UI.etqs.oc = []; return UI.etqs; }
 function etqsDatos() {
   var tareas = S.tareas.filter(function (t) {
     return !(t.estado === 'hecha' || t.padre || esNota(t) || esFicha(t) || esPlantilla(t) || esFinal(t)) && (!hayNodo() || enNodo(t));
   });
-  var E = {}, P = {}, sin = 0, con = [];
+  var E = {}, P = {}, sin = 0, con = [], oc = etqsEstado().oc;
   tareas.forEach(function (t) {
     var ks = [], vistos = {};
-    (t.etiquetas || []).forEach(function (n) { var k = norm(n); if (!k || vistos[k]) return; vistos[k] = 1; ks.push(k); (E[k] = E[k] || { k: k, nombre: etq(n).nombre, color: etq(n).color || '#64748B', l: [] }).l.push(t); });
+    (t.etiquetas || []).forEach(function (n) { var k = norm(n); if (!k || vistos[k] || oc.indexOf(k) >= 0) return; vistos[k] = 1; ks.push(k); (E[k] = E[k] || { k: k, nombre: etq(n).nombre, color: etq(n).color || '#64748B', l: [] }).l.push(t); });
     if (!ks.length) { sin++; return; }
     con.push({ t: t, ks: ks });
     for (var i = 0; i < ks.length; i++) for (var j = i + 1; j < ks.length; j++) { var a = ks[i] < ks[j] ? ks[i] : ks[j], b = ks[i] < ks[j] ? ks[j] : ks[i], id = a + '|' + b; (P[id] = P[id] || { id: id, a: a, b: b, l: [] }).l.push(t); }
@@ -7416,7 +7416,7 @@ function pintaEtqs() {
     '<span class="grsal"><button class="mini' + (A.m === 'todo' ? ' on' : '') + '" data-egm="todo" title="Cada etiqueta con sus tareas alrededor">🏷️ Temas y tareas</button><button class="mini' + (A.m === 'temas' ? ' on' : '') + '" data-egm="temas" title="Solo las etiquetas, unidas por las tareas que comparten">🔀 Solo temas</button></span>' +
     '<button class="mini" id="egC" title="Recolocar el dibujo">🎯 Centrar</button></div>';
   h += '<div class="note mptip">' + (nn ? 'Solo lo de <b>' + esc(nn.nombre) + '</b>. ' : '') + '<b>' + D.etqs.length + '</b> etiquetas en <b>' + D.con.length + '</b> tareas pendientes; <b>' + varias + '</b> llevan varias y hacen de puente (los puntos oscuros)' +
-    (D.sin ? '. ' + D.sin + ' no tienen etiqueta y no salen' : '') + '. ' + (A.m === 'temas' ? 'La línea es más gruesa cuantas más tareas comparten dos temas. ' : '') + 'Pulsa una etiqueta' + (A.m === 'temas' ? ' o una línea' : ' o un punto') + '.</div>';
+    (D.sin ? '. ' + D.sin + ' no tienen etiqueta y no salen' : '') + '. ' + (A.oc.length ? 'Ocultas: ' + A.oc.map(function (k) { return '<button class="mini" data-egv="' + esc(k) + '" title="Volver a enseñarla">#' + esc(etq(k).nombre) + ' ✕</button>'; }).join(' ') + ' ' : '') + (A.m === 'temas' ? 'La línea es más gruesa cuantas más tareas comparten dos temas. ' : '') + 'Pulsa una etiqueta' + (A.m === 'temas' ? ' o una línea' : ' o un punto') + '.</div>';
   if (!D.etqs.length) { $('lista').innerHTML = h + '<div class="empty"><div>🏷️</div>No hay tareas pendientes con etiqueta' + (hayNodo() ? ' en esta rama' : '') + '.</div>'; etqsEnlaza(D); return; }
   var mxP = D.pares.length ? D.pares[0].l.length : 1;
   var lado = '<div id="egSel"></div><div class="rsbox"><h4>🔀 Los temas que más se cruzan</h4>' + (D.pares.length ? D.pares.slice(0, 14).map(function (p) {
@@ -7429,7 +7429,7 @@ function pintaEtqs() {
   var nodos = [], aristas = [], mxE = D.etqs[0].l.length;
   D.etqs.forEach(function (e) {
     nodos.push({ id: 'e:' + e.k, k: 'e', etq: e.k, label: '#' + e.nombre + '  ' + e.l.length, shape: 'dot', size: 12 + Math.round(Math.sqrt(e.l.length / mxE) * 34), color: { background: e.color, border: '#ffffff', highlight: { background: e.color, border: '#1E2230' }, hover: { background: e.color, border: '#1E2230' } }, borderWidth: 2,
-      font: { size: 13 + Math.round(Math.sqrt(e.l.length / mxE) * 9), color: '#1E2230', bold: true }, title: '#' + e.nombre + ' · ' + e.l.length + (e.l.length === 1 ? ' tarea' : ' tareas') });
+      font: { size: 13 + Math.round(Math.sqrt(e.l.length / mxE) * 9), color: '#1E2230' }, title: '#' + e.nombre + ' · ' + e.l.length + (e.l.length === 1 ? ' tarea' : ' tareas') });
   });
   if (A.m === 'temas') D.pares.forEach(function (p) {
     aristas.push({ id: 'p:' + p.id, par: p.id, from: 'e:' + p.a, to: 'e:' + p.b, width: 1 + Math.sqrt(p.l.length / mxP) * 9, color: { color: '#8B5CF6', opacity: 0.25 + 0.55 * (p.l.length / mxP), highlight: '#6D28D9', hover: '#6D28D9' }, title: '#' + D.E[p.a].nombre + ' + #' + D.E[p.b].nombre + ': ' + p.l.length + ' en común', smooth: { type: 'continuous' } });
@@ -7467,16 +7467,18 @@ function etqsPanel(D) {
   box.innerHTML = '<div class="rsbox egsel"><h4><span class="egch" style="background:' + ea.color + '">#' + esc(ea.nombre) + '</span>' + (eb ? '+ <span class="egch" style="background:' + eb.color + '">#' + esc(eb.nombre) + '</span>' : '') + ' <span style="font-weight:400;color:var(--tx2);font-size:12px">' + L.length + (L.length === 1 ? ' tarea' : ' tareas') + '</span> <button class="mini" id="egX" style="float:right">✕</button></h4>' +
     (cruces.length ? '<div class="note" style="margin:0 0 6px">Se cruza con:</div><div>' + cruces.map(function (p) { var o = D.E[p.a === s.a ? p.b : p.a]; return '<span class="egch" data-egp="' + esc(p.id) + '" style="background:' + o.color + '">#' + esc(o.nombre) + ' ' + p.l.length + '</span>'; }).join('') + '</div>' : eb ? '' : '<div class="note" style="margin:0 0 6px">No se cruza con ningún otro tema.</div>') +
     L.slice(0, 60).map(function (t) { return '<div class="anfila" data-egt="' + esc(t.id) + '"><span>' + esc(String(t.titulo || '')) + '<em>' + esc(nodoDe(t.lista) ? rutaNodo(t.lista) : 'Sin lista') + '</em></span></div>'; }).join('') +
-    (L.length > 60 ? '<div class="note">… y ' + (L.length - 60) + ' más. <button class="mini" id="egVer">Verlas en la lista</button></div>' : '<div class="note"><button class="mini" id="egVer">📋 Verlas en la lista</button></div>') + '</div>';
+    (L.length > 60 ? '<div class="note">… y ' + (L.length - 60) + ' más. <button class="mini" id="egVer">Verlas en la lista</button></div>' : '<div class="note"><button class="mini" id="egVer">📋 Verlas en la lista</button></div>') + (eb ? '' : '<div class="note"><button class="mini" id="egOc" title="Quitarla del dibujo (sus tareas siguen saliendo con sus otras etiquetas)">🚫 Ocultar esta etiqueta del dibujo</button></div>') + '</div>';
   $('egX').onclick = function () { EG.sel = null; etqsPanel(D); if (EG.net) EG.net.unselectAll(); };
+  if ($('egOc')) $('egOc').onclick = function () { UI.etqs.oc.push(s.a); EG.sel = null; guardaUI(); pintaEtqs(); };
   $('egVer').onclick = function () { UI.etiq = [ea.nombre].concat(eb ? [eb.nombre] : []); UI.vista = 'todo'; guardaUI(); pinta(); window.scrollTo(0, 0); };
   box.querySelectorAll('[data-egt]').forEach(function (el) { el.onclick = function () { editar(el.dataset.egt); }; });
   box.querySelectorAll('[data-egp]').forEach(function (el) { el.onclick = function () { var q = el.dataset.egp.split('|'); EG.sel = { a: q[0], b: q[1] }; etqsPanel(D); }; });
 }
 function etqsEnlaza(D) {
   var L = $('lista'), A = UI.etqs;
-  L.querySelectorAll('[data-egm]').forEach(function (b) { b.onclick = function () { A.m = b.dataset.egm; pintaEtqs(); }; });
+  L.querySelectorAll('[data-egm]').forEach(function (b) { b.onclick = function () { A.m = b.dataset.egm; guardaUI(); pintaEtqs(); }; });
   if ($('egC')) $('egC').onclick = function () { pintaEtqs(); };
+  L.querySelectorAll('[data-egv]').forEach(function (b) { b.onclick = function () { A.oc = A.oc.filter(function (k) { return k !== b.dataset.egv; }); guardaUI(); pintaEtqs(); }; });
   L.querySelectorAll('.egpar[data-egp]').forEach(function (el) { el.onclick = function () { var q = el.dataset.egp.split('|'); EG.sel = EG.sel && EG.sel.a === q[0] && EG.sel.b === q[1] ? null : { a: q[0], b: q[1] }; etqsPanel(D); }; });
 }
 // ===================== 🧱 Día por bloques: ¿me cabe todo hoy? =====================
