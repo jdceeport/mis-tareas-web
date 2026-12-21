@@ -3619,7 +3619,7 @@ var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 's�
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, flujo: UI.flujo, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r, sinImp: !!o.flujo.sinImp }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -7361,7 +7361,7 @@ var MAPA_RT = 0;
 window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
 // ===================== ⚖️ Entradas contra salidas: ¿me entra más de lo que saco? =====================
 // Dos curvas por semana: tareas creadas y tareas hechas (solo tareas principales). Si se separan, la lista engorda.
-function flujoEstado() { if (!UI.flujo || typeof UI.flujo !== 'object') UI.flujo = {}; var A = UI.flujo; if (['12', '52', 'todo'].indexOf(A.r) < 0) A.r = '26'; return A; }
+function flujoEstado() { if (!UI.flujo || typeof UI.flujo !== 'object') UI.flujo = {}; var A = UI.flujo; if (['12', '52', 'todo'].indexOf(A.r) < 0) A.r = '26'; A.sinImp = !!A.sinImp; return A; }
 function flujoSem(l) { return (+l.slice(8)) + ' ' + MESES[+l.slice(5, 7) - 1] + (l.slice(0, 4) !== S.hoy.slice(0, 4) ? ' ' + l.slice(2, 4) : ''); }
 function pintaFlujo() {
   var A = flujoEstado(), nn = UI.nodo && !UI.nodos.length ? nodoDe(UI.nodo) : null, ok = function (d) { return /^\d{4}-\d\d-\d\d$/.test(d); };
@@ -7371,6 +7371,7 @@ function pintaFlujo() {
   S.tareas.forEach(function (t) {
     if (t.padre || esNota(t) || esFicha(t) || esPlantilla(t)) return;
     if (hayNodo() && !enNodo(t)) return;
+    if (A.sinImp && t.origen === 'clickup') return;
     var dc = String(t.creada || '').slice(0, 10), dh = String(t.completada || '').slice(0, 10);
     if (t.origen !== 'repeticion' && ok(dc)) ent.push({ d: dc, t: t });
     if (t.estado === 'hecha' && !t.nolohare && ok(dh)) sal.push({ d: dh, t: t });
@@ -7392,7 +7393,8 @@ function pintaFlujo() {
   var pend = S.tareas.filter(function (t) { return !t.padre && t.estado !== 'hecha' && !esNota(t) && !esFicha(t) && !esPlantilla(t) && !esFinal(t) && (!hayNodo() || enNodo(t)); }).length;
   var sig = function (n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n); };
   var h = '<div class="calbar anbar"><span class="ctit">⚖️ Entradas contra salidas · ¿Me entra más de lo que saco?</span>' +
-    '<span class="grsal">' + [['12', '3 meses'], ['26', '6 meses'], ['52', '1 año'], ['todo', 'Todo']].map(function (o) { return '<button class="mini' + (A.r === o[0] ? ' on' : '') + '" data-fjr="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span></div>';
+    '<span class="grsal">' + [['12', '3 meses'], ['26', '6 meses'], ['52', '1 año'], ['todo', 'Todo']].map(function (o) { return '<button class="mini' + (A.r === o[0] ? ' on' : '') + '" data-fjr="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>' +
+    '<button class="mini' + (A.sinImp ? ' on' : '') + '" id="fjImp" title="No contar las tareas que se trajeron de golpe desde ClickUp">🚫 Sin las importadas de ClickUp</button></div>';
   h += '<div class="note mptip">' + (nn ? 'Solo lo de <b>' + esc(nn.nombre) + '</b>. ' : '') + 'Cada punto es una semana (de lunes a domingo): las tareas que apuntaste y las que cerraste. Si las curvas se separan, la lista engorda. Pulsa una semana para ver cuáles.' +
     (CALOR.pidiendo ? ' ⏳ Sumando lo del archivo…' : '') + '</div>';
   var dif4 = e4 - s4, cls = dif4 > Math.max(2, e4 * .1) ? 'mal' : dif4 < -Math.max(2, s4 * .1) ? 'bien' : 'par';
@@ -7437,6 +7439,7 @@ function pintaFlujo() {
   }
   $('lista').innerHTML = h;
   var Lst = $('lista');
+  $('fjImp').onclick = function () { A.sinImp = !A.sinImp; guardaUI(); pintaFlujo(); };
   Lst.querySelectorAll('[data-fjr]').forEach(function (b) { b.onclick = function () { A.r = b.dataset.fjr; guardaUI(); pintaFlujo(); }; });
   Lst.querySelectorAll('[data-fjs]').forEach(function (el) { el.onclick = function () { A.s = A.s === el.dataset.fjs ? '' : el.dataset.fjs; pintaFlujo(); }; });
   Lst.querySelectorAll('[data-fjt]').forEach(function (el) { el.onclick = function () { editar(el.dataset.fjt); }; });
