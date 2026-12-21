@@ -706,6 +706,32 @@ body.selon .quick{display:none}
   body.arbfijo #bArb{display:none}
 }
 
+/* 🗺️ mapa de tamaños */
+.mpmig{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}.mpmig i{color:var(--tx2);font-style:normal}
+.mpbar .mini.on{background:var(--acs);border-color:var(--ac);color:var(--ac)}
+.mptip{margin:-2px 0 10px;font-size:13px}.mptip .mini{padding:3px 9px;font-size:12px;margin-left:4px}
+.mapa{position:relative;height:calc(100vh - 330px);min-height:380px;background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.mpb{position:absolute;box-sizing:border-box;border:1px solid;border-radius:8px;overflow:hidden;cursor:pointer;padding:5px 7px;display:flex;flex-direction:column;gap:1px;color:#1E2230;transition:filter .12s}
+.mpb:hover{filter:brightness(.95)}.mpbg:hover{filter:none}.mpbg>.mpcab:hover{text-decoration:underline}
+.mpbg{padding:0}.mpin{border-radius:6px;padding:3px 5px}
+.mpcab{display:flex;align-items:center;gap:6px;height:22px;padding:2px 7px 0;font-size:13px;font-weight:700;white-space:nowrap}
+.mpcab .mpn{min-width:0;overflow:hidden;text-overflow:ellipsis}.mpcab b{font-size:13px}.mpcab i{font-style:normal;font-size:11.5px;color:#B42318}
+.mpn{font-size:12px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.mpc{font-size:12px}.mpc b{font-size:20px;font-weight:800;line-height:1}.mpc i{font-style:normal;font-size:11.5px;color:#B42318;font-weight:600}
+.mpc1{font-size:11px;font-weight:800}
+.mpin .mpn{font-size:11px}.mpin .mpc b{font-size:15px}
+.mpani{display:flex;gap:18px;align-items:flex-start;margin-bottom:12px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+.mpsvg{width:100%;max-width:min(560px,calc(100vh - 300px));min-width:280px;flex:1 1 auto;height:auto;display:block}
+.mpsvg path{cursor:pointer;transition:opacity .12s}.mpsvg path:hover{opacity:.78}
+.mpsvg text{pointer-events:none;fill:#1E2230}.mpt0{font-size:10px;font-weight:700}.mpt1{font-size:8.5px;font-weight:600}.mptn{font-weight:800}
+.mpcen{cursor:default}.mpcen[data-mpup]{cursor:pointer}.mpcn{font-size:26px;font-weight:800}.mpcl{font-size:11px;fill:#6B7385!important}.mpcu{font-size:10px;fill:#4F46E5!important}
+.mpley{flex:0 1 300px;display:flex;flex-direction:column;gap:3px;max-height:560px;overflow:auto}
+.mpli{display:flex;align-items:center;gap:7px;border:0;background:none;padding:4px 6px;border-radius:8px;font-size:13px;text-align:left;cursor:pointer}
+.mpli:hover{background:var(--bg)}.mpli i{width:12px;height:12px;border-radius:3px;flex:none}.mpli span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mpli em{font-style:normal;font-size:11.5px;color:#B42318}
+.mptop .mpfila{cursor:pointer;border-radius:6px}.mptop .mpfila:hover{background:var(--bg)}
+.mpsw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
+@media (max-width:640px){.mpbar .ctit{display:none}.mapa{height:calc(100vh - 300px);min-height:340px}.mpani{flex-direction:column;align-items:stretch;padding:8px}.mpsvg{max-width:100%;min-width:0}.mpley{flex:none;max-height:none}.mpb{padding:3px 5px}}
+.mptop .rsrow .m{color:#B42318}
 /* 🔗 enlaces [[ ]] y 🧠 grafo */
 .wlbox{margin-top:6px}
 .wlrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
@@ -3501,15 +3527,15 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, calModo: UI.calModo || 'semana' })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -4453,8 +4479,8 @@ function modoGrupo() {
 // ===================== Pintar =====================
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
-  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'linea');
+  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa';
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'linea');
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4467,7 +4493,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'linea' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'linea' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4511,6 +4537,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'resumen') { pintaResumen(); return; }
   if (UI.vista === 'linea') { pintaLinea(); return; }
   if (UI.vista === 'grafo') { pintaGrafo(); return; }
+  if (UI.vista === 'mapa') { pintaMapa(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
   if (!lista.length) {
@@ -5447,6 +5474,12 @@ document.addEventListener('dragend', function () { limpiaDD(); DD = null; DD_FIN
 
 function eligeNodo(id, sigueAbierto) {
   UI.nodo = id || ''; UI.nodos = []; if (!sigueAbierto) UI.arbMovil = false;
+  // 🗺️ en el Mapa, pinchar una rama del árbol (o «Todas las tareas») hace zoom en ella sin salir del mapa
+  if (UI.vista === 'mapa' && id !== '__sin' && (!id || hijosNodo(id).length)) {
+    mapaEstado().raiz = id || ''; UI.nodo = '';
+    if (id) { var nm = nodoDe(id); if (nm && nm.tipo !== 'lista') UI.arbAb[id] = 1; }
+    guardaUI(); pinta(); window.scrollTo(0, 0); return;
+  }
   if (id && id !== '__sin') { var n = nodoDe(id); if (n && n.tipo !== 'lista') UI.arbAb[id] = 1; }
   // 📂 al pinchar una rama del árbol, sus grupos se abren siempre desplegados
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
@@ -6642,8 +6675,7 @@ function pintaResumen() {
   $('rsH').onclick = function () { UI.resIni = lunesDe(S.hoy); pintaResumen(); };
   $('lista').querySelectorAll('a[data-red]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); e.stopPropagation(); editar(a.dataset.red); }; });
 }
-// ===================== ⏳ Línea de tiempo: tareas con fecha o con sello sobre un eje de meses, una fila por rama =====================
-// Filas: sin nada elegido en el árbol, los espacios de arriba (y «Sin lista»); con una rama elegida, sus ramas hijas (y lo que cuelga directamente de ella).
+// ===================== ⏳ Línea de tiempo: tareas con fecha o con sello sobre un eje de meses, una fila por rama ==============// Filas: sin nada elegido en el árbol, los espacios de arriba (y «Sin lista»); con una rama elegida, sus ramas hijas (y lo que cuelga directamente de ella).
 // Fecha: la de la tarea (📅) y, si no tiene, la de su sello AAAAMMDD (🕐). Se puede elegir solo una de las dos.
 function tlFechaSello(t) {
   var m = String(t.titulo || '').trim().match(SELLO_RE); if (!m) return '';
@@ -6780,6 +6812,202 @@ function tlRama(id) {
   if ($('tlWrap')) $('tlWrap').scrollLeft = sl;
   if (id) setTimeout(function () { situaNodoArbol(id); }, 60);
 }
+// ===================== 🗺️ Mapa de tamaños: cada rama ocupa según sus tareas pendientes =====================
+// Rectángulos (treemap) o anillos (sunburst). Cuenta como el número del árbol: tareas principales sin hacer (sin notas, fichas,
+// plantillas ni las de fase final). Pulsar una rama con ramas dentro = entrar en ella; una lista = ver sus tareas.
+var MAPA_TONOS = [221, 160, 28, 280, 350, 190, 45, 130, 0, 250, 310, 95, 205, 15];
+function mapaEstado() { if (!UI.mapa || typeof UI.mapa !== 'object') UI.mapa = {}; var M = UI.mapa; if (M.modo !== 'anillos') M.modo = 'rect'; if (M.color !== 'atr') M.color = 'esp'; if (M.raiz && !nodoDe(M.raiz)) M.raiz = ''; return M; }
+/* cuántas pendientes tiene cada rama (sumadas hacia arriba: tot) y cuántas cuelgan justo de ella (pro); también atrasadas y urgentes */
+function mapaCuentas() {
+  var C = {}, ve = function (k) { return C[k] || (C[k] = { tot: 0, atr: 0, urg: 0, pro: 0, patr: 0 }); };
+  S.tareas.forEach(function (t) {
+    if (t.estado === 'hecha' || t.padre || esNota(t) || esFicha(t) || esPlantilla(t) || esFinal(t)) return;
+    var atr = !!(t.fecha && t.fecha < S.hoy), urg = +t.prioridad === 3;
+    var n = nodoDe(t.lista), k = 0, sum = function (c) { c.tot++; if (atr) c.atr++; if (urg) c.urg++; };
+    sum(ve('')); 
+    if (!n) { var s = ve('__sin'); sum(s); s.pro++; if (atr) s.patr++; return; }
+    ve(n.id).pro++; if (atr) ve(n.id).patr++;
+    while (n && k++ < 6) { sum(ve(n.id)); n = nodoDe(n.padre); }
+  });
+  return C;
+}
+/* tono de cada espacio de arriba (o el color que tenga la rama) */
+function mapaTono(id) {
+  var n = nodoDe(id), k = 0; while (n && nodoDe(n.padre) && k++ < 6) n = nodoDe(n.padre);
+  if (!n) return 215;
+  var i = hijosNodo('').indexOf(n); return MAPA_TONOS[(i < 0 ? 0 : i) % MAPA_TONOS.length];
+}
+/* lo que hay dentro de una rama: sus ramas con pendientes y, si además tiene tareas sueltas, un trozo «📌 Sueltas» */
+function mapaHijos(raiz, C) {
+  var r = hijosNodo(raiz).filter(function (n) { return C[n.id] && C[n.id].tot; }).map(function (n) {
+    var c = C[n.id], conH = hijosNodo(n.id).some(function (x) { return C[x.id] && C[x.id].tot; });
+    return { id: n.id, nom: n.nombre, tipo: n.tipo, v: c.tot, atr: c.atr, urg: c.urg, dentro: conH, tono: mapaTono(n.id) };
+  });
+  if (!raiz) { if (C.__sin && C.__sin.tot) r.push({ id: '__sin', nom: 'Sin lista', ico: '📭', v: C.__sin.tot, atr: C.__sin.atr, urg: C.__sin.urg, tono: 215, gris: 1 }); }
+  else if (r.length && C[raiz] && C[raiz].pro) r.push({ id: raiz, nom: 'Sueltas en ' + nodoDe(raiz).nombre, ico: '📌', v: C[raiz].pro, atr: C[raiz].patr, urg: 0, suelta: 1, tono: mapaTono(raiz) });
+  return r.sort(function (a, b) { return b.v - a.v; });
+}
+function mapaColor(it, nivel) {
+  var M = UI.mapa;
+  if (M.color === 'atr') { var p = it.v ? it.atr / it.v : 0; return 'hsl(' + Math.round(130 * (1 - p)) + ',' + (60 + Math.round(p * 15)) + '%,' + (nivel ? 80 : 88) + '%)'; }
+  if (it.gris) return nivel ? '#D9DEE7' : '#EEF1F5';
+  return 'hsl(' + it.tono + ',' + (it.suelta ? 30 : 65) + '%,' + (nivel ? 80 : 91) + '%)';
+}
+function mapaBorde(it) { return UI.mapa.color === 'atr' ? 'hsl(' + Math.round(130 * (1 - (it.v ? it.atr / it.v : 0))) + ',55%,45%)' : it.gris ? '#94A3B8' : 'hsl(' + it.tono + ',55%,' + (it.suelta ? 60 : 45) + '%)'; }
+/* ▦ squarified treemap: reparte el rectángulo (x,y,w,h) en trozos lo más cuadrados posible, del más grande al más pequeño */
+function mapaSquar(items, x, y, w, h) {
+  var tot = items.reduce(function (a, i) { return a + i.v; }, 0), out = [];
+  if (!tot || w <= 0 || h <= 0) return out;
+  var k = w * h / tot, rest = items.map(function (i) { return { it: i, a: i.v * k }; });
+  var peor = function (fila, lado) { var s = 0, mx = 0, mn = Infinity; fila.forEach(function (f) { s += f.a; mx = Math.max(mx, f.a); mn = Math.min(mn, f.a); }); return Math.max(lado * lado * mx / (s * s), s * s / (lado * lado * mn)); };
+  while (rest.length) {
+    var lado = Math.min(w, h), fila = [], p = Infinity;
+    while (rest.length) { var pr = fila.concat([rest[0]]), q = peor(pr, lado); if (fila.length && q > p) break; fila = pr; p = q; rest.shift(); }
+    var suma = fila.reduce(function (a, f) { return a + f.a; }, 0), gro = suma / lado, pos = 0;
+    fila.forEach(function (f) {
+      var lar = f.a / gro;
+      out.push(w >= h ? { it: f.it, x: x, y: y + pos, w: gro, h: lar } : { it: f.it, x: x + pos, y: y, w: lar, h: gro });
+      pos += lar;
+    });
+    if (w >= h) { x += gro; w -= gro; } else { y += gro; h -= gro; }
+  }
+  return out;
+}
+function mapaTitulo(it) {
+  return (it.ruta || (it.gris || it.suelta ? it.nom : rutaNodo(it.id))) + '\n' + it.v + (it.v === 1 ? ' tarea pendiente' : ' tareas pendientes') +
+    (it.atr ? ' · ⚠️ ' + it.atr + (it.atr === 1 ? ' atrasada' : ' atrasadas') : '') + (it.urg ? ' · 🔴 ' + it.urg + (it.urg === 1 ? ' urgente' : ' urgentes') : '') +
+    '\n' + (it.dentro ? 'Pulsa para entrar' : 'Pulsa para ver sus tareas');
+}
+function mapaEtq(it, ancho, alto, grande) {
+  if (ancho < 34 || alto < 18) return '';
+  var nom = (it.ico ? it.ico + ' ' : '') + esc(it.nom);
+  return '<span class="mpn"' + (grande ? ' style="font-size:' + grande + 'px"' : '') + '>' + nom + '</span>' +
+    (alto >= 34 ? '<span class="mpc"><b>' + it.v + '</b>' + (it.atr && ancho >= 70 ? ' <i>⚠️' + it.atr + '</i>' : '') + '</span>' : '<b class="mpc1">' + it.v + '</b>');
+}
+function pintaMapa() {
+  var M = mapaEstado(), C = mapaCuentas(), raiz = M.raiz, nr = nodoDe(raiz);
+  var tot = C[raiz] || { tot: 0, atr: 0, urg: 0 };
+  var camino = [], n = nr, k = 0; while (n && k++ < 6) { camino.unshift(n); n = nodoDe(n.padre); }
+  var migas = '<span class="mpmig"><button class="mini' + (raiz ? '' : ' on') + '" data-mpr="">🗺️ Todas</button>' + camino.map(function (x, i) { return '<i>›</i><button class="mini' + (i === camino.length - 1 ? ' on' : '') + '" data-mpr="' + esc(x.id) + '">' + esc(x.nombre) + '</button>'; }).join('') + '</span>';
+  var h = '<div class="calbar mpbar"><span class="ctit">🗺️ Mapa</span>' + migas +
+    '<span class="grsal"><button class="mini' + (M.modo === 'rect' ? ' on' : '') + '" data-mpm="rect" title="Rectángulos">▦ Rectángulos</button><button class="mini' + (M.modo === 'anillos' ? ' on' : '') + '" data-mpm="anillos" title="Anillos">◎ Anillos</button></span>' +
+    '<span class="grsal"><button class="mini' + (M.color === 'esp' ? ' on' : '') + '" data-mpc="esp" title="Cada espacio con su color">🎨 Por espacio</button><button class="mini' + (M.color === 'atr' ? ' on' : '') + '" data-mpc="atr" title="Verde = al día · rojo = casi todo atrasado">⚠️ Por atrasadas</button></span></div>';
+  h += '<div class="note mptip"><b>' + tot.tot + '</b> ' + (tot.tot === 1 ? 'tarea pendiente' : 'tareas pendientes') + (raiz ? ' en <b>' + esc(nr.nombre) + '</b>' : '') +
+    (tot.atr ? ' · ⚠️ ' + tot.atr + (tot.atr === 1 ? ' atrasada' : ' atrasadas') : '') + (tot.urg ? ' · 🔴 ' + tot.urg + (tot.urg === 1 ? ' urgente' : ' urgentes') : '') +
+    '. Cada rama ocupa según lo que tiene pendiente; pulsa una para entrar en ella' + (raiz ? ' (o pulsa «' + esc(nr.nombre) + '» en el árbol)' : '') + '.' +
+    (raiz ? ' <button class="mini" id="mpVer">📋 Ver sus tareas</button>' : '') + '</div>';
+  var items = mapaHijos(raiz, C);
+  if (!items.length) {
+    h += '<div class="empty"><div>🎉</div>' + (tot.tot ? 'Todo lo de esta rama está suelto en ella, sin listas dentro.' : 'Nada pendiente en esta rama.') + '</div>';
+    $('lista').innerHTML = h; mapaEnlaza(); return;
+  }
+  h += M.modo === 'anillos' ? '<div class="mpani" id="mapa"></div>' : '<div class="mapa" id="mapa"></div>';
+  // 🔝 dónde se acumula: las listas (o ramas sin nada dentro) con más pendientes de lo que se ve
+  var hojas = [];
+  (function baja(id, prof) {
+    mapaHijos(id, C).forEach(function (it) { if (it.dentro && !it.suelta && prof < 6) baja(it.id, prof + 1); else hojas.push(it); });
+  })(raiz, 0);
+  hojas.sort(function (a, b) { return b.v - a.v || b.atr - a.atr; });
+  var top = hojas.slice(0, 12), mx = top.length ? top[0].v : 1;
+  h += '<div class="rsbox mptop"><h4>🔝 Dónde se te acumula más</h4>' + top.map(function (it) {
+    var ruta = it.suelta ? rutaNodo(it.id) + ' (sueltas)' : it.gris ? '📭 Sin lista' : rutaNodo(it.id);
+    if (raiz && !it.gris) { var pre = rutaNodo(raiz) + ' › '; if (ruta.indexOf(pre) === 0) ruta = ruta.slice(pre.length); }
+    return '<div class="rsrow mpfila" data-mpi="' + esc(it.id) + '" data-mps="' + (it.suelta ? 1 : '') + '" title="' + esc(mapaTitulo(it)) + '"><span class="nm"><i class="mpsw" style="background:' + mapaBorde(it) + '"></i>' + esc(ruta) + '</span><span class="bar"><i style="width:' + Math.max(2, Math.round(it.v / mx * 100)) + '%;background:' + mapaBorde(it) + '"></i></span><span class="n">' + it.v + '</span><span class="m">' + (it.atr ? '⚠️ ' + it.atr : '') + '</span></div>';
+  }).join('') + '</div>';
+  $('lista').innerHTML = h;
+  if (M.modo === 'anillos') mapaAnillos(raiz, C, tot); else mapaRect(items, C);
+  mapaEnlaza();
+}
+function mapaRect(items, C) {
+  var cont = $('mapa'); if (!cont) return;
+  var W = cont.clientWidth, H = cont.clientHeight, out = mapaSquar(items, 0, 0, W, H), h = '';
+  var gr = function (r) { var a = Math.sqrt(r.w * r.h); return a > 260 ? 17 : a > 170 ? 15 : a > 110 ? 13.5 : 0; };
+  out.forEach(function (r) {
+    var it = r.it, pad = 2, sub = it.dentro ? mapaHijos(it.id, C) : [];
+    var cab = 24, puedeSub = sub.length > 1 && r.w > 110 && r.h > 80;
+    h += '<div class="mpb' + (puedeSub ? ' mpbg' : '') + '" data-mpi="' + esc(it.id) + '" data-mps="' + (it.suelta ? 1 : '') + '" title="' + esc(mapaTitulo(it)) + '" style="left:' + (r.x + pad) + 'px;top:' + (r.y + pad) + 'px;width:' + Math.max(0, r.w - pad * 2) + 'px;height:' + Math.max(0, r.h - pad * 2) + 'px;background:' + mapaColor(it, puedeSub ? 0 : 1) + ';border-color:' + mapaBorde(it) + '">';
+    if (puedeSub) {
+      h += '<div class="mpcab"><span class="mpn">' + (it.ico ? it.ico + ' ' : '') + esc(it.nom) + '</span><b>' + it.v + '</b>' + (it.atr ? '<i>⚠️' + it.atr + '</i>' : '') + '</div>';
+      mapaSquar(sub, 3, cab, r.w - pad * 2 - 6, r.h - pad * 2 - cab - 3).forEach(function (s) {
+        var si = s.it;
+        h += '<div class="mpb mpin" data-mpi="' + esc(si.id) + '" data-mps="' + (si.suelta ? 1 : '') + '" title="' + esc(mapaTitulo(si)) + '" style="left:' + (s.x + 1) + 'px;top:' + (s.y + 1) + 'px;width:' + Math.max(0, s.w - 2) + 'px;height:' + Math.max(0, s.h - 2) + 'px;background:' + mapaColor(si, 1) + ';border-color:' + mapaBorde(si) + '">' + mapaEtq(si, s.w, s.h, 0) + '</div>';
+      });
+    } else h += mapaEtq(it, r.w, r.h, gr(r));
+    h += '</div>';
+  });
+  cont.innerHTML = h;
+}
+/* ◎ anillos (sunburst): en el centro la rama en la que estás; cada anillo, un nivel más hacia dentro (hasta 3) */
+function mapaAnillos(raiz, C, tot) {
+  var cont = $('mapa'); if (!cont) return;
+  var R = [62, 122, 172, 208], cx = 210, cy = 210, segs = [], TAU = Math.PI * 2;
+  var pol = function (r, a) { return (cx + r * Math.sin(a)).toFixed(2) + ' ' + (cy - r * Math.cos(a)).toFixed(2); };
+  var arco = function (a0, a1, r0, r1) {
+    if (a1 - a0 >= TAU - 1e-6) a1 = a0 + TAU - 1e-4;
+    var g = a1 - a0 > Math.PI ? 1 : 0;
+    return 'M' + pol(r1, a0) + 'A' + r1 + ' ' + r1 + ' 0 ' + g + ' 1 ' + pol(r1, a1) + 'L' + pol(r0, a1) + 'A' + r0 + ' ' + r0 + ' 0 ' + g + ' 0 ' + pol(r0, a0) + 'Z';
+  };
+  (function anillo(id, a0, a1, niv) {
+    var hs = mapaHijos(id, C), s = hs.reduce(function (a, x) { return a + x.v; }, 0), a = a0;
+    hs.forEach(function (it) {
+      var b = a + (a1 - a0) * it.v / s;
+      segs.push({ it: it, a0: a, a1: b, niv: niv });
+      if (it.dentro && !it.suelta && niv < 2) anillo(it.id, a, b, niv + 1);
+      a = b;
+    });
+  })(raiz, 0, TAU, 0);
+  var h = '<svg viewBox="0 0 420 420" class="mpsvg" role="img" aria-label="Mapa de pendientes por ramas">';
+  segs.forEach(function (s) {
+    var it = s.it, luz = UI.mapa.color === 'atr' ? null : [62, 74, 84][s.niv];
+    var fill = luz === null ? mapaColor(it, 1).replace(/,(\d+)%\)$/, ',' + [66, 76, 85][s.niv] + '%)') : it.gris ? ['#AEB6C4', '#C8CED8', '#DDE1E8'][s.niv] : 'hsl(' + it.tono + ',' + (it.suelta ? 25 : 62) + '%,' + luz + '%)';
+    h += '<path d="' + arco(s.a0, s.a1, R[s.niv] + (s.niv ? 1 : 2), R[s.niv + 1]) + '" fill="' + fill + '" stroke="#fff" stroke-width="1.2" data-mpi="' + esc(it.id) + '" data-mps="' + (it.suelta ? 1 : '') + '"><title>' + esc(mapaTitulo(it)) + '</title></path>';
+  });
+  var nomR = raiz ? nodoDe(raiz).nombre : 'Todas';
+  h += '<g class="mpcen" id="mpCen"' + (raiz ? ' data-mpup="1"' : '') + '><circle cx="' + cx + '" cy="' + cy + '" r="' + (R[0] - 2) + '" fill="#fff"></circle>' +
+    '<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" class="mpcn" id="mpCn">' + tot.tot + '</text>' +
+    '<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" class="mpcl" id="mpCl">' + esc(nomR.length > 16 ? nomR.slice(0, 15) + '…' : nomR) + '</text>' +
+    (raiz ? '<text x="' + cx + '" y="' + (cy + 34) + '" text-anchor="middle" class="mpcu">⬆️ subir</text>' : '') + '</g>';
+  // nombres donde caben (el anillo de dentro, y los grandes del segundo)
+  segs.forEach(function (s) {
+    var ang = s.a1 - s.a0, r0 = R[s.niv] + 2, r1 = R[s.niv + 1], rm = (r0 + r1) / 2, larg = ang * rm;
+    if (s.niv > 1 || larg < 30) return;
+    var am = (s.a0 + s.a1) / 2, p = pol(rm, am).split(' '), cab = Math.floor(Math.min(larg * 0.9, (r1 - r0) * 1.25) / (s.niv ? 5.6 : 6.6));
+    var nom = s.it.nom; if (nom.length > cab) nom = nom.slice(0, Math.max(3, cab - 1)) + '…';
+    h += '<text x="' + p[0] + '" y="' + p[1] + '" class="mpt' + s.niv + '" text-anchor="middle"><tspan x="' + p[0] + '" dy="-0.1em">' + esc(nom) + '</tspan><tspan x="' + p[0] + '" dy="1.15em" class="mptn">' + s.it.v + '</tspan></text>';
+  });
+  h += '</svg>';
+  // leyenda: las ramas del primer anillo
+  var hs = mapaHijos(raiz, C);
+  h += '<div class="mpley">' + hs.map(function (it) { return '<button class="mpli" data-mpi="' + esc(it.id) + '" data-mps="' + (it.suelta ? 1 : '') + '" title="' + esc(mapaTitulo(it)) + '"><i style="background:' + (UI.mapa.color === 'atr' ? mapaBorde(it) : it.gris ? '#AEB6C4' : 'hsl(' + it.tono + ',' + (it.suelta ? 25 : 62) + '%,62%)') + '"></i><span>' + (it.ico ? it.ico + ' ' : '') + esc(it.nom) + '</span><b>' + it.v + '</b>' + (it.atr ? '<em>⚠️' + it.atr + '</em>' : '') + '</button>'; }).join('') + '</div>';
+  cont.innerHTML = h;
+  // al pasar por encima, el centro dice qué es
+  var cn = $('mpCn'), cl = $('mpCl');
+  cont.querySelectorAll('path[data-mpi]').forEach(function (p) {
+    p.onmouseenter = function () { var it = segs.find(function (s) { return s.it.id === p.dataset.mpi && !!s.it.suelta === !!p.dataset.mps; }); if (!it) return; cn.textContent = it.it.v; var t = it.it.nom; cl.textContent = t.length > 16 ? t.slice(0, 15) + '…' : t; };
+    p.onmouseleave = function () { cn.textContent = tot.tot; cl.textContent = nomR.length > 16 ? nomR.slice(0, 15) + '…' : nomR; };
+  });
+}
+/* pulsar una rama: si tiene ramas dentro, entrar; si es una lista (o las sueltas), ver sus tareas */
+function mapaPulsa(id, suelta) {
+  var M = UI.mapa;
+  if (id === '__sin') { eligeNodo('__sin'); return; }
+  var n = nodoDe(id); if (!n) return;
+  var C = mapaCuentas(), dentro = hijosNodo(id).some(function (x) { return C[x.id] && C[x.id].tot; });
+  if (dentro && !suelta) { M.raiz = id; guardaUI(); pintaMapa(); return; }
+  irARama(id);
+}
+function mapaEnlaza() {
+  var L = $('lista'), M = UI.mapa;
+  L.querySelectorAll('[data-mpr]').forEach(function (b) { b.onclick = function () { M.raiz = b.dataset.mpr; guardaUI(); pintaMapa(); }; });
+  L.querySelectorAll('[data-mpm]').forEach(function (b) { b.onclick = function () { M.modo = b.dataset.mpm; guardaUI(); pintaMapa(); }; });
+  L.querySelectorAll('[data-mpc]').forEach(function (b) { b.onclick = function () { M.color = b.dataset.mpc; guardaUI(); pintaMapa(); }; });
+  if ($('mpVer')) $('mpVer').onclick = function () { irARama(M.raiz); };
+  if ($('mpCen') && $('mpCen').dataset.mpup) $('mpCen').onclick = function () { var n = nodoDe(M.raiz); M.raiz = n && nodoDe(n.padre) ? n.padre : ''; guardaUI(); pintaMapa(); };
+  // un clic en un trozo pequeño de dentro no debe llegar también al grande que lo contiene
+  L.querySelectorAll('[data-mpi]').forEach(function (el) { el.addEventListener('click', function (e) { e.stopPropagation(); mapaPulsa(el.dataset.mpi, !!el.dataset.mps); }); });
+}
+var MAPA_RT = 0;
+window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
 // ===================== ⏩ Posponer =====================
 function idsAtrasadas() { return visibles('atrasadas').filter(function (t) { return t.fecha && t.fecha < S.hoy; }).map(function (t) { return t.id; }); }
 function popPosponer(el, ids) {
