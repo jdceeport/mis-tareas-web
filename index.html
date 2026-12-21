@@ -732,6 +732,14 @@ body.selon .quick{display:none}
 .mpsw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
 @media (max-width:640px){.mpbar .ctit{display:none}.mapa{height:calc(100vh - 300px);min-height:340px}.mpani{flex-direction:column;align-items:stretch;padding:8px}.mpsvg{max-width:100%;min-width:0}.mpley{flex:none;max-height:none}.mpb{padding:3px 5px}}
 .mptop .rsrow .m{color:#B42318}
+/* 🏷️ grafo de etiquetas */
+.egdos{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:12px;align-items:start}
+.egdos .grafo{height:calc(100vh - 290px);min-height:440px}
+.egpar{display:grid;grid-template-columns:minmax(0,1fr) 70px 30px;gap:8px;align-items:center;font-size:13px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.egpar:hover,.egpar.on{background:var(--bg)}.egpar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.egpar .bar{height:8px;background:#EEF2FF;border-radius:6px;overflow:hidden}.egpar .bar i{display:block;height:100%;background:#8B5CF6;border-radius:6px}.egpar b{text-align:right}
+.egch{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;color:#fff;margin:0 4px 4px 0;cursor:pointer}
+.egsel .anfila{grid-template-columns:minmax(0,1fr)}.egsel .anfila em{display:block}
+@media (max-width:900px){.egdos{grid-template-columns:1fr}.egdos .grafo{height:60vh}}
 /* 🧱 día por bloques */
 .dbdos{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start}
 .dbgrid{position:relative;background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden}
@@ -3630,15 +3638,15 @@ var REPETIR = [
 ];
 var VISTAS = [
   { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
-  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'bloques', n: '🧱 Día por bloques' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'flujo', n: '⚖️ Entradas y salidas' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
+  { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'bloques', n: '🧱 Día por bloques' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'etqs', n: '🏷️ Grafo de etiquetas' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'flujo', n: '⚖️ Entradas y salidas' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
 var AVISOS_D = [['', 'Sin aviso'], [900, 'El día antes a las 9:00'], [360, 'El día antes a las 18:00'], [2340, '2 días antes a las 9:00']];
 var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, flujo: UI.flujo, calModo: UI.calModo || 'semana' })); } catch (e) {} }
-function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r, sinImp: !!o.flujo.sinImp }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
+function guardaUI() { try { localStorage.setItem('tareasUI', JSON.stringify({ vista: UI.vista, tablero: UI.tablero || '', agrupar: UI.agrupar, abiertas: UI.abiertas, hf: UI.hf.r, busca: UI.busca, tbModo: UI.tbModo, tbCerradas: UI.tbCerradas, nodo: UI.nodo, nodos: UI.nodos, arbTar: UI.arbTar, arbAb: UI.arbAb, arbOculto: UI.arbOculto, arbAZ: UI.arbAZ || false, etqAb: UI.etqAb, grEst: UI.grEst, gr: UI.gr, tl: UI.tl, mapa: UI.mapa, ant: UI.ant, calor: UI.calor, flujo: UI.flujo, etqs: UI.etqs, calModo: UI.calModo || 'semana' })); } catch (e) {} }
+function cargaUI() { try { var o = JSON.parse(localStorage.getItem('tareasUI') || '{}'); if (o.ant && typeof o.ant === 'object') UI.ant = o.ant; if (o.etqs && typeof o.etqs === 'object') UI.etqs = { m: o.etqs.m, oc: Array.isArray(o.etqs.oc) ? o.etqs.oc.map(String) : [] }; if (o.flujo && typeof o.flujo === 'object') UI.flujo = { r: o.flujo.r, sinImp: !!o.flujo.sinImp }; if (o.calor && typeof o.calor === 'object') UI.calor = { m: o.calor.m, a: o.calor.a }; if (o.vista && VISTAS.some(function (v) { return v.v === o.vista; })) UI.vista = o.vista; if (o.agrupar) UI.agrupar = o.agrupar; if (o.tablero) UI.tablero = o.tablero; if (o.abiertas) UI.abiertas = o.abiertas; if (o.hf && o.hf !== 'entre') UI.hf.r = o.hf; if (o.busca === false) UI.busca = false; if (o.tbModo === 'lista') UI.tbModo = 'lista'; if (o.tbCerradas) UI.tbCerradas = o.tbCerradas; if (o.nodo) UI.nodo = o.nodo; if (o.arbAb) UI.arbAb = o.arbAb; if (o.arbOculto) UI.arbOculto = true; if (o.arbAZ) UI.arbAZ = o.arbAZ === 'za' ? 'za' : 'az'; if (Array.isArray(o.nodos)) UI.nodos = o.nodos; if (o.arbTar) UI.arbTar = true; if (o.etqAb) UI.etqAb = true; if (o.grEst && typeof o.grEst === 'object') UI.grEst = o.grEst; if (o.gr && typeof o.gr === 'object') UI.gr = { hechas: !!o.gr.hechas, etiq: !!o.gr.etiq, solo: !!o.gr.solo, centro: o.gr.centro || '', saltos: o.gr.saltos === 2 ? 2 : 1 }; if (o.calModo === 'mes') UI.calModo = 'mes'; if (o.tl && typeof o.tl === 'object') UI.tl = { f: ['fecha', 'sello'].indexOf(o.tl.f) >= 0 ? o.tl.f : 'ambas', p: ['6', 'ano', 'todo'].indexOf(o.tl.p) >= 0 ? o.tl.p : '12', h: !!o.tl.h }; if (o.mapa && typeof o.mapa === 'object') UI.mapa = { modo: o.mapa.modo, color: o.mapa.color, raiz: o.mapa.raiz || '' }; } catch (e) {} }
 
 // ===================== Servidor =====================
 // Las llamadas van en fila, una detrás de otra: si pinchas rápido varias estrellas o prioridades,
@@ -4582,8 +4590,9 @@ function modoGrupo() {
 // ===================== Pintar =====================
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
-  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'mental';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'bloques' || UI.vista === 'linea' || UI.vista === 'mental');
+  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'etqs' || UI.vista === 'mapa' || UI.vista === 'mental';
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'bloques' || UI.vista === 'etqs' || UI.vista === 'linea' || UI.vista === 'mental');
+  if (UI.vista !== 'etqs' && EG.net) { try { EG.net.destroy(); } catch (e) { } EG.net = null; }
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
   $('search').style.display = propia ? 'none' : '';
@@ -4596,7 +4605,7 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 }
 function pintaTabs() {
   $('tabs').innerHTML = VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'etqs' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
@@ -4644,6 +4653,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'antig') { pintaAntig(); return; }
   if (UI.vista === 'calor') { pintaCalor(); return; }
   if (UI.vista === 'flujo') { pintaFlujo(); return; }
+  if (UI.vista === 'etqs') { pintaEtqs(); return; }
   if (UI.vista === 'bloques') { pintaDiaB(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
@@ -5593,7 +5603,7 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques' && UI.vista !== 'etqs') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
   guardaUI(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
@@ -6505,8 +6515,8 @@ function cargaVis(cb) {
   if (GRAFO.cargando) return;
   GRAFO.cargando = true;
   var s = document.createElement('script'); s.src = VIS_URL; s.integrity = VIS_SRI;
-  s.onload = function () { GRAFO.cargando = false; GRAFO.fallo = false; if (UI.vista === 'grafo') pintaLista(); };
-  s.onerror = function () { GRAFO.cargando = false; GRAFO.fallo = true; s.remove(); if (UI.vista === 'grafo') pintaLista(); };
+  s.onload = function () { GRAFO.cargando = false; GRAFO.fallo = false; if (UI.vista === 'grafo' || UI.vista === 'etqs') pintaLista(); };
+  s.onerror = function () { GRAFO.cargando = false; GRAFO.fallo = true; s.remove(); if (UI.vista === 'grafo' || UI.vista === 'etqs') pintaLista(); };
   document.head.appendChild(s);
 }
 function datosGrafo() {
@@ -7379,6 +7389,98 @@ function mapaEnlaza() {
 }
 var MAPA_RT = 0;
 window.addEventListener('resize', function () { if (UI.vista !== 'mapa') return; clearTimeout(MAPA_RT); MAPA_RT = setTimeout(function () { if (UI.vista === 'mapa' && UI.mapa && UI.mapa.modo === 'rect') pintaMapa(); }, 150); });
+// ===================== 🏷️ Grafo de etiquetas: ¿qué temas se cruzan? =====================
+// Las tareas pendientes se agrupan alrededor de sus etiquetas; las que llevan varias hacen de puente entre temas.
+var EG = { net: null, sel: null };
+function etqsEstado() { if (!UI.etqs || typeof UI.etqs !== 'object') UI.etqs = {}; if (UI.etqs.m !== 'temas') UI.etqs.m = 'todo'; if (!Array.isArray(UI.etqs.oc)) UI.etqs.oc = []; return UI.etqs; }
+function etqsDatos() {
+  var tareas = S.tareas.filter(function (t) {
+    return !(t.estado === 'hecha' || t.padre || esNota(t) || esFicha(t) || esPlantilla(t) || esFinal(t)) && (!hayNodo() || enNodo(t));
+  });
+  var E = {}, P = {}, sin = 0, con = [], oc = etqsEstado().oc;
+  tareas.forEach(function (t) {
+    var ks = [], vistos = {};
+    (t.etiquetas || []).forEach(function (n) { var k = norm(n); if (!k || vistos[k] || oc.indexOf(k) >= 0) return; vistos[k] = 1; ks.push(k); (E[k] = E[k] || { k: k, nombre: etq(n).nombre, color: etq(n).color || '#64748B', l: [] }).l.push(t); });
+    if (!ks.length) { sin++; return; }
+    con.push({ t: t, ks: ks });
+    for (var i = 0; i < ks.length; i++) for (var j = i + 1; j < ks.length; j++) { var a = ks[i] < ks[j] ? ks[i] : ks[j], b = ks[i] < ks[j] ? ks[j] : ks[i], id = a + '|' + b; (P[id] = P[id] || { id: id, a: a, b: b, l: [] }).l.push(t); }
+  });
+  var pares = Object.keys(P).map(function (k) { return P[k]; }).sort(function (x, y) { return y.l.length - x.l.length; });
+  return { E: E, etqs: Object.keys(E).map(function (k) { return E[k]; }).sort(function (x, y) { return y.l.length - x.l.length; }), pares: pares, con: con, sin: sin, total: tareas.length };
+}
+function pintaEtqs() {
+  var A = etqsEstado(), nn = UI.nodo && !UI.nodos.length ? nodoDe(UI.nodo) : null, listo = !!(window.vis && window.vis.Network), D = etqsDatos();
+  if (EG.sel && (!D.E[EG.sel.a] || (EG.sel.b && !D.E[EG.sel.b]))) EG.sel = null;
+  var varias = D.con.filter(function (x) { return x.ks.length > 1; }).length;
+  var h = '<div class="calbar anbar"><span class="ctit">🏷️ Grafo de etiquetas · ¿Qué temas se cruzan?</span>' +
+    '<span class="grsal"><button class="mini' + (A.m === 'todo' ? ' on' : '') + '" data-egm="todo" title="Cada etiqueta con sus tareas alrededor">🏷️ Temas y tareas</button><button class="mini' + (A.m === 'temas' ? ' on' : '') + '" data-egm="temas" title="Solo las etiquetas, unidas por las tareas que comparten">🔀 Solo temas</button></span>' +
+    '<button class="mini" id="egC" title="Recolocar el dibujo">🎯 Centrar</button></div>';
+  h += '<div class="note mptip">' + (nn ? 'Solo lo de <b>' + esc(nn.nombre) + '</b>. ' : '') + '<b>' + D.etqs.length + '</b> etiquetas en <b>' + D.con.length + '</b> tareas pendientes; <b>' + varias + '</b> llevan varias y hacen de puente (los puntos oscuros)' +
+    (D.sin ? '. ' + D.sin + ' no tienen etiqueta y no salen' : '') + '. ' + (A.oc.length ? 'Ocultas: ' + A.oc.map(function (k) { return '<button class="mini" data-egv="' + esc(k) + '" title="Volver a enseñarla">#' + esc(etq(k).nombre) + ' ✕</button>'; }).join(' ') + ' ' : '') + (A.m === 'temas' ? 'La línea es más gruesa cuantas más tareas comparten dos temas. ' : '') + 'Pulsa una etiqueta' + (A.m === 'temas' ? ' o una línea' : ' o un punto') + '.</div>';
+  if (!D.etqs.length) { $('lista').innerHTML = h + '<div class="empty"><div>🏷️</div>No hay tareas pendientes con etiqueta' + (hayNodo() ? ' en esta rama' : '') + '.</div>'; etqsEnlaza(D); return; }
+  var mxP = D.pares.length ? D.pares[0].l.length : 1;
+  var lado = '<div id="egSel"></div><div class="rsbox"><h4>🔀 Los temas que más se cruzan</h4>' + (D.pares.length ? D.pares.slice(0, 14).map(function (p) {
+    return '<div class="egpar" data-egp="' + esc(p.id) + '" title="Ver las tareas que llevan las dos"><span>#' + esc(D.E[p.a].nombre) + ' + #' + esc(D.E[p.b].nombre) + '</span><span class="bar"><i style="width:' + Math.max(4, Math.round(p.l.length / mxP * 100)) + '%"></i></span><b>' + p.l.length + '</b></div>'; }).join('') : '<div class="note">Ninguna tarea lleva dos etiquetas a la vez.</div>') + '</div>';
+  h += '<div class="egdos"><div class="grafo" id="egG">' + (listo ? '' : '<div class="empty" style="padding-top:80px">' + (GRAFO.fallo ? '⚠️ No he podido cargar el dibujo. Mira la conexión y vuelve a entrar en la pestaña.' : '⏳ Preparando el dibujo…') + '</div>') + '</div><div>' + lado + '</div></div>';
+  $('lista').innerHTML = h;
+  etqsEnlaza(D); etqsPanel(D);
+  if (!listo) { if (!GRAFO.fallo) cargaVis(function () { }); else GRAFO.fallo = false; return; }
+  // el dibujo
+  var nodos = [], aristas = [], mxE = D.etqs[0].l.length;
+  D.etqs.forEach(function (e) {
+    nodos.push({ id: 'e:' + e.k, k: 'e', etq: e.k, label: '#' + e.nombre + '  ' + e.l.length, shape: 'dot', size: 12 + Math.round(Math.sqrt(e.l.length / mxE) * 34), color: { background: e.color, border: '#ffffff', highlight: { background: e.color, border: '#1E2230' }, hover: { background: e.color, border: '#1E2230' } }, borderWidth: 2,
+      font: { size: (A.m === 'temas' ? 15 : 24) + Math.round(Math.sqrt(e.l.length / mxE) * (A.m === 'temas' ? 10 : 22)), color: '#1E2230' }, title: '#' + e.nombre + ' · ' + e.l.length + (e.l.length === 1 ? ' tarea' : ' tareas') });
+  });
+  if (A.m === 'temas') D.pares.forEach(function (p) {
+    aristas.push({ id: 'p:' + p.id, par: p.id, from: 'e:' + p.a, to: 'e:' + p.b, width: 1 + Math.sqrt(p.l.length / mxP) * 9, color: { color: '#8B5CF6', opacity: 0.25 + 0.55 * (p.l.length / mxP), highlight: '#6D28D9', hover: '#6D28D9' }, title: '#' + D.E[p.a].nombre + ' + #' + D.E[p.b].nombre + ': ' + p.l.length + ' en común', smooth: { type: 'continuous' } });
+  });
+  else D.con.forEach(function (x) {
+    var t = x.t, puente = x.ks.length > 1, col = puente ? '#1E2230' : D.E[x.ks[0]].color;
+    nodos.push({ id: t.id, k: 't', shape: 'dot', size: puente ? 6 : 4.5, color: { background: col, border: col, highlight: { background: '#4F46E5', border: '#4F46E5' }, hover: { background: '#4F46E5', border: '#4F46E5' } }, opacity: puente ? 1 : 0.75,
+      title: String(t.titulo || '') + '\n' + x.ks.map(function (k) { return '#' + D.E[k].nombre; }).join(' ') + (nodoDe(t.lista) ? '\n📄 ' + rutaNodo(t.lista) : '') + '\nPulsa para abrirla' });
+    x.ks.forEach(function (k) { aristas.push({ from: t.id, to: 'e:' + k, width: puente ? 1.2 : 0.8, color: { color: puente ? '#64748B' : D.E[k].color, opacity: puente ? 0.45 : 0.3 } }); });
+  });
+  if (EG.net) { try { EG.net.destroy(); } catch (e) { } EG.net = null; }
+  var net = new vis.Network($('egG'), { nodes: new vis.DataSet(nodos), edges: new vis.DataSet(aristas) }, {
+    nodes: { font: { face: '-apple-system,Segoe UI,Roboto,Arial,sans-serif', strokeWidth: 3, strokeColor: '#ffffff' } },
+    edges: { selectionWidth: 1.5, hoverWidth: 0.5 },
+    interaction: { hover: true, tooltipDelay: 200, hideEdgesOnDrag: nodos.length > 500 },
+    physics: { solver: 'forceAtlas2Based', forceAtlas2Based: { gravitationalConstant: A.m === 'temas' ? -120 : -46, centralGravity: 0.012, springLength: A.m === 'temas' ? 160 : 60, springConstant: A.m === 'temas' ? 0.03 : 0.08, avoidOverlap: 0.4 }, maxVelocity: 40, minVelocity: 0.75,
+      stabilization: { enabled: true, iterations: 260, updateInterval: 40, fit: true } },
+    layout: { improvedLayout: nodos.length < 150, randomSeed: 11 }
+  });
+  EG.net = net;
+  net.once('stabilizationIterationsDone', function () { net.fit({ animation: false }); net.setOptions({ physics: { enabled: false } }); });
+  net.on('click', function (p) {
+    if (p.nodes.length) { var n = nodos.filter(function (x) { return x.id === p.nodes[0]; })[0]; if (!n) return; if (n.k === 't') { editar(n.id); return; } EG.sel = { a: n.etq, b: '' }; etqsPanel(D); return; }
+    if (p.edges.length) { var a = aristas.filter(function (x) { return x.id === p.edges[0]; })[0]; if (a && a.par) { var q = a.par.split('|'); EG.sel = { a: q[0], b: q[1] }; etqsPanel(D); } }
+  });
+}
+/* el panel de la derecha: las tareas de la etiqueta (o del cruce) elegida y con qué otros temas se cruza */
+function etqsPanel(D) {
+  var box = $('egSel'), s = EG.sel; if (!box) return;
+  document.querySelectorAll('.egpar').forEach(function (el) { el.classList.toggle('on', !!(s && s.b && el.dataset.egp === s.a + '|' + s.b)); });
+  if (!s) { box.innerHTML = ''; return; }
+  var ea = D.E[s.a], eb = s.b ? D.E[s.b] : null;
+  var L = eb ? ea.l.filter(function (t) { return eb.l.indexOf(t) >= 0; }) : ea.l;
+  var cruces = eb ? [] : D.pares.filter(function (p) { return p.a === s.a || p.b === s.a; }).slice(0, 12);
+  box.innerHTML = '<div class="rsbox egsel"><h4><span class="egch" style="background:' + ea.color + '">#' + esc(ea.nombre) + '</span>' + (eb ? '+ <span class="egch" style="background:' + eb.color + '">#' + esc(eb.nombre) + '</span>' : '') + ' <span style="font-weight:400;color:var(--tx2);font-size:12px">' + L.length + (L.length === 1 ? ' tarea' : ' tareas') + '</span> <button class="mini" id="egX" style="float:right">✕</button></h4>' +
+    (cruces.length ? '<div class="note" style="margin:0 0 6px">Se cruza con:</div><div>' + cruces.map(function (p) { var o = D.E[p.a === s.a ? p.b : p.a]; return '<span class="egch" data-egp="' + esc(p.id) + '" style="background:' + o.color + '">#' + esc(o.nombre) + ' ' + p.l.length + '</span>'; }).join('') + '</div>' : eb ? '' : '<div class="note" style="margin:0 0 6px">No se cruza con ningún otro tema.</div>') +
+    L.slice(0, 60).map(function (t) { return '<div class="anfila" data-egt="' + esc(t.id) + '"><span>' + esc(String(t.titulo || '')) + '<em>' + esc(nodoDe(t.lista) ? rutaNodo(t.lista) : 'Sin lista') + '</em></span></div>'; }).join('') +
+    (L.length > 60 ? '<div class="note">… y ' + (L.length - 60) + ' más. <button class="mini" id="egVer">Verlas en la lista</button></div>' : '<div class="note"><button class="mini" id="egVer">📋 Verlas en la lista</button></div>') + (eb ? '' : '<div class="note"><button class="mini" id="egOc" title="Quitarla del dibujo (sus tareas siguen saliendo con sus otras etiquetas)">🚫 Ocultar esta etiqueta del dibujo</button></div>') + '</div>';
+  $('egX').onclick = function () { EG.sel = null; etqsPanel(D); if (EG.net) EG.net.unselectAll(); };
+  if ($('egOc')) $('egOc').onclick = function () { UI.etqs.oc.push(s.a); EG.sel = null; guardaUI(); pintaEtqs(); };
+  $('egVer').onclick = function () { UI.etiq = [ea.nombre].concat(eb ? [eb.nombre] : []); UI.vista = 'todo'; guardaUI(); pinta(); window.scrollTo(0, 0); };
+  box.querySelectorAll('[data-egt]').forEach(function (el) { el.onclick = function () { editar(el.dataset.egt); }; });
+  box.querySelectorAll('[data-egp]').forEach(function (el) { el.onclick = function () { var q = el.dataset.egp.split('|'); EG.sel = { a: q[0], b: q[1] }; etqsPanel(D); }; });
+}
+function etqsEnlaza(D) {
+  var L = $('lista'), A = UI.etqs;
+  L.querySelectorAll('[data-egm]').forEach(function (b) { b.onclick = function () { A.m = b.dataset.egm; guardaUI(); pintaEtqs(); }; });
+  if ($('egC')) $('egC').onclick = function () { pintaEtqs(); };
+  L.querySelectorAll('[data-egv]').forEach(function (b) { b.onclick = function () { A.oc = A.oc.filter(function (k) { return k !== b.dataset.egv; }); guardaUI(); pintaEtqs(); }; });
+  L.querySelectorAll('.egpar[data-egp]').forEach(function (el) { el.onclick = function () { var q = el.dataset.egp.split('|'); EG.sel = EG.sel && EG.sel.a === q[0] && EG.sel.b === q[1] ? null : { a: q[0], b: q[1] }; etqsPanel(D); }; });
+}
 // ===================== 🧱 Día por bloques: ¿me cabe todo hoy? =====================
 // Las tareas con hora (y hora de fin) sobre las horas del día; las que no tienen hora, en una pila al lado.
 // Con ratón: arrastra de la pila a una hora para ponérsela, mueve un bloque, o suéltalo en la pila para quitársela.
