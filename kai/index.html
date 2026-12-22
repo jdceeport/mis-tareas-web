@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- Página «¿Dejas entrar a ChatGPT?». Va en mis-tareas-web/kai/index.html. Usa la misma sesión de Google que la web. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Conectar con Mis Tareas</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#F4F6FA;color:#1E293B;display:grid;place-items:center;min-height:100vh}
+main{background:#fff;border-radius:18px;padding:28px;max-width:420px;margin:16px;box-shadow:0 6px 30px #0f172a1a}
+h1{font-size:22px;margin:0 0 8px}ul{padding-left:20px}button{font:inherit;font-weight:600;padding:12px 18px;border-radius:12px;border:1px solid #CBD5E1;background:#fff;cursor:pointer;width:100%;margin-top:10px}
+button.si{background:#2563EB;border-color:#2563EB;color:#fff}.dato{overflow-wrap:anywhere;background:#F1F5F9;border-radius:10px;padding:10px 12px;font-size:14px}#msg{color:#B91C1C}
+@media(prefers-color-scheme:dark){body{background:#0F172A;color:#E2E8F0}main{background:#1E293B}button{background:#334155;border-color:#475569;color:#fff}.dato{background:#334155}#msg{color:#FCA5A5}}
+</style></head><body><main id="m"><p>Un momento…</p></main>
+<script src="../supabase.js"></script>
+<script>
+var SB_URL = 'https://dpfmkwdoyoqyiiuvbubk.supabase.co', SB_KEY = 'sb_publishable_PXryF7wUWI9ppgXf6J8GCA_9AecWnkW';   // clave pública
+var POR_CORREO = false;   // true solo en la página de pruebas: entra con un enlace al correo, porque allí no está configurado Google
+var SBC = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
+var m = document.getElementById('m');
+function pinta(titulo, trozos) { m.textContent = ''; var h = document.createElement('h1'); h.textContent = titulo; m.append(h); trozos.forEach(function (x) { m.append(x); }); }
+function el(tag, txt, cls) { var e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; return e; }
+function boton(txt, cls, f) { var b = el('button', txt, cls); b.addEventListener('click', f); return b; }
+function fallo(t) { pinta('No se puede conectar', [el('p', t)]); }
+var id = new URLSearchParams(location.search).get('authorization_id');
+try { if (id) sessionStorage.setItem('kai_id', id); else id = sessionStorage.getItem('kai_id'); } catch (e) {}
+function decide(si) {
+  document.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+  SBC.auth.oauth[si ? 'approveAuthorization' : 'denyAuthorization'](id, { skipBrowserRedirect: true }).then(function (r) {
+    if (r.error) { fallo(r.error.message); return; }
+    try { sessionStorage.removeItem('kai_id'); } catch (e) {}
+    location.href = r.data.redirect_url || r.data.redirect_to;
+  });
+}
+SBC.auth.getSession().then(function (r) {
+  var s = r.data.session;
+  if (!id) { fallo('Falta la petición. Vuelve a empezar desde ChatGPT.'); return; }
+  if (!s && POR_CORREO) {
+    var c = document.createElement('input'); c.type = 'email'; c.placeholder = 'Tu correo'; c.autocomplete = 'email'; c.style.cssText = 'font:inherit;padding:12px;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #CBD5E1';
+    pinta('Conectar con Mis Tareas (pruebas)', [el('p', 'Te mando un enlace. Ábrelo en este mismo navegador.'), c, boton('Enviarme el enlace', 'si', function () {
+      SBC.auth.signInWithOtp({ email: c.value.trim(), options: { emailRedirectTo: location.origin + location.pathname + '?authorization_id=' + encodeURIComponent(id) } }).then(function (x) {
+        pinta(x.error ? 'No se ha podido enviar' : 'Mira tu correo', [el('p', x.error ? x.error.message : 'Pulsa el enlace que te acaba de llegar.')]); }); })]);
+    return;
+  }
+  if (!s) {
+    pinta('Conectar con Mis Tareas', [el('p', 'Entra primero con tu cuenta de Google.'), boton('Entrar con Google', 'si', function () {
+      SBC.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }); })]);
+    return;
+  }
+  return SBC.auth.oauth.getAuthorizationDetails(id).then(function (d) {
+    if (d.error) { fallo('La petición ha caducado o no es válida. Vuelve a empezar desde ChatGPT. (' + d.error.message + ')'); return; }
+    if (!d.data.client) { location.href = d.data.redirect_url || d.data.redirect_to; return; }   // ya estaba aprobada
+    var destino = d.data.redirect_uri || d.data.redirect_url || '', ul = document.createElement('ul');
+    ['Buscar y leer tus listas y tareas, con sus notas', 'Crear tareas y subtareas', 'Cambiar, mover y completar tareas'].forEach(function (t) { ul.append(el('li', t)); });
+    pinta('¿Conectar «' + d.data.client.name + '» con Mis Tareas?', [
+      el('p', 'Podrá:'), ul, el('p', 'No podrá borrar nada ni ver Cuentas, Diario, Hábitos ni tus otras apps.'),
+      el('p', 'Tu cuenta: ' + s.user.email, 'dato'), el('p', 'Volverás a: ' + destino, 'dato'),
+      el('p', 'Acepta solo si acabas de pulsar «Conectar» en ChatGPT.'),
+      boton('Permitir', 'si', function () { decide(true); }), boton('No permitir', '', function () { decide(false); })]);
+  });
+}).catch(function (e) { fallo(String(e && e.message || e)); });
+</script></body></html>
