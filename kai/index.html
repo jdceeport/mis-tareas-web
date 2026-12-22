@@ -48,7 +48,7 @@ SBC.auth.getSession().then(function (r) {
     if (d.error) { fallo('La petición ha caducado o no es válida. Vuelve a empezar desde ChatGPT. (' + d.error.message + ')'); return; }
     if (!d.data.client) { location.href = d.data.redirect_url || d.data.redirect_to; return; }   // ya estaba aprobada
     var destino = d.data.redirect_uri || d.data.redirect_url || '', ul = document.createElement('ul');
-    ['Buscar y leer tus listas y tareas, con sus notas', 'Crear tareas y subtareas', 'Cambiar, mover y completar tareas'].forEach(function (t) { ul.append(el('li', t)); });
+    ['Buscar y leer tus listas y tareas, con sus notas', 'Crear tareas y subtareas', 'Cambiar, mover y completar tareas', 'Ver la lista de la compra, añadir productos y marcarlos como comprados'].forEach(function (t) { ul.append(el('li', t)); });
     pinta('¿Conectar «' + d.data.client.name + '» con Mis Tareas?', [
       el('p', 'Podrá:'), ul, el('p', 'No podrá borrar nada ni ver Cuentas, Diario, Hábitos ni tus otras apps.'),
       el('p', 'Tu cuenta: ' + s.user.email, 'dato'), el('p', 'Volverás a: ' + destino, 'dato'),
