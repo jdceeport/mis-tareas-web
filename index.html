@@ -10674,7 +10674,7 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '58e2dc7f';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HAB_VER = '64fc17c9';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
 var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
@@ -10811,13 +10811,15 @@ window.addEventListener('message', function (e) {
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('habPanel').classList.contains('on')) habCierra(); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden && HABMT.lista) habCarga(); });
-/* ⚡ tiempo real: si Claude (u otro dispositivo) apunta una comida, las kcal de la franja cambian solas, como las tareas */
+/* ⚡ tiempo real: si Claude (u otro dispositivo) apunta una comida, marca un hábito o apunta el peso, la franja cambia sola, como las tareas */
 var HAB_RT = null, HAB_T = null, HAB_OK = false, HAB_YA = false;
 function habRecarga() { clearTimeout(HAB_T); HAB_T = setTimeout(function () { if (HABMT.cargando) { habRecarga(); return; } habCarga(true); }, 600); }
 function habEscucha() {
   if (HAB_RT || typeof SBC === 'undefined') return;
   try {
     HAB_RT = SBC.channel('habitos-franja').on('postgres_changes', { event: '*', schema: 'public', table: 'habitos_comidas' }, habRecarga)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'habitos_registros' }, habRecarga)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'habitos_peso' }, habRecarga)
       .subscribe(function (st) { if (st === 'SUBSCRIBED') { if (HAB_YA && !HAB_OK) habRecarga(); HAB_OK = HAB_YA = true; } else HAB_OK = false; });
   } catch (e) { console.error(e); }
 }
