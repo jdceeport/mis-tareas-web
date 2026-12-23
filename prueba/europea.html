@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F46E5">
+<title>Europea · Mis Tareas</title>
+<link rel="icon" href="icon.svg">
+<!-- 🏭 EUROPEA dentro de Mis Tareas (18/12/2026)
+     Personal, máquinas, equipos, compras y contactos de la empresa. Los datos están en el Supabase de la EMPRESA
+     (proyecto produccion-europea, tablas europea_*), no en el de Mis Tareas. Solo entra quien esté en europea_acceso.
+     La sesión es la misma que la de la web de Producción Europea (misma dirección jdceeport.github.io y misma clave 'pe-auth').
+     Se abre dentro de Mis Tareas (panel, como Hábitos) o suelta. Se copia tal cual a mis-tareas-web (lo hace nivel2/build.js). -->
+<style>
+:root{--bg:#F6F7FB;--card:#fff;--card2:#eceef2;--ink:#1E2230;--muted:#6B7385;--line:#E4E7EE;--accent:#4F46E5;--sel:#EEF0FF;--ok:#16a34a;--warn:#C2410C;--danger:#d32f2f;--shadow:0 1px 3px rgba(0,0,0,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{overflow-x:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.cab{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 12px 0}
+.cab1{display:flex;align-items:center;gap:10px;min-height:40px}
+.cab1 h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 11px;font-size:14px;white-space:nowrap}
+.bt.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.bt.peligro{color:var(--danger)}
+.bt:disabled{opacity:.5}
+.ico{width:36px;height:36px;border-radius:10px;font-size:18px;display:inline-flex;align-items:center;justify-content:center}
+.ico:hover,.bt:hover{background:var(--card2)}
+.bt.pri:hover{background:#4338CA}
+.pest{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:6px -12px 0;padding:0 8px}
+.pest::-webkit-scrollbar{display:none}
+.pest button{padding:8px 10px 9px;border-bottom:2.5px solid transparent;white-space:nowrap;color:var(--muted);font-weight:600;font-size:14px}
+.pest button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.pest small{font-weight:500;opacity:.8}
+body.arbol .pest{display:none}
+main{max-width:900px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bottom) + 40px)}
+.barra{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.barra input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--card)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 11px;font-size:13px;color:var(--muted)}
+.chip.on{background:var(--sel);border-color:#C7D2FE;color:var(--accent);font-weight:600}
+.lista{display:flex;flex-direction:column;gap:6px}
+.fila{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;text-align:left;width:100%;box-shadow:var(--shadow)}
+.fila:hover{border-color:#C7D2FE}
+.fila .tx{flex:1;min-width:0}
+.fila b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fila .sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fila img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:var(--card2)}
+.et{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:4px;white-space:nowrap;vertical-align:1px;background:var(--card2);color:var(--muted)}
+.et.ok{background:#DCFCE7;color:#166534}.et.baja{background:#FEE2E2;color:#991B1B}.et.temp{background:#FFEDD5;color:#9A3412}.et.av{background:#FEF3C7;color:#92400E}.et.az{background:var(--sel);color:var(--accent)}
+.vacio{color:var(--muted);text-align:center;padding:30px 10px}
+.cuenta{color:var(--muted);font-size:12.5px;margin:2px 2px 8px}
+.tarj{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.tarj h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tarj h2 span{flex:1 1 auto;min-width:150px}
+.campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
+.campo label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.campo input,.campo select,.campo textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:#fff}
+.campo textarea{min-height:70px;resize:vertical}
+.campo.ancho{grid-column:1/-1}
+.campo .ver{min-height:20px;white-space:pre-wrap;word-break:break-word;font-size:14px}
+.campo .ver.vac{color:var(--dim,#c3c7ce)}
+.sublista{display:flex;flex-direction:column;gap:6px}
+.subf{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:flex-start}
+.subf .tx{flex:1;min-width:0;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.subf .tx small{color:var(--muted)}
+.subf.hecha .tx{color:var(--muted);text-decoration:line-through}
+.subf input[type=checkbox]{width:18px;height:18px;margin-top:1px;accent-color:var(--accent)}
+.mini{font-size:12.5px;color:var(--muted);padding:2px 6px;border-radius:7px}
+.mini:hover{background:var(--card2)}
+.pie{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.capa{position:fixed;inset:0;background:rgba(15,18,30,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:700px){.capa{align-items:center}}
+.dlg{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px)}
+@media (min-width:700px){.dlg{border-radius:16px}}
+.dlg h3{margin:0 0 10px;font-size:16px}
+.aviso{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:#1E2230;color:#fff;padding:9px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.entrar{max-width:420px;margin:60px auto;text-align:center;padding:0 20px}
+.entrar p{color:var(--muted)}
+.resumen{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.resumen button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;box-shadow:var(--shadow)}
+.resumen b{display:block;font-size:22px}
+.resumen span{font-size:12.5px;color:var(--muted)}
+.fotos{display:flex;gap:6px;flex-wrap:wrap}
+.fotos img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+@media (max-width:520px){.campos{grid-template-columns:1fr}.cab1 h1{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="cab">
+  <div class="cab1">
+    <button class="ico" id="atras" title="Atrás" style="display:none">‹</button>
+    <h1 id="titulo">🏭 Europea</h1>
+    <button class="bt pri" id="nuevo" style="display:none">＋ Nuevo</button>
+    <button class="ico" id="cerrar" title="Cerrar (Esc)">✕</button>
+  </div>
+  <nav class="pest" id="pest"></nav>
+</div>
+<main id="main"><div class="vacio">Cargando…</div></main>
+<script src="supabase.js"></script>
+<script>
+'use strict';
+/* ---------- Conexión con el Supabase de la empresa ---------- */
+const EU_URL = 'https://uzysczflikxipirafpbp.supabase.co';
+const EU_KEY = 'sb_publishable_Pnjw_fbcnIa_P_ei-MYExA_bHTmThcO';   // clave pública: los datos los protege Supabase (solo europea_acceso)
+const SB = supabase.createClient(EU_URL, EU_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'pe-auth' } });
+const DENTRO = window.parent !== window;
+const ARBOL = DENTRO && new URLSearchParams(location.search).get('arbol') === '1';   // abierto desde una rama del árbol de Mis Tareas: sin pestañas
+if (ARBOL) document.body.classList.add('arbol');
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const ahora = () => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()); const g = t => (p.find(x => x.type === t) || {}).value; return g('year') + '-' + g('month') + '-' + g('day') + ' ' + g('hour').replace('24', '00') + ':' + g('minute'); };
+const fec = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/); return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] && m[4].trim() && m[4].trim() !== '00:00' ? ' ' + m[4].trim() : '') : (s || ''); };
+const nuevoId = p => p + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function aviso(t, ms) { const d = document.createElement('div'); d.className = 'aviso'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 2600); }
+function avisaMT(tipo, extra) { if (DENTRO) try { parent.postMessage(Object.assign({ eu: tipo || 'cambio' }, extra || {}), location.origin); } catch (e) {} }
+// cuántos hay en cada rama (lo que se ve al entrar: personal trabajando, compras pendientes…) para el árbol de Mis Tareas
+function cuentasMT() { const n = {}; ORDEN.forEach(s => { const f = (FILTROS[s] || [['todos']])[0][0]; n[s] = (D[s] || []).filter(x => pasaFiltro(s, x, f)).length; }); avisaMT('cuentas', { n: n, sec: UI.sec }); }
+
+/* ---------- Qué hay en cada pestaña ---------- */
+const OPC = {
+  departamento: ['Oficina', 'Diseño', 'Producción', 'Taller', 'Montaje', 'Almacén', 'Limpieza'],
+  acceso: ['', 'Alta', 'Desactivado'],
+  situacion: ['', 'Baja definitiva', 'No incorporado'],
+  motivo_baja: ['', 'Baja voluntaria', 'Despido', 'Fin de contrato', 'Otro'],
+  tipo_aus: ['Baja médica', 'Accidente laboral', 'Permiso', 'Vacaciones', 'Otro'],
+  hist: ['Nota', 'Alta', 'Baja temporal', 'Reincorporación', 'Baja definitiva', 'Marcajes'],
+  est_maq: ['En uso', 'Averiada', 'En reparación', 'Parada', 'Baja'],
+  est_eq: ['En uso', 'En reparación', 'Almacenado', 'Baja'],
+  tipo_eq: ['Sobremesa', 'Portátil', 'Servidor', 'NAS', 'Router', 'Switch', 'Impresora', 'Móvil', 'Tablet', 'Otro'],
+  tipo_int: ['Avería', 'Mantenimiento', 'Revisión', 'Mejora', 'Otro'],
+  est_int: ['Abierta', 'En curso', 'Esperando', 'Cerrada'],
+  est_compra: ['En estudio', 'Pedido', 'Recibido', 'Devuelto', 'Cancelado'],
+  cat_compra: ['', 'Informática', 'Herramientas', 'Limpieza', 'Consumibles', 'Máquinas', 'Otro'],
+  tipo_con: ['Servicio técnico', 'Proveedor', 'Marcajes', 'Asesoría', 'Otro'],
+  unidad: ['días', 'semanas', 'meses', 'horas']
+};
+const F = (k, l, o) => Object.assign({ k, l }, o || {});
+const SEC = {
+  personal: {
+    tabla: 'europea_empleados', ico: '👷', nom: 'Personal', uno: 'Persona', pref: 'E', ent: 'empleado',
+    campos: [F('nombre', 'Nombre', { req: 1 }), F('documento', 'DNI / NIE'), F('departamento', 'Departamento', { lista: OPC.departamento }), F('puesto', 'Puesto'),
+      F('telefono', 'Teléfono'), F('telefono_whatsapp', 'WhatsApp'), F('email', 'Correo'), F('situacion', 'Situación', { sel: OPC.situacion }),
+      F('acc_presencial', 'Terminal presencial', { sel: OPC.acceso }), F('acc_tarjeta', 'Tarjeta'), F('acc_automaticos', 'Marcajes automáticos', { sel: OPC.acceso }), F('acc_exterior', 'App del exterior', { sel: OPC.acceso }),
+      F('pendiente_ajustes', 'Ajustes de marcajes pendientes', { sel: ['', 'Sí'] }), F('clickup', 'ClickUp', { url: 1 }),
+      F('notas', 'Notas', { area: 1 }), F('revisar', 'Por revisar', { area: 1 })]
+  },
+  maquinas: {
+    tabla: 'europea_maquinas', ico: '⚙️', nom: 'Máquinas', uno: 'Máquina', pref: 'M', ent: 'maquina',
+    campos: [F('nombre', 'Nombre', { req: 1 }), F('tipo', 'Tipo'), F('marca', 'Marca'), F('modelo', 'Modelo'), F('nserie', 'Nº de serie / matrícula'), F('anio', 'Año'),
+      F('ubicacion', 'Ubicación'), F('estado', 'Estado', { sel: OPC.est_maq }), F('contacto_id', 'Servicio técnico', { ref: 'contactos' }), F('equipo_id', 'Ordenador que la maneja', { ref: 'equipos' }),
+      F('software', 'Software'), F('notas', 'Notas', { area: 1 })]
+  },
+  equipos: {
+    tabla: 'europea_equipos', ico: '💻', nom: 'Equipos', uno: 'Equipo', pref: 'Q', ent: 'equipo',
+    campos: [F('nombre_red', 'Nombre', { req: 1 }), F('ref', 'Referencia'), F('tipo', 'Tipo', { sel: OPC.tipo_eq }), F('estado', 'Estado', { sel: OPC.est_eq }),
+      F('empleado_id', 'Lo usa', { ref: 'personal' }), F('usuario', 'Usuario de Windows'), F('ubicacion', 'Ubicación'), F('ip', 'IP'), F('mac', 'MAC'), F('conexion', 'Conexión', { lista: ['Cable', 'WiFi'] }),
+      F('dns', 'DNS'), F('puerto_switch', 'Puerto del switch'), F('marca', 'Marca'), F('modelo', 'Modelo'), F('nserie', 'Nº de serie'),
+      F('cpu', 'Procesador'), F('ram', 'RAM'), F('disco', 'Disco'), F('gpu', 'Gráfica'), F('placa', 'Placa base'), F('fuente', 'Fuente'), F('monitor', 'Monitor'), F('otros_componentes', 'Otros componentes'),
+      F('so', 'Sistema'), F('licencia_so', 'Licencia del sistema'), F('unidades_red', 'Unidades de red'), F('acceso_remoto', 'Acceso remoto'),
+      F('fecha_compra', 'Fecha de compra', { fecha: 1 }), F('proveedor', 'Proveedor'), F('contacto_id', 'Servicio técnico', { ref: 'contactos' }), F('precio', 'Precio'), F('garantia', 'Garantía hasta', { fecha: 1 }),
+      F('notas', 'Notas', { area: 1 })]
+  },
+  compras: {
+    tabla: 'europea_compras', ico: '🛒', nom: 'Compras', uno: 'Compra', pref: 'C', ent: 'compra',
+    campos: [F('concepto', 'Qué es', { req: 1, area: 1 }), F('estado', 'Estado', { sel: OPC.est_compra }), F('fecha', 'Fecha', { fecha: 1 }), F('tienda', 'Tienda'), F('importe', 'Importe'),
+      F('cantidad', 'Cantidad'), F('categoria', 'Categoría', { lista: OPC.cat_compra }), F('numero', 'Nº de pedido'), F('fecha_entrega', 'Entrega', { fecha: 1 }), F('garantia', 'Garantía hasta', { fecha: 1 }),
+      F('contacto_id', 'Proveedor', { ref: 'contactos' }), F('url', 'Enlace del producto', { url: 1 }), F('clickup', 'ClickUp', { url: 1 }), F('notas', 'Notas', { area: 1 })]
+  },
+  contactos: {
+    tabla: 'europea_contactos', ico: '📇', nom: 'Contactos', uno: 'Contacto', pref: 'K', ent: 'contacto',
+    campos: [F('nombre', 'Empresa / nombre', { req: 1 }), F('tipo', 'Tipo', { lista: OPC.tipo_con }), F('persona', 'Persona de contacto'), F('telefono', 'Teléfono'), F('email', 'Correo'), F('web', 'Web', { url: 1 }), F('notas', 'Notas', { area: 1 })]
+  }
+};
+const ORDEN = ['personal', 'maquinas', 'equipos', 'compras', 'contactos'];
+const D = {};   // datos: D.personal, D.periodos…
+const UI = { sec: 'personal', id: '', q: '', filtro: {}, cargado: false };
+
+/* ---------- Carga ---------- */
+async function todas(tabla, orden) {
+  let out = [], desde = 0;
+  for (;;) {
+    let q = SB.from(tabla).select('*').range(desde, desde + 999);
+    if (orden) q = q.order(orden);
+    const r = await q; if (r.error) throw r.error;
+    out = out.concat(r.data || []); if (!r.data || r.data.length < 1000) return out; desde += 1000;
+  }
+}
+async function carga() {
+  const t = ['europea_empleados', 'europea_periodos', 'europea_ausencias', 'europea_historial', 'europea_tareas', 'europea_maquinas', 'europea_planes',
+    'europea_intervenciones', 'europea_compras', 'europea_equipos', 'europea_programas', 'europea_contactos', 'europea_adjuntos'];
+  const r = await Promise.all(t.map(x => todas(x)));
+  [D.personal, D.periodos, D.ausencias, D.historial, D.tareas, D.maquinas, D.planes, D.intervenciones, D.compras, D.equipos, D.programas, D.contactos, D.adjuntos] = r;
+  UI.cargado = true;
+}
+const porId = (sec, id) => (D[sec] || []).find(x => x.id === id);
+const nomRef = (sec, id) => { const x = porId(sec, id); return x ? (x.nombre || x.nombre_red || x.concepto || id) : (id || ''); };
+
+/* ---------- Guardar (todo pasa por aquí) ---------- */
+async function guarda(tabla, sec, fila) {
+  const lista = D[sec]; const i = lista.findIndex(x => x.id === fila.id);
+  const r = i >= 0 ? await SB.from(tabla).update(fila).eq('id', fila.id).select() : await SB.from(tabla).insert(fila).select();
+  if (r.error) throw r.error;
+  const nueva = (r.data && r.data[0]) || fila;
+  if (i >= 0) lista[i] = nueva; else lista.push(nueva);
+  cuentasMT(); return nueva;
+}
+async function borra(tabla, sec, id) {
+  const r = await SB.from(tabla).delete().eq('id', id); if (r.error) throw r.error;
+  D[sec] = D[sec].filter(x => x.id !== id); cuentasMT();
+}
+const TABLA = { periodos: 'europea_periodos', ausencias: 'europea_ausencias', historial: 'europea_historial', tareas: 'europea_tareas', planes: 'europea_planes', intervenciones: 'europea_intervenciones', programas: 'europea_programas', adjuntos: 'europea_adjuntos' };
+ORDEN.forEach(s => TABLA[s] = SEC[s].tabla);
+async function apunta(ent, entId, tipo, detalle) { return guarda(TABLA.historial, 'historial', { id: nuevoId('H'), entidad: ent, entidad_id: entId, fecha: ahora(), tipo, detalle }); }
+async function tareasDe(entId, textos) { for (const tx of textos) await guarda(TABLA.tareas, 'tareas', { id: nuevoId('T'), entidad: 'empleado', entidad_id: entId, texto: tx, hecha: null, creada: ahora() }); }
+const T_ALTA = ['Dar de alta en el terminal presencial (Systempin)', 'Hacer las etiquetas', 'Asignar y probar la tarjeta', 'Entregarle la tarjeta y explicarle cómo funciona', 'Dar de alta en los marcajes automáticos'];
+const T_BAJA = ['Ajustar los marcajes hasta el último día', 'Desactivar en los marcajes automáticos', 'Dar de baja en el terminal presencial', 'Desactivar la app de marcajes del exterior', 'Recoger la tarjeta'];
+const T_AUS = ['Desactivar en los marcajes automáticos', 'Ajustar los marcajes de los días de baja'];
+
+/* ---------- Estado de cada persona ---------- */
+function estadoEmp(e) {
+  const h = hoy();
+  const ps = D.periodos.filter(p => p.empleado_id === e.id).sort((a, b) => String(a.alta || '').localeCompare(String(b.alta || '')));
+  const ult = ps[ps.length - 1];
+  const ausAb = D.ausencias.filter(a => a.empleado_id === e.id && a.inicio && a.inicio <= h && (!a.fin || a.fin >= h));
+  let est = 'activo';
+  if (e.situacion === 'No incorporado') est = 'noinc';
+  else if (e.situacion === 'Baja definitiva' || (ult && ult.baja && ult.baja < h)) est = 'fuera';
+  else if (!ult) est = 'sinfecha';
+  else if (ult.alta && ult.alta > h) est = 'futuro';
+  if (est === 'activo' && ausAb.length) est = 'deBaja';
+  return { est, ult, ausAb, ps };
+}
+const ETQ = { activo: ['ok', 'Activo'], deBaja: ['temp', 'De baja'], fuera: ['baja', 'Ya no está'], noinc: ['baja', 'No incorporado'], sinfecha: ['av', 'Sin fechas'], futuro: ['az', 'Empieza pronto'] };
+
+/* ---------- Pintar ---------- */
+function pintaPest() {
+  $('pest').innerHTML = ORDEN.map(s => '<button data-s="' + s + '" class="' + (UI.sec === s ? 'on' : '') + '">' + SEC[s].ico + ' ' + SEC[s].nom + ' <small>' + (D[s] ? D[s].length : '') + '</small></button>').join('');
+  $('pest').querySelectorAll('button').forEach(b => b.onclick = () => ir(b.dataset.s, ''));
+}
+function ir(sec, id) { if (sec !== UI.sec) setTimeout(cuentasMT, 0); UI.sec = sec; UI.id = id || ''; if (!id) UI.q = UI.q && UI.qSec === sec ? UI.q : ''; UI.qSec = sec; pinta(); window.scrollTo(0, 0); }
+function pinta() {
+  pintaPest();
+  $('atras').style.display = UI.id ? '' : 'none';
+  $('nuevo').style.display = UI.id ? 'none' : '';
+  $('nuevo').textContent = '＋ ' + SEC[UI.sec].uno;
+  $('titulo').textContent = UI.id ? (UI.id === 'nuevo' ? 'Nuevo: ' + SEC[UI.sec].uno.toLowerCase() : tituloDe(UI.sec, porId(UI.sec, UI.id) || {})) : ARBOL ? SEC[UI.sec].ico + ' ' + SEC[UI.sec].nom : '🏭 Europea';
+  if (UI.id) return pintaFicha();
+  pintaLista();
+}
+function tituloDe(sec, x) { return sec === 'equipos' ? (x.nombre_red || x.ref || 'Equipo') : sec === 'compras' ? (x.concepto || 'Compra') : (x.nombre || SEC[sec].uno); }
+const FILTROS = {
+  personal: [['activos', 'Trabajando'], ['deBaja', 'De baja ahora'], ['revisar', 'Por revisar'], ['tareas', 'Con cosas pendientes'], ['fuera', 'Ya no están'], ['todos', 'Todos']],
+  maquinas: [['todos', 'Todas'], ['abiertas', 'Con averías abiertas']],
+  equipos: [['todos', 'Todos'], ['Sobremesa', 'Sobremesa'], ['Portátil', 'Portátiles'], ['red', 'Red y servidores'], ['abiertas', 'Con averías abiertas']],
+  compras: [['activas', 'Pendientes'], ['En estudio', 'En estudio'], ['Pedido', 'Pedidas'], ['Recibido', 'Recibidas'], ['todos', 'Todas']],
+  contactos: [['todos', 'Todos']]
+};
+function abiertasDe(ent, id) { return D.intervenciones.filter(i => i.entidad === ent && i.entidad_id === id && i.estado !== 'Cerrada'); }
+function pendientesDe(id) { return D.tareas.filter(t => t.entidad === 'empleado' && t.entidad_id === id && t.hecha !== 'Sí'); }
+function pasaFiltro(sec, x, f) {
+  if (f === 'todos') return true;
+  if (sec === 'personal') {
+    const e = estadoEmp(x).est;
+    if (f === 'activos') return e === 'activo' || e === 'deBaja' || e === 'futuro' || e === 'sinfecha';
+    if (f === 'deBaja') return e === 'deBaja';
+    if (f === 'fuera') return e === 'fuera' || e === 'noinc';
+    if (f === 'revisar') return !!String(x.revisar || '').trim();
+    if (f === 'tareas') return pendientesDe(x.id).length > 0 || x.pendiente_ajustes === 'Sí';
+  }
+  if (f === 'abiertas') return abiertasDe(SEC[sec].ent, x.id).length > 0;
+  if (sec === 'equipos') return f === 'red' ? /servidor|nas|router|switch|otro/i.test(x.tipo || '') : x.tipo === f;
+  if (sec === 'compras') return f === 'activas' ? (x.estado === 'En estudio' || x.estado === 'Pedido') : x.estado === f;
+  return true;
+}
+function textoBusca(sec, x) {
+  const extra = sec === 'personal' ? D.historial.filter(h => h.entidad_id === x.id).map(h => h.detalle).join(' ') : '';
+  return norm(Object.values(x).join(' ') + ' ' + extra);
+}
+function pintaLista() {
+  const sec = UI.sec, S = SEC[sec];
+  const fs = FILTROS[sec]; const f = UI.filtro[sec] || fs[0][0];
+  const q = norm(UI.q).split(/\s+/).filter(Boolean);
+  let l = D[sec].filter(x => pasaFiltro(sec, x, f) && (!q.length || (t => q.every(w => t.includes(w)))(textoBusca(sec, x))));
+  if (sec === 'personal') l.sort((a, b) => norm(a.nombre).localeCompare(norm(b.nombre)));
+  else if (sec === 'compras') l.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+  else if (sec === 'equipos') l.sort((a, b) => String(a.tipo || '').localeCompare(String(b.tipo || '')) || norm(a.nombre_red).localeCompare(norm(b.nombre_red)));
+  else l.sort((a, b) => norm(tituloDe(sec, a)).localeCompare(norm(tituloDe(sec, b))));
+  let h = '';
+  if (sec === 'personal' && !UI.q) h += resumenPersonal();
+  h += '<div class="barra"><input id="q" type="search" placeholder="Buscar en ' + S.nom.toLowerCase() + '…" value="' + esc(UI.q) + '" autocomplete="off"></div>';
+  if (fs.length > 1) h += '<div class="chips">' + fs.map(([k, t]) => '<button class="chip' + (k === f ? ' on' : '') + '" data-f="' + k + '">' + t + '</button>').join('') + '</div>';
+  h += '<div class="cuenta">' + l.length + ' de ' + D[sec].length + '</div>';
+  h += l.length ? '<div class="lista">' + l.map(x => filaHtml(sec, x)).join('') + '</div>' : '<div class="vacio">No hay nada que coincida.</div>';
+  $('main').innerHTML = h;
+  const qi = $('q'); qi.oninput = () => { UI.q = qi.value; const p = qi.selectionStart; pintaLista(); const n = $('q'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} };
+  $('main').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { UI.filtro[sec] = b.dataset.f; pintaLista(); });
+  $('main').querySelectorAll('[data-id]').forEach(b => b.onclick = () => ir(sec, b.dataset.id));
+  $('main').querySelectorAll('[data-res]').forEach(b => b.onclick = () => { UI.filtro.personal = b.dataset.res; pintaLista(); });
+}
+function resumenPersonal() {
+  const est = D.personal.map(e => estadoEmp(e).est);
+  const n = k => est.filter(x => x === k).length;
+  const pend = D.personal.filter(e => pendientesDe(e.id).length).length;
+  const rev = D.personal.filter(e => String(e.revisar || '').trim()).length;
+  return '<div class="resumen">' +
+    '<button data-res="activos"><b>' + (n('activo') + n('deBaja') + n('futuro') + n('sinfecha')) + '</b><span>trabajando</span></button>' +
+    '<button data-res="deBaja"><b style="color:var(--warn)">' + n('deBaja') + '</b><span>de baja ahora</span></button>' +
+    '<button data-res="tareas"><b>' + pend + '</b><span>con cosas pendientes</span></button>' +
+    '<button data-res="revisar"><b>' + rev + '</b><span>por revisar</span></button></div>';
+}
+function filaHtml(sec, x) {
+  let tit = tituloDe(sec, x), sub = '', et = '', img = '';
+  if (sec === 'personal') {
+    const s = estadoEmp(x), e = ETQ[s.est];
+    et = '<span class="et ' + e[0] + '">' + e[1] + '</span>';
+    const p = pendientesDe(x.id).length; if (p) et += '<span class="et av">' + p + ' pendiente' + (p > 1 ? 's' : '') + '</span>';
+    sub = [x.departamento, x.puesto].filter(Boolean).join(' · ');
+    if (s.est === 'deBaja') sub = '🤕 ' + (s.ausAb[0].tipo || 'Baja') + ' desde el ' + fec(s.ausAb[0].inicio) + (sub ? ' · ' + sub : '');
+    else if (s.ult && s.ult.alta && s.est !== 'fuera') sub += (sub ? ' · ' : '') + 'desde ' + fec(s.ult.alta);
+    else if (s.est === 'fuera' && s.ult && s.ult.baja) sub += (sub ? ' · ' : '') + 'hasta ' + fec(s.ult.baja);
+  } else if (sec === 'maquinas') {
+    sub = [x.marca, x.modelo, x.ubicacion].filter(Boolean).join(' · ');
+    et = x.estado ? '<span class="et ' + (/averiada|reparaci/i.test(x.estado) ? 'baja' : 'ok') + '">' + esc(x.estado) + '</span>' : '';
+    const a = abiertasDe('maquina', x.id).length; if (a) et += '<span class="et av">' + a + ' abierta' + (a > 1 ? 's' : '') + '</span>';
+  } else if (sec === 'equipos') {
+    sub = [x.tipo, x.ref, x.ip, x.empleado_id ? nomRef('personal', x.empleado_id) : x.usuario].filter(Boolean).join(' · ');
+    if (x.estado && x.estado !== 'En uso') et = '<span class="et temp">' + esc(x.estado) + '</span>';
+    const a = abiertasDe('equipo', x.id).length; if (a) et += '<span class="et av">' + a + ' abierta' + (a > 1 ? 's' : '') + '</span>';
+  } else if (sec === 'compras') {
+    sub = [fec(x.fecha), x.tienda, x.importe ? x.importe + ' €' : '', x.categoria].filter(Boolean).join(' · ');
+    et = x.estado ? '<span class="et ' + ({ Recibido: 'ok', Pedido: 'az', 'En estudio': 'av', Devuelto: 'baja', Cancelado: 'baja' }[x.estado] || '') + '">' + esc(x.estado) + '</span>' : '';
+    if (x.imagen) img = '<img src="' + esc(x.imagen) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">';
+  } else if (sec === 'contactos') {
+    sub = [x.tipo, x.persona, x.telefono, x.email].filter(Boolean).join(' · ');
+  }
+  return '<button class="fila" data-id="' + esc(x.id) + '">' + img + '<span class="tx"><b>' + esc(tit) + et + '</b><span class="sub">' + esc(sub) + '</span></span><span style="color:var(--muted)">›</span></button>';
+}
+
+/* ---------- Ficha ---------- */
+function campoHtml(c, v, edita) {
+  const cls = 'campo' + (c.area ? ' ancho' : '');
+  if (!edita) {
+    let t = v || '';
+    if (c.ref) t = v ? nomRef(c.ref, v) : '';
+    if (c.fecha) t = fec(v);
+    const html = !t ? '—' : c.url && /^https?:\/\//.test(t) ? '<a href="' + esc(t) + '" target="_blank" rel="noopener">' + esc(t.length > 60 ? t.slice(0, 57) + '…' : t) + '</a>' :
+      c.k === 'telefono' || c.k === 'telefono_whatsapp' ? '<a href="tel:' + esc(t.replace(/\s/g, '')) + '">' + esc(t) + '</a>' : c.k === 'email' ? '<a href="mailto:' + esc(t) + '">' + esc(t) + '</a>' : linkifica(t);
+    return '<div class="' + cls + '"><label>' + esc(c.l) + '</label><div class="ver' + (t ? '' : ' vac') + '">' + html + '</div></div>';
+  }
+  let inp;
+  const val = esc(v || '');
+  if (c.area) inp = '<textarea data-k="' + c.k + '" rows="' + (c.k === 'notas' ? 5 : 2) + '">' + val + '</textarea>';
+  else if (c.sel) inp = '<select data-k="' + c.k + '">' + c.sel.concat(v && c.sel.indexOf(v) < 0 ? [v] : []).map(o => '<option' + (o === (v || '') ? ' selected' : '') + ' value="' + esc(o) + '">' + esc(o || '—') + '</option>').join('') + '</select>';
+  else if (c.ref) inp = '<select data-k="' + c.k + '"><option value="">—</option>' + D[c.ref].slice().sort((a, b) => norm(tituloDe(c.ref, a)).localeCompare(norm(tituloDe(c.ref, b)))).map(o => '<option value="' + esc(o.id) + '"' + (o.id === v ? ' selected' : '') + '>' + esc(tituloDe(c.ref, o)) + '</option>').join('') + '</select>';
+  else if (c.fecha) inp = '<input type="date" data-k="' + c.k + '" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '') + '">';
+  else inp = '<input data-k="' + c.k + '" value="' + val + '"' + (c.lista ? ' list="dl_' + c.k + '"' : '') + '>' + (c.lista ? '<datalist id="dl_' + c.k + '">' + c.lista.map(o => '<option value="' + esc(o) + '">').join('') + '</datalist>' : '');
+  return '<div class="' + cls + '"><label>' + esc(c.l) + (c.req ? ' *' : '') + '</label>' + inp + '</div>';
+}
+function linkifica(t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => '<a href="' + u + '" target="_blank" rel="noopener">' + (u.length > 60 ? u.slice(0, 57) + '…' : u) + '</a>'); }
+function leeCampos(root) { const o = {}; root.querySelectorAll('[data-k]').forEach(e => { o[e.dataset.k] = e.value.trim() === '' ? null : e.value.trim(); }); return o; }
+
+function pintaFicha() {
+  const sec = UI.sec, S = SEC[sec];
+  const nuevo = UI.id === 'nuevo';
+  const x = nuevo ? {} : porId(sec, UI.id);
+  if (!x) { ir(sec, ''); return; }
+  const edita = nuevo || UI.editando === UI.id;
+  let h = '<div class="tarj" id="fic"><h2><span>' + S.ico + ' Datos</span>' + (edita ? '' : '<button class="bt" id="editar">✏️ Editar</button>') + '</h2>';
+  if (sec === 'personal' && !nuevo) { const s = estadoEmp(x), e = ETQ[s.est]; h += '<div style="margin:-2px 0 10px"><span class="et ' + e[0] + '" style="margin:0">' + e[1] + '</span>' + (s.est === 'deBaja' ? ' <span class="sub" style="color:var(--muted);font-size:13px">' + esc(s.ausAb[0].tipo) + ' desde el ' + fec(s.ausAb[0].inicio) + (s.ausAb[0].motivo ? ': ' + esc(s.ausAb[0].motivo) : '') + '</span>' : '') + '</div>'; }
+  if (sec === 'compras' && !edita) { const fs = String(x.captura || x.imagen || '').split(/\s+/).filter(u => /^https?:/.test(u)); if (fs.length) h += '<div class="fotos" style="margin-bottom:10px">' + fs.map(u => '<a href="' + esc(u.replace(/=w\d+$/, '=w1600')) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>').join('') + '</div>'; }
+  h += '<div class="campos">' + S.campos.map(c => campoHtml(c, x[c.k], edita)).join('') + '</div>';
+  if (sec === 'personal' && nuevo) h += '<div class="campos" style="margin-top:8px">' + campoHtml(F('_alta', 'Empieza a trabajar el', { fecha: 1 }), hoy(), true) + '</div>';
+  if (edita) h += '<div class="pie"><button class="bt pri" id="guardar">💾 Guardar</button><button class="bt" id="cancelar">Cancelar</button>' + (nuevo ? '' : '<span style="flex:1"></span><button class="bt peligro" id="borrar">🗑️ Borrar</button>') + '</div>';
+  h += '</div>';
+  if (!nuevo) h += hijosHtml(sec, x);
+  $('main').innerHTML = h;
+  if ($('editar')) $('editar').onclick = () => { UI.editando = UI.id; pintaFicha(); };
+  if ($('cancelar')) $('cancelar').onclick = () => { UI.editando = ''; if (nuevo) ir(sec, ''); else pintaFicha(); };
+  if ($('guardar')) $('guardar').onclick = () => guardaFicha(sec, x, nuevo);
+  if ($('borrar')) $('borrar').onclick = () => confirma('¿Borrar «' + tituloDe(sec, x) + '»? Se borra solo la ficha (no su historial).', async () => { await borra(S.tabla, sec, x.id); aviso('🗑️ Borrado'); ir(sec, ''); });
+  enganchaHijos(sec, x);
+  if (edita) { const p = $('fic').querySelector('[data-k]'); if (p && nuevo) p.focus(); }
+}
+async function guardaFicha(sec, x, nuevo) {
+  const S = SEC[sec]; const o = leeCampos($('fic'));
+  const alta = o._alta; delete o._alta;
+  const falta = S.campos.find(c => c.req && !o[c.k]); if (falta) { aviso('Falta «' + falta.l + '»'); return; }
+  o.id = nuevo ? nuevoId(S.pref) : x.id;
+  if (sec === 'personal' || sec === 'maquinas' || sec === 'equipos') o.actualizado = ahora();
+  try {
+    $('guardar').disabled = true;
+    await guarda(S.tabla, sec, o);
+    if (nuevo && sec === 'personal') {
+      await guarda(TABLA.periodos, 'periodos', { id: nuevoId('P'), empleado_id: o.id, alta: alta || hoy() });
+      await apunta('empleado', o.id, 'Alta', 'Comienza a trabajar el ' + fec(alta || hoy()) + (o.puesto ? ' como ' + o.puesto : ''));
+      await tareasDe(o.id, T_ALTA);
+    }
+    UI.editando = ''; aviso('✓ Guardado'); ir(sec, o.id);
+  } catch (e) { aviso('⚠️ No se ha podido guardar: ' + (e.message || e), 5000); if ($('guardar')) $('guardar').disabled = false; }
+}
+
+/* ---------- Lo que cuelga de cada ficha ---------- */
+function hijosHtml(sec, x) {
+  let h = '';
+  if (sec === 'personal') {
+    const pend = D.tareas.filter(t => t.entidad === 'empleado' && t.entidad_id === x.id).sort((a, b) => (a.hecha === 'Sí') - (b.hecha === 'Sí') || String(a.creada || '').localeCompare(String(b.creada || '')));
+    h += bloque('tareas', '✅ Pendientes', pend.map(t => '<div class="subf' + (t.hecha === 'Sí' ? ' hecha' : '') + '"><input type="checkbox" data-tarea="' + esc(t.id) + '"' + (t.hecha === 'Sí' ? ' checked' : '') + '><span class="tx">' + esc(t.texto) + (t.hecha === 'Sí' && t.fecha_hecha ? ' <small>· ' + fec(t.fecha_hecha) + '</small>' : '') + '</span><button class="mini" data-borra="tareas" data-hid="' + esc(t.id) + '">✕</button></div>').join(''), '＋ Añadir pendiente', pend.length ? '' : 'Nada pendiente.');
+    const ps = D.periodos.filter(p => p.empleado_id === x.id).sort((a, b) => String(b.alta || '').localeCompare(String(a.alta || '')));
+    h += bloque('periodos', '📅 Altas y bajas en la empresa', ps.map(p => fila2('periodos', p, '<b>' + (p.alta ? 'Desde el ' + fec(p.alta) : 'Sin fecha de alta') + '</b>' + (p.baja ? ' hasta el ' + fec(p.baja) : ' · sigue') + (p.motivo_baja ? ' · ' + esc(p.motivo_baja) : '') + (p.jornada ? ' · ' + esc(p.jornada) : '') + (p.notas ? '<br><small>' + esc(p.notas) + '</small>' : ''))).join(''), '＋ Nueva alta', '', ps.some(p => !p.baja) ? '<button class="bt" data-accion="bajaDef">🚪 Dar de baja definitiva</button>' : '');
+    const as = D.ausencias.filter(a => a.empleado_id === x.id).sort((a, b) => String(b.inicio || '').localeCompare(String(a.inicio || '')));
+    h += bloque('ausencias', '🤕 Bajas médicas y ausencias', as.map(a => fila2('ausencias', a, '<b>' + esc(a.tipo || 'Ausencia') + '</b> · ' + fec(a.inicio) + (a.fin ? ' → ' + fec(a.fin) : ' → <span style="color:var(--warn);font-weight:600">sigue</span>') + (a.motivo ? '<br>' + esc(a.motivo) : '') + (a.notas ? '<br><small>' + esc(a.notas) + '</small>' : '') + (a.enlace ? ' <a href="' + esc(a.enlace) + '" target="_blank" rel="noopener">🔗</a>' : '') + adjDe('ausencia', a.id))).join(''), '＋ Nueva baja o ausencia');
+    const hs = D.historial.filter(i => i.entidad === 'empleado' && i.entidad_id === x.id).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+    h += bloque('historial', '🕓 Historial', hs.map(i => fila2('historial', i, '<small>' + fec(i.fecha) + ' · ' + esc(i.tipo || '') + '</small><br>' + linkifica(i.detalle || '') + (i.enlace ? ' <a href="' + esc(i.enlace) + '" target="_blank" rel="noopener">🔗</a>' : ''))).join(''), '＋ Apuntar algo', hs.length ? '' : 'Sin historial.');
+    h += adjBloque('empleado', x.id);
+    const eqs = D.equipos.filter(q => q.empleado_id === x.id);
+    if (eqs.length) h += '<div class="tarj"><h2><span>💻 Equipos que usa</span></h2><div class="sublista">' + eqs.map(q => '<button class="fila" data-ir="equipos" data-irid="' + esc(q.id) + '"><span class="tx"><b>' + esc(q.nombre_red || q.ref) + '</b><span class="sub">' + esc([q.tipo, q.ip].filter(Boolean).join(' · ')) + '</span></span></button>').join('') + '</div></div>';
+  }
+  if (sec === 'maquinas' || sec === 'equipos') {
+    const ent = SEC[sec].ent;
+    const is = D.intervenciones.filter(i => i.entidad === ent && i.entidad_id === x.id).sort((a, b) => (a.estado === 'Cerrada') - (b.estado === 'Cerrada') || String(b.fecha || '').localeCompare(String(a.fecha || '')));
+    h += bloque('intervenciones', '🔧 Averías e intervenciones', is.map(i => fila2('intervenciones', i, '<b>' + esc(i.titulo || i.tipo || 'Intervención') + '</b> <span class="et ' + (i.estado === 'Cerrada' ? 'ok' : 'av') + '">' + esc(i.estado || 'Abierta') + '</span><br><small>' + fec(i.fecha) + ' · ' + esc(i.tipo || '') + (i.contacto_id ? ' · ' + esc(nomRef('contactos', i.contacto_id)) : '') + (i.coste ? ' · ' + esc(i.coste) + ' €' : '') + (i.fecha_cierre ? ' · cerrada el ' + fec(i.fecha_cierre) : '') + '</small>' + (i.descripcion ? '<br>' + esc(i.descripcion) : '') + (i.notas ? '<br><small>' + esc(i.notas) + '</small>' : '') + adjDe('intervencion', i.id))).join(''), '＋ Nueva avería o intervención', is.length ? '' : 'Ninguna.');
+    if (sec === 'maquinas') {
+      const pl = D.planes.filter(p => p.maquina_id === x.id);
+      h += bloque('planes', '🗓️ Mantenimiento periódico', pl.map(p => fila2('planes', p, '<b>' + esc(p.tarea) + '</b> · cada ' + esc(p.cada || '?') + ' ' + esc(p.unidad || '') + (p.ultima ? ' · última: ' + fec(p.ultima) : '') + (p.responsable ? ' · ' + esc(p.responsable) : '') + (p.notas ? '<br><small>' + esc(p.notas) + '</small>' : ''))).join(''), '＋ Añadir mantenimiento', pl.length ? '' : 'Sin mantenimientos apuntados.');
+    }
+    if (sec === 'equipos') {
+      const pr = D.programas.filter(p => p.equipo_id === x.id);
+      h += bloque('programas', '🧩 Programas y licencias', pr.map(p => fila2('programas', p, '<b>' + esc(p.programa) + '</b>' + (p.version ? ' ' + esc(p.version) : '') + (p.licencia ? ' · ' + esc(p.licencia) : '') + (p.clave ? '<br><small>Clave: ' + esc(p.clave) + '</small>' : '') + (p.notas ? '<br><small>' + esc(p.notas) + '</small>' : ''))).join(''), '＋ Añadir programa', pr.length ? '' : 'Sin programas apuntados.');
+      const maq = D.maquinas.filter(m => m.equipo_id === x.id);
+      if (maq.length) h += '<div class="tarj"><h2><span>⚙️ Máquina que maneja</span></h2><div class="sublista">' + maq.map(m => '<button class="fila" data-ir="maquinas" data-irid="' + esc(m.id) + '"><span class="tx"><b>' + esc(m.nombre) + '</b></span></button>').join('') + '</div></div>';
+    }
+    h += adjBloque(ent, x.id);
+  }
+  if (sec === 'compras') h += adjBloque('compra', x.id);
+  if (sec === 'contactos') {
+    const usa = D.maquinas.filter(m => m.contacto_id === x.id).map(m => ['maquinas', m]).concat(D.equipos.filter(q => q.contacto_id === x.id).map(q => ['equipos', q]));
+    const ints = D.intervenciones.filter(i => i.contacto_id === x.id);
+    if (usa.length) h += '<div class="tarj"><h2><span>🔗 Es el servicio técnico de</span></h2><div class="sublista">' + usa.map(([s, o]) => '<button class="fila" data-ir="' + s + '" data-irid="' + esc(o.id) + '"><span class="tx"><b>' + esc(tituloDe(s, o)) + '</b></span></button>').join('') + '</div></div>';
+    if (ints.length) h += '<div class="tarj"><h2><span>🔧 Intervenciones</span></h2><div class="sublista">' + ints.map(i => { const s = i.entidad === 'maquina' ? 'maquinas' : 'equipos'; return '<button class="fila" data-ir="' + s + '" data-irid="' + esc(i.entidad_id) + '"><span class="tx"><b>' + esc(i.titulo || i.tipo) + '</b><span class="sub">' + fec(i.fecha) + ' · ' + esc(nomRef(s, i.entidad_id)) + ' · ' + esc(i.estado || '') + '</span></span></button>'; }).join('') + '</div></div>';
+  }
+  if (x.creado) h += '<div class="cuenta" style="text-align:center">Ref. ' + esc(x.id) + '</div>';
+  return h;
+}
+function bloque(tipo, tit, cuerpo, boton, vacio, extra) {
+  return '<div class="tarj"><h2><span>' + tit + '</span>' + (extra || '') + '<button class="bt" data-anade="' + tipo + '">' + boton + '</button></h2><div class="sublista">' + (cuerpo || '<div class="cuenta">' + (vacio || 'Nada todavía.') + '</div>') + '</div></div>';
+}
+function fila2(tipo, o, html) { return '<div class="subf"><span class="tx">' + html + '</span><button class="mini" data-edita="' + tipo + '" data-hid="' + esc(o.id) + '">✏️</button></div>'; }
+function adjDe(tipo, id) { const a = D.adjuntos.filter(j => j.padre_tipo === tipo && j.padre_id === id); return a.length ? '<br>' + a.map(j => '<a href="' + esc(j.url) + '" target="_blank" rel="noopener">📎 ' + esc(j.nombre || 'archivo') + '</a>').join(' · ') : ''; }
+function adjBloque(tipo, id) {
+  const a = D.adjuntos.filter(j => j.padre_tipo === tipo && j.padre_id === id);
+  return bloque('adjuntos', '📎 Documentos y enlaces', a.map(j => fila2('adjuntos', j, '<a href="' + esc(j.url) + '" target="_blank" rel="noopener">' + esc(j.nombre || j.url) + '</a> <small>' + fec(j.fecha) + '</small>')).join(''), '＋ Añadir enlace', 'Ninguno. Puedes guardar aquí enlaces de Drive, correos…').replace('data-anade="adjuntos"', 'data-anade="adjuntos" data-ptipo="' + tipo + '"');
+}
+
+/* Formularios de lo que cuelga */
+const HIJOS = {
+  tareas: { tit: 'Pendiente', campos: [F('texto', 'Qué hay que hacer', { req: 1 })] },
+  periodos: { tit: 'Alta en la empresa', campos: [F('alta', 'Alta', { fecha: 1 }), F('baja', 'Baja (último día)', { fecha: 1 }), F('motivo_baja', 'Motivo de la baja', { sel: OPC.motivo_baja }), F('jornada', 'Jornada'), F('notas', 'Notas', { area: 1 })] },
+  ausencias: { tit: 'Baja o ausencia', campos: [F('tipo', 'Tipo', { sel: OPC.tipo_aus }), F('inicio', 'Desde', { fecha: 1, req: 1 }), F('fin', 'Hasta (vacío si sigue)', { fecha: 1 }), F('motivo', 'Motivo'), F('enlace', 'Enlace (correo, parte…)', { url: 1 }), F('notas', 'Notas', { area: 1 })] },
+  historial: { tit: 'Apunte', campos: [F('tipo', 'Tipo', { sel: OPC.hist }), F('detalle', 'Qué ha pasado', { area: 1, req: 1 }), F('enlace', 'Enlace', { url: 1 })] },
+  intervenciones: { tit: 'Avería o intervención', campos: [F('titulo', 'Qué pasa', { req: 1 }), F('tipo', 'Tipo', { sel: OPC.tipo_int }), F('estado', 'Estado', { sel: OPC.est_int }), F('fecha', 'Fecha', { fecha: 1 }), F('contacto_id', 'Servicio técnico', { ref: 'contactos' }), F('tecnico', 'Técnico'), F('horas_parada', 'Horas parada'), F('coste', 'Coste (€)'), F('fecha_cierre', 'Cerrada el', { fecha: 1 }), F('enlace', 'Enlace', { url: 1 }), F('descripcion', 'Descripción', { area: 1 }), F('notas', 'Notas / solución', { area: 1 })] },
+  planes: { tit: 'Mantenimiento periódico', campos: [F('tarea', 'Qué hay que hacer', { req: 1 }), F('cada', 'Cada'), F('unidad', 'Unidad', { sel: OPC.unidad }), F('ultima', 'Última vez', { fecha: 1 }), F('responsable', 'Quién'), F('notas', 'Notas', { area: 1 })] },
+  programas: { tit: 'Programa', campos: [F('programa', 'Programa', { req: 1 }), F('version', 'Versión'), F('licencia', 'Licencia'), F('clave', 'Clave'), F('fecha', 'Fecha', { fecha: 1 }), F('notas', 'Notas', { area: 1 })] },
+  adjuntos: { tit: 'Documento o enlace', campos: [F('nombre', 'Nombre', { req: 1 }), F('url', 'Enlace (Drive, correo…)', { url: 1, req: 1 })] }
+};
+function enganchaHijos(sec, x) {
+  const M = $('main');
+  M.querySelectorAll('[data-anade]').forEach(b => b.onclick = () => editaHijo(sec, x, b.dataset.anade, null, b.dataset.ptipo));
+  M.querySelectorAll('[data-edita]').forEach(b => b.onclick = () => editaHijo(sec, x, b.dataset.edita, D[b.dataset.edita].find(o => o.id === b.dataset.hid)));
+  M.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir, b.dataset.irid));
+  M.querySelectorAll('[data-borra]').forEach(b => b.onclick = () => confirma('¿Quitar este pendiente?', async () => { await borra(TABLA[b.dataset.borra], b.dataset.borra, b.dataset.hid); pintaFicha(); }));
+  M.querySelectorAll('[data-tarea]').forEach(c => c.onchange = async () => {
+    const t = D.tareas.find(o => o.id === c.dataset.tarea); const marca = c.checked;
+    try {
+      await guarda(TABLA.tareas, 'tareas', Object.assign({}, t, { hecha: marca ? 'Sí' : null, fecha_hecha: marca ? ahora() : null }));
+      if (marca) await apunta('empleado', x.id, 'Marcajes', '✔ ' + t.texto);
+      pintaFicha();
+    } catch (e) { aviso('⚠️ ' + (e.message || e), 5000); c.checked = !marca; }
+  });
+  const bd = M.querySelector('[data-accion="bajaDef"]'); if (bd) bd.onclick = () => bajaDefinitiva(x);
+}
+function editaHijo(sec, x, tipo, o, ptipo) {
+  const H = HIJOS[tipo]; const nuevo = !o; o = o || {};
+  const ini = Object.assign({}, o);
+  if (nuevo) {
+    if (tipo === 'ausencias') { ini.tipo = 'Baja médica'; ini.inicio = hoy(); }
+    if (tipo === 'periodos') ini.alta = hoy();
+    if (tipo === 'historial') ini.tipo = 'Nota';
+    if (tipo === 'intervenciones') { ini.fecha = hoy(); ini.tipo = 'Avería'; ini.estado = 'Abierta'; ini.contacto_id = x.contacto_id || null; }
+  }
+  const c = document.createElement('div'); c.className = 'capa';
+  c.innerHTML = '<div class="dlg" id="dlg"><h3>' + (nuevo ? 'Nuevo: ' : '') + H.tit + '</h3><div class="campos">' + H.campos.map(f => campoHtml(f, ini[f.k], true)).join('') + '</div>' +
+    '<div class="pie"><button class="bt pri" id="dOk">💾 Guardar</button><button class="bt" id="dNo">Cancelar</button>' + (nuevo ? '' : '<span style="flex:1"></span><button class="bt peligro" id="dBorra">🗑️ Borrar</button>') + '</div></div>';
+  document.body.appendChild(c);
+  const cierra = () => c.remove();
+  c.onclick = e => { if (e.target === c) cierra(); };
+  $('dNo').onclick = cierra;
+  const p = c.querySelector('[data-k]'); if (p) setTimeout(() => p.focus(), 30);
+  if ($('dBorra')) $('dBorra').onclick = () => { cierra(); confirma('¿Borrar esto?', async () => { await borra(TABLA[tipo], tipo, o.id); aviso('🗑️ Borrado'); pintaFicha(); }); };
+  $('dOk').onclick = async () => {
+    const v = leeCampos($('dlg'));
+    const falta = H.campos.find(f => f.req && !v[f.k]); if (falta) { aviso('Falta «' + falta.l + '»'); return; }
+    const fila = Object.assign({}, o, v);
+    if (nuevo) {
+      fila.id = nuevoId({ tareas: 'T', periodos: 'P', ausencias: 'A', historial: 'H', intervenciones: 'I', planes: 'L', programas: 'R', adjuntos: 'AD' }[tipo]);
+      if (tipo === 'tareas') Object.assign(fila, { entidad: 'empleado', entidad_id: x.id, creada: ahora() });
+      if (tipo === 'periodos' || tipo === 'ausencias') fila.empleado_id = x.id;
+      if (tipo === 'historial') Object.assign(fila, { entidad: SEC[sec].ent, entidad_id: x.id, fecha: ahora() });
+      if (tipo === 'intervenciones') Object.assign(fila, { entidad: SEC[sec].ent, entidad_id: x.id });
+      if (tipo === 'planes') fila.maquina_id = x.id;
+      if (tipo === 'programas') fila.equipo_id = x.id;
+      if (tipo === 'adjuntos') Object.assign(fila, { padre_tipo: ptipo, padre_id: x.id, fecha: hoy(), tipo: 'enlace' });
+    }
+    try {
+      $('dOk').disabled = true;
+      await guarda(TABLA[tipo], tipo, fila);
+      if (nuevo && tipo === 'ausencias') {
+        await apunta('empleado', x.id, 'Baja temporal', (fila.tipo || 'Baja') + ' desde el ' + fec(fila.inicio) + (fila.motivo ? ': ' + fila.motivo : ''));
+        if (!fila.fin || fila.fin >= hoy()) await tareasDe(x.id, T_AUS);
+      }
+      if (!nuevo && tipo === 'ausencias' && fila.fin && !o.fin) await apunta('empleado', x.id, 'Reincorporación', 'Alta médica: ' + (fila.tipo || 'baja') + ' hasta el ' + fec(fila.fin));
+      if (nuevo && tipo === 'periodos') { await apunta('empleado', x.id, 'Alta', 'Comienza a trabajar el ' + fec(fila.alta) + (x.puesto ? ' como ' + x.puesto : '')); await tareasDe(x.id, T_ALTA); }
+      if (tipo === 'periodos' && fila.baja && !o.baja) { await apunta('empleado', x.id, 'Baja definitiva', 'Último día: ' + fec(fila.baja) + (fila.motivo_baja ? ' · ' + fila.motivo_baja : '')); await tareasDe(x.id, T_BAJA); }
+      if (tipo === 'intervenciones' && sec === 'maquinas' && nuevo && fila.tipo === 'Avería' && x.estado !== 'Averiada') await guarda(SEC.maquinas.tabla, 'maquinas', Object.assign({}, x, { estado: 'Averiada', actualizado: ahora() }));
+      cierra(); aviso('✓ Guardado'); pintaFicha();
+    } catch (e) { aviso('⚠️ No se ha podido guardar: ' + (e.message || e), 5000); if ($('dOk')) $('dOk').disabled = false; }
+  };
+}
+function bajaDefinitiva(x) {
+  const p = D.periodos.filter(q => q.empleado_id === x.id && !q.baja).sort((a, b) => String(b.alta || '').localeCompare(String(a.alta || '')))[0];
+  if (p) editaHijo('personal', x, 'periodos', Object.assign({}, p, { baja: p.baja || hoy() }));
+}
+function confirma(t, si) {
+  const c = document.createElement('div'); c.className = 'capa';
+  c.innerHTML = '<div class="dlg"><h3>' + esc(t) + '</h3><div class="pie"><button class="bt peligro" id="cSi">Sí</button><button class="bt" id="cNo">No</button></div></div>';
+  document.body.appendChild(c);
+  $('cNo').onclick = () => c.remove(); c.onclick = e => { if (e.target === c) c.remove(); };
+  $('cSi').onclick = async () => { c.remove(); try { await si(); } catch (e) { aviso('⚠️ ' + (e.message || e), 5000); } };
+}
+
+/* ---------- Entrada ---------- */
+function pantallaEntrar(msg) {
+  $('pest').innerHTML = ''; $('nuevo').style.display = 'none';
+  $('main').innerHTML = '<div class="entrada"><div style="font-size:48px">🏭</div><h2>Europea</h2><p>' + (msg || 'Los datos de Europea están en la base de datos de la empresa. Entra con tu cuenta de Google (la misma de Producción Europea).') + '</p>' +
+    '<p><button class="bt pri" id="entrar" style="padding:10px 18px">Entrar con Google</button></p></div>';
+  $('entrar').onclick = () => {
+    // Google no deja entrar dentro de un marco: se hace en la ventana entera y luego se vuelve a Mis Tareas
+    const vuelta = location.origin + location.pathname + '?vuelta=' + (DENTRO ? 'mt' : 'aqui');
+    SB.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: vuelta, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } }).then(r => {
+      if (r.error) throw r.error;
+      (DENTRO ? window.top : window).location.href = r.data.url;
+    }).catch(e => aviso('⚠️ ' + (e.message || e), 5000));
+  };
+}
+async function arranca() {
+  const params = new URLSearchParams(location.search);
+  const { data } = await SB.auth.getSession();
+  const s = data && data.session;
+  if (!s) { pantallaEntrar(); return; }
+  if (params.get('vuelta') === 'mt') { location.replace(location.pathname.replace(/europea\.html$/, '') + '?europea=1'); return; }
+  if (params.get('vuelta') || params.get('code')) try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  try { await carga(); }
+  catch (e) { pantallaEntrar('No se han podido leer los datos (' + esc(e.message || e) + '). Comprueba que entras con la cuenta correcta.'); return; }
+  if (!D.personal.length && !D.equipos.length) {
+    const ok = await SB.rpc('eu_puede'); if (!ok.data) { pantallaEntrar('La cuenta ' + esc(s.user.email) + ' no tiene acceso a Europea. Entra con otra cuenta.'); return; }
+  }
+  if (params.get('s') && SEC[params.get('s')]) UI.sec = params.get('s');
+  pinta(); cuentasMT();
+}
+$('atras').onclick = () => { UI.editando = ''; ir(UI.sec, ''); };
+$('nuevo').onclick = () => { UI.editando = ''; ir(UI.sec, 'nuevo'); };
+$('cerrar').onclick = () => { if (DENTRO) avisaMT('cerrar'); else location.href = './'; };
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const capa = document.querySelector('.capa'); if (capa) { capa.remove(); return; }
+  if (UI.editando || UI.id) { UI.editando = ''; ir(UI.sec, ''); return; }
+  $('cerrar').onclick();
+});
+// Mis Tareas cambia de rama sin recargar la página
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.eu !== 'sec' || !SEC[e.data.s]) return;
+  document.querySelectorAll('.capa').forEach(c => c.remove());
+  UI.editando = ''; if (UI.cargado) ir(e.data.s, ''); else UI.sec = e.data.s;
+});
+arranca().catch(e => { $('main').innerHTML = '<div class="vacio">⚠️ ' + esc(e.message || e) + '</div>'; });
+</script>
+</body>
+</html>
