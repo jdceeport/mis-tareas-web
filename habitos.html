@@ -1122,6 +1122,16 @@ Object.defineProperty(window.google.script, 'run', { get() {
 
 /* avisar a Mis Tareas (si vamos dentro de su panel) de que algo ha cambiado */
 function avisaMT(){if(DENTRO)try{parent.postMessage({hab:'cambio'},location.origin)}catch(e){}}
+/* ⚡ tiempo real: si Claude (u otro dispositivo) apunta, cambia o borra una comida, sale sola, como las tareas */
+let comRT_=null,comRTok_=false,comRTya_=false;
+function comRecarga_(){clearTimeout(comRT_);comRT_=setTimeout(()=>{
+  avisaMT();
+  if(typeof CM==='undefined'||!CM.data)return;
+  if(cmSending||cmQ.length||CM.cargando){comRecarga_();return}
+  GS.comData().then(d=>{if(cmSending||cmQ.length)return;CM.data=d;if(view==='comida'&&!FM)renderCom()}).catch(e=>console.error(e))},500)}
+function escuchaCom(){try{
+  SBH.channel('habitos-comidas').on('postgres_changes',{event:'*',schema:'public',table:'habitos_comidas'},comRecarga_)
+    .subscribe(st=>{if(st==='SUBSCRIBED'){if(comRTya_&&!comRTok_)comRecarga_();comRTok_=comRTya_=true}else comRTok_=false})}catch(e){console.error(e)}}
 async function arrancaBD(){
   if(DENTRO)document.body.classList.add('dentro');
   $('cerrar').onclick=()=>{try{parent.postMessage({hab:'cerrar'},location.origin)}catch(e){}};
@@ -1131,6 +1141,7 @@ async function arrancaBD(){
       $('status').innerHTML+='<br><br><a href="./" style="color:var(--accent);font-weight:600">Ir a Mis Tareas</a>';return}
     YO=String(ses.user&&ses.user.email||'');
     setSnap(await BD.getData());
+    escuchaCom();
     const q=new URLSearchParams(location.search),hid=q.get('h'),dia=q.get('dia');
     if(q.get('v')==='peso'||q.get('v')==='comida'){view=q.get('v');render()}
     if(hid&&hab(hid)){if(dia)openDay(hid,/^\d{4}-\d{2}-\d{2}$/.test(dia)?dia:HOY);else openDetail(hid)}
