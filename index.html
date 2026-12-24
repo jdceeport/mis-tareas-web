@@ -16,6 +16,10 @@
 .entrada .google{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #E4E7EE;border-radius:12px;padding:12px 20px;font-weight:600;font-size:15px;box-shadow:0 2px 8px #0001;cursor:pointer}
 .entrada .google svg{width:20px;height:20px}
 .entrada .sec{background:none;border:1px solid #E4E7EE;border-radius:10px;padding:8px 14px;cursor:pointer}
+.redbar{display:none;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:6px 0 2px;padding:7px 12px;border:1px solid #F3D38A;border-radius:10px;background:#FFF6DD;color:#7A5200;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.redbar.on{display:flex}.redbar.mal{background:#FDECEC;border-color:#F5B5B5;color:#9B1C1C}.redbar.sube{background:#E8F1FF;border-color:#B9D3FB;color:#1D4ED8}
+.redbar span{flex:1}.redbar b{font-weight:600;text-decoration:underline}
+.redit{padding:9px 0;border-bottom:1px solid var(--line,#E4E7EE);font-size:14px}.redit small{display:block;color:#6B7385;margin-top:2px}.redit pre{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;background:rgba(127,127,127,.1);border-radius:8px;padding:8px;margin:6px 0;max-height:180px;overflow:auto;user-select:text}
 </style>
 <style>
 :root{
@@ -3194,6 +3198,7 @@ function dbFlush_() {
       var ser = JSON.stringify(def.pk ? o : Object.assign({}, o, { id: undefined }));
       ahora[k] = ser; snap[k] = fila.slice();
       if (st.orig[k] === ser) return;
+      if (LOTE_) LOTE_.push(st.orig[k] === undefined ? { n: nombre, k: k, nueva: o } : Object.assign({ n: nombre, k: k }, difFila_(JSON.parse(st.orig[k]), o)));
       if (def.pk && st.orig[k] !== undefined) {               // ya existía: solo las columnas que han cambiado
         var antes = JSON.parse(st.orig[k]), cambios = {}, hay = false;
         Object.keys(o).forEach(function (c) { if (JSON.stringify(o[c]) !== JSON.stringify(antes[c])) { cambios[c] = o[c]; hay = true; } });
@@ -3202,6 +3207,7 @@ function dbFlush_() {
       apuntaEnviado_(def.tabla, k, ser);
     });
     var borrar = Object.keys(st.orig).filter(function (k) { return ahora[k] === undefined; });
+    if (LOTE_) borrar.forEach(function (k) { LOTE_.push({ n: nombre, k: k, borra: JSON.parse(st.orig[k]) }); });
     if (upserts.length) SALIDA_.push({ tabla: def.tabla, tipo: 'upsert', pk: pk, filas: upserts });
     if (parches.length) SALIDA_.push({ tabla: def.tabla, tipo: 'parche', pk: pk, filas: parches, texto: !!def.pk });
     if (borrar.length) SALIDA_.push({ tabla: def.tabla, tipo: 'borrar', pk: pk, claves: borrar, texto: !!def.pk });
@@ -3317,12 +3323,17 @@ function enviarACalendar(id) {
 }
 
 /* ---------- Cargar de Supabase ---------- */
+function errRed_(txt, estado) { var e = new Error(txt); e.red = true; if (estado) e.estado = estado; return e; }
 function token_() {
-  return SB.auth.getSession().then(function (r) {
+  // sin conexión y con el permiso caducado, supabase-js se queda reintentando un buen rato: no se le espera
+  var sin = typeof navigator !== 'undefined' && navigator.onLine === false, t;
+  var tope = new Promise(function (_, ko) { t = setTimeout(function () { ko(errRed_('el servidor no responde (sin conexión o muy lenta)')); }, sin ? 2500 : 15000); });
+  return Promise.race([SB.auth.getSession(), tope]).then(function (r) {
+    clearTimeout(t);
     var s = r && r.data && r.data.session;
-    if (!s) throw new Error('Se ha cerrado la sesión: vuelve a entrar');
+    if (!s) throw errRed_('Se ha cerrado la sesión: vuelve a entrar');   // lo que estés guardando espera en el dispositivo hasta que entres
     return s.access_token;
-  });
+  }, function (e) { clearTimeout(t); if (e && typeof e === 'object') e.red = true; throw e; });
 }
 function fetchT_(url, o, ms) {
   var c = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -3330,7 +3341,7 @@ function fetchT_(url, o, ms) {
   var t = setTimeout(function () { if (c) c.abort(); }, ms);
   return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) {
     clearTimeout(t);
-    throw e && e.name === 'AbortError' ? new Error('el servidor no responde (sin conexión o muy lenta)') : e;
+    throw e && e.name === 'AbortError' ? errRed_('el servidor no responde (sin conexión o muy lenta)') : errRed_(e && e.message ? e.message : 'Failed to fetch');
   });
 }
 /* ⚡ Leer una tabla como lista de objetos sin rehacerlos todos cada vez: el objeto de cada fila se guarda y solo se rehace
@@ -3369,13 +3380,17 @@ function rest_(metodo, ruta, cuerpo, extra) {
     var h = Object.assign({ apikey: CONF.key, Authorization: 'Bearer ' + tk }, extra || {});
     var o = { method: metodo, headers: h };
     if (cuerpo !== undefined) { h['Content-Type'] = 'application/json'; o.body = JSON.stringify(cuerpo); }
-    return fetchT_(CONF.url + '/rest/v1/' + ruta, o, 45000);
+    return fetchT_(CONF.url + '/rest/v1/' + ruta, o, metodo === 'GET' ? 25000 : 20000);
   }).then(function (r) {
-    if (r.status >= 300) return r.text().then(function (t) { throw new Error('Base de datos ' + r.status + ': ' + t.slice(0, 300)); });
-    return r.status === 204 ? '' : r.text();
+    if (r.status >= 300) return r.text().catch(function () { return ''; }).then(function (t) {
+      var e = new Error('Base de datos ' + r.status + ': ' + t.slice(0, 300)); e.estado = r.status;
+      if (r.status >= 500 || r.status === 429 || r.status === 408 || r.status === 401) e.red = true;   // pasajero: se puede volver a intentar
+      throw e;
+    });
+    return r.status === 204 ? '' : r.text().catch(function (e) { throw errRed_(e && e.message ? e.message : 'Failed to fetch'); });
   });
 }
-function bajarTabla_(nombre) {
+function bajaFilas_(nombre) {
   // ⚡ los trozos de 1000 filas se piden a la vez (antes, uno detrás de otro): se calcula cuántos hacen falta con lo que había la última vez
   var def = DB_DEF_[nombre], kc = 'mt_filas_' + def.tabla, prev = 0;
   try { prev = Number(localStorage.getItem(kc)) || 0; } catch (e) {}
@@ -3392,15 +3407,27 @@ function bajarTabla_(nombre) {
     return ult.length === 1000 ? resto(n * 1000, filas) : filas;
   }).then(function (L) {
     try { localStorage.setItem(kc, String(L.length)); } catch (e) {}
-    RAW_[nombre] = L; delete DB_[nombre];
+    return L;
   });
 }
+function bajarTabla_(nombre) { return bajaFilas_(nombre).then(function (L) { RAW_[nombre] = L; delete DB_[nombre]; }); }
 var NECESITA_ = { buscarArchivo: ['Archivo'], calorArchivo: ['Archivo'], reabrirArchivada: ['Archivo'], borrarArchivada: ['Archivo'], archivarAhora: ['Archivo'], archivarTareas: ['Archivo'], archivarAntiguas: ['Archivo'] };
 function cargar_(nombres, fresco) {
   var faltan = nombres.filter(function (n) { return fresco || (!DB_[n] && !RAW_[n]); });
   return Promise.all(faltan.map(bajarTabla_));
 }
-function recargarTodo_() { DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = false; return cargar_(DB_PRECARGA_, true); }
+function bajaTodo_() {
+  VIEJO_ = false;   // si llega algo mientras se baja, vuelve a ponerse a true
+  return Promise.all(DB_PRECARGA_.map(bajaFilas_)).then(function (Ls) {
+    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = [];
+    DB_PRECARGA_.forEach(function (n, i) { RAW_[n] = Ls[i]; });
+    guardaCopia_();
+  }).catch(function (e) { VIEJO_ = true; throw e; });
+}
+/* Datos frescos y, si había cambios hechos sin conexión, se ponen encima y se envían */
+function recargarTodo_() {
+  return bajaTodo_().then(subePendientes_).then(function () { apuntaBuena_(); ponRed_(true); }, function (e) { VIEJO_ = true; throw e; });
+}
 
 /* ---------- Guardar en Supabase lo preparado por dbFlush_ ---------- */
 function listaIn_(claves, texto) {
@@ -3500,17 +3527,358 @@ function apuntaBuena_(deCopia) {
   DB_PRECARGA_.forEach(function (n) { if (!DB_[n] && !RAW_[n]) return; var st = dbStore_(n); if (!st.local && st.snap) b[n] = { cab: st.cab, orig: st.orig, snap: st.snap, pk: !!DB_DEF_[n].pk }; });
   BUENA_ = b; BUENA_COPIA_ = !!deCopia;
 }
-function datosBuenos_() {
-  if (!BUENA_) return null;
-  var d = null;
-  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = [];
+function vuelveABuena_() {
+  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
   Object.keys(BUENA_).forEach(function (n) {
     var g = BUENA_[n], ks = Object.keys(g.snap).filter(function (k) { return g.orig[k] !== undefined; });
     DB_[n] = { cab: g.cab, rows: ks.map(function (k) { return g.snap[k].slice(); }), ids: ks.map(function (k) { return g.pk ? null : Number(k); }), orig: Object.assign({}, g.orig), snap: Object.assign({}, g.snap) };
   });
+}
+function datosBuenos_() {
+  if (!BUENA_) return null;
+  var d = null;
+  vuelveABuena_();
   try { d = getData(); if (BUENA_COPIA_) d.deCopia = true; } catch (e) { d = null; }
-  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true;   // lo siguiente que se haga vuelve a leerlo todo de Supabase
+  vuelveABuena_(); VIEJO_ = true;   // lo siguiente que se haga vuelve a leerlo todo de Supabase (si hay conexión)
   return d;
+}
+/* ===================== 📴 Trabajar sin conexión =====================
+   Cada cambio se apunta en este dispositivo («lote»: qué filas toca, cómo estaban y cómo quedan) antes de enviarlo.
+   Si no hay conexión, se queda ahí y la app sigue funcionando con los datos que tiene. Al volver, se baja todo fresco,
+   se ponen encima los lotes en orden y se envía el resultado:
+     · de cada tarea solo se tocan las columnas que cambiaste; las notas se unen, como en la ficha
+     · si la misma columna se cambió también fuera, gana el cambio más reciente
+     · lo que borraste no se borra si mientras tanto ha cambiado fuera
+     · una tarea nueva coge otro número si el suyo ya está dado
+   «env» es lo que se intentó enviar: si llegó pero no nos enteramos, no se repite. */
+var LOTE_ = null;               // cambios de la operación en marcha (los apunta dbFlush_)
+var PEND_ = [], APART_ = [];    // lotes por enviar · cambios que no se han podido enviar (la base de datos los rechaza o la tarea ya no está)
+var SIN_RED_ = false, SUBIENDO_ = false, PEND_MAL_ = false, AL_ESTADO_ = null, INT5_ = 0, COPIA_T0_ = 0;
+var TAB_ = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), CLAVE_PEND_ = 'pend:' + TAB_;
+var SIN_RED_PUEDE_ = {};
+['guardarTarea', 'anadirVarias', 'cambiarEstado', 'noLoHare', 'cambiarVarias', 'cambiarCampo', 'borrarTarea', 'borrarVarias', 'duplicarTarea', 'usarPlantilla',
+  'guardarComoPlantilla', 'anadirEnlace', 'borrarAdjunto', 'apuntarTiempo', 'borrarTiempo', 'guardarNodo', 'moverNodo'].forEach(function (f) { SIN_RED_PUEDE_[f] = 1; });
+function difFila_(antes, o) {
+  var a = {}, c = {};
+  Object.keys(o).forEach(function (k) { if (k !== 'id' && JSON.stringify(o[k]) !== JSON.stringify(antes[k])) { a[k] = antes[k] === undefined ? null : antes[k]; c[k] = o[k]; } });
+  return { antes: a, cambios: c };
+}
+function filaObj_(n, k) { var st = dbStore_(n), i = filaPos_(n, k); return i < 0 ? null : dbFilaABase_(n, st.cab, st.rows[i]); }
+function filaPos_(n, k) {
+  var st = dbStore_(n), def = DB_DEF_[n], c = def.pk ? st.cab.indexOf(def.pk) : -1; k = String(k);
+  for (var i = 0; i < st.rows.length; i++) if (String(def.pk ? st.rows[i][c] : st.ids[i]).trim() === k) return i;
+  return -1;
+}
+/* Cómo deben quedar en Supabase las filas que tocan estos lotes */
+function envDe_(lotes) {
+  var env = {};
+  lotes.forEach(function (L) {
+    L.filas.forEach(function (f) {
+      var k = f.n + '|' + f.k, e = env[k] || (env[k] = {});
+      if (f.borra) return;
+      var s = DB_[f.n] && DB_[f.n].orig[f.k], o = s === undefined ? null : JSON.parse(s);
+      if (o) Object.keys(f.nueva || f.cambios).forEach(function (c) { e[c] = o[c] === undefined ? null : o[c]; });
+    });
+  });
+  return env;
+}
+/* Unir notas al enviar lo pendiente: si lo que añadí ya está (llegó en un intento anterior), no se repite */
+function unirPend_(base, mio, otro) {
+  base = String(base || ''); mio = String(mio || ''); otro = String(otro || '');
+  var B = base.split('\n'), X = mio.split('\n'), p = 0, s = 0, m = Math.min(B.length, X.length);
+  while (p < m && B[p] === X[p]) p++;
+  while (s < m - p && B[B.length - 1 - s] === X[X.length - 1 - s]) s++;
+  var puesto = X.slice(p, X.length - s).join('\n'), dentro = function (t) { return ('\n' + t + '\n').indexOf('\n' + puesto + '\n') >= 0; };
+  if (puesto.trim() && !B.slice(p, B.length - s).join('').trim() && dentro(otro) && !dentro(base)) return otro;
+  return unirTextos_(base, mio, otro);
+}
+function unirLista_(antes, mia, hoy) {
+  var n = function (x) { return String(x).toLowerCase(); }, A = (antes || []).map(n), M = (mia || []).map(n), H = hoy || [];
+  var r = H.filter(function (x) { return !(A.indexOf(n(x)) >= 0 && M.indexOf(n(x)) < 0); });
+  (mia || []).forEach(function (x) { if (A.indexOf(n(x)) < 0 && r.map(n).indexOf(n(x)) < 0) r.push(x); });
+  return r;
+}
+var JUNTAS_ = [['estado', 'completada', 'nolohare'], ['fecha', 'hora', 'hora_fin'], ['padre', 'num'], ['fase', 'tablero']];   // columnas que van juntas: o todas o ninguna
+var IMPORTA_ = ['titulo', 'notas', 'fecha', 'hora', 'estado', 'prioridad', 'etiquetas', 'enlace', 'lista', 'nombre', 'foco'];
+/* Pone los lotes encima de los datos que hay en memoria (sin enviar nada). local = solo para verlos en pantalla */
+function aplicaLotes_(lotes, local) {
+  var res = { aparta: [], otras: 0, noBorradas: [], num: [] }, borradaEn = {};
+  lotes.forEach(function (L, n) { L.filas.forEach(function (f) { if (f.borra) borradaEn[f.n + '|' + f.k] = n; }); });
+  function pon(st, n, i, c, v) { var x = st.cab.indexOf(c); if (x >= 0) st.rows[i][x] = dbACelda_(v, DB_DEF_[n].tipos[c] || 'text'); }
+  function ponNum(i) {   // el número: el mismo si sigue libre; si no, el siguiente
+    var st = dbStore_('Tareas'), cN = st.cab.indexOf('num'), cP = st.cab.indexOf('padre'), num = parseInt(st.rows[i][cN], 10) || 0, padre = String(st.rows[i][cP] || '').trim(), ult = 0, usado = false;
+    st.rows.forEach(function (r, j) {
+      if (j === i || String(r[cP] || '').trim() !== padre) return;
+      var x = parseInt(r[cN], 10) || 0; ult = Math.max(ult, x); if (x === num) usado = true;
+    });
+    if (padre) { if (!num || usado) st.rows[i][cN] = ult + 1; return; }
+    var cf = dbStore_('Config'), j = filaPos_('Config', 'ultimo_num'), cV = cf.cab.indexOf('valor');
+    if (j >= 0) ult = Math.max(ult, parseInt(cf.rows[j][cV], 10) || 0);
+    if (!num || num <= ult) { if (num) res.num.push([num, ult + 1]); num = ult + 1; st.rows[i][cN] = num; }
+    if (j >= 0) cf.rows[j][cV] = String(num);
+  }
+  function alMenos(i) {   // la tarea llegó, pero quizá el contador de números no
+    var st = dbStore_('Tareas'), num = parseInt(st.rows[i][st.cab.indexOf('num')], 10) || 0, j = filaPos_('Config', 'ultimo_num'), cf = dbStore_('Config'), cV = cf.cab.indexOf('valor');
+    if (!String(st.rows[i][st.cab.indexOf('padre')] || '').trim() && j >= 0 && num > (parseInt(cf.rows[j][cV], 10) || 0)) cf.rows[j][cV] = String(num);
+  }
+  lotes.forEach(function (L) {
+    var guarda = {}, borr = {}, perdidas = [];
+    L.filas.forEach(function (f) { if (f.borra && f.n === 'Tareas') borr[f.k] = f.borra; });
+    if (!local && Object.keys(borr).length) {
+      // 🗑 si fuera ha cambiado algo de lo que se borró (o le han añadido subtareas), no se borra
+      Object.keys(borr).forEach(function (id) {
+        var h = filaObj_('Tareas', id), b = borr[id];
+        if (h && ['titulo', 'notas', 'estado', 'fecha'].some(function (c) { return !igualCampo_(h[c], b[c]); })) guarda[borr[b.padre] ? b.padre : id] = 1;
+      });
+      leer_('Tareas').forEach(function (t) { var p = String(t.padre || ''); if (borr[p] && !borr[String(t.id)]) guarda[p] = 1; });
+      Object.keys(borr).forEach(function (id) { if (guarda[borr[id].padre]) guarda[id] = 1; });
+      Object.keys(guarda).forEach(function (id) { if (!guarda[borr[id].padre]) res.noBorradas.push(borr[id].titulo); });
+    }
+    L.filas.forEach(function (f) {
+      var st = dbStore_(f.n), i = filaPos_(f.n, f.k), e = L.env && L.env[f.n + '|' + f.k];
+      if (f.n === 'Config' && f.k === 'ultimo_num') return;                         // lo lleva ponNum
+      if (f.borra) {
+        if (i < 0 || guarda[f.k] || guarda[f.borra.tarea_id]) return;
+        st.rows.splice(i, 1); st.ids.splice(i, 1); return;
+      }
+      if (f.nueva) {
+        if (i >= 0) { if (f.n === 'Tareas') alMenos(i); return; }   // ya llegó en un intento anterior
+        st.rows.push(st.cab.map(function (c) { return dbACelda_(f.nueva[c], DB_DEF_[f.n].tipos[c] || 'text'); }));
+        st.ids.push(DB_DEF_[f.n].pk ? null : f.nueva.id);
+        if (f.n === 'Tareas') ponNum(st.rows.length - 1);
+        return;
+      }
+      var cols = Object.keys(f.cambios);
+      if (i < 0) {                                                                  // la fila ya no está: se borró o se archivó en otro sitio
+        if (!local && borradaEn[f.n + '|' + f.k] === undefined && cols.some(function (c) { return IMPORTA_.indexOf(c) >= 0; })) perdidas.push(f);
+        return;
+      }
+      var hoy = dbFilaABase_(f.n, st.cab, st.rows[i]) || {}, fuera = {};
+      var masNuevo = String(hoy.actualizada || '').replace('T', ' ').slice(0, 19) > String(L.hora || '').replace('T', ' ').slice(0, 19);
+      cols.forEach(function (c) {
+        if (c === 'notas' || c === 'actualizada' || Array.isArray(f.cambios[c])) return;
+        if (e && igualCampo_(hoy[c], e[c])) return;
+        if (!igualCampo_(hoy[c], f.antes[c]) && !igualCampo_(hoy[c], f.cambios[c]) && masNuevo && !local) fuera[c] = 1;   // cambiado fuera después: gana el de fuera
+      });
+      JUNTAS_.forEach(function (g) { if (g.some(function (c) { return fuera[c]; })) g.forEach(function (c) { fuera[c] = 1; }); });
+      if (Object.keys(fuera).length) res.otras++;
+      var numN = false;
+      cols.forEach(function (c) {
+        if (fuera[c] || (e && igualCampo_(hoy[c], e[c]))) return;
+        var v = f.cambios[c];
+        if (c === 'actualizada') { if (String(hoy.actualizada || '') > String(v || '')) return; }
+        else if (c === 'notas') v = unirPend_(f.antes.notas, v, hoy.notas);
+        else if (Array.isArray(v)) v = unirLista_(f.antes[c], v, hoy[c]);
+        else if (c === 'num' && f.n === 'Tareas') numN = true;
+        pon(st, f.n, i, c, v);
+      });
+      if (numN) ponNum(i);
+    });
+    if (perdidas.length) res.aparta.push({ id: L.id, hora: L.hora, que: L.que, filas: perdidas, motivo: 'ya no está: se borró o se archivó en otro sitio', sinFila: true });
+  });
+  return res;
+}
+/* Nombre corto de un cambio, para la lista de pendientes */
+function loteTexto_(fn, filas) {
+  try {
+    var T = filas.filter(function (f) { return f.n === 'Tareas'; }), corta = function (t) { t = String(t || 'sin título'); return '«' + (t.length > 60 ? t.slice(0, 58) + '…' : t) + '»'; };
+    var mas = function (l) { return l.length > 1 ? ' y ' + (l.length - 1) + ' más' : ''; };
+    var nuevas = T.filter(function (f) { return f.nueva; }), borr = T.filter(function (f) { return f.borra; }), camb = T.filter(function (f) { return f.cambios; }), tit = function (f) { return corta((filaObj_('Tareas', f.k) || {}).titulo); };
+    if (borr.length) return '🗑 Borrar ' + corta(borr[0].borra.titulo) + mas(borr);
+    if (fn === 'noLoHare' && camb.length) return '🚫 No lo haré: ' + tit(camb[0]);
+    if (camb.length && camb.some(function (f) { return f.cambios.estado === 'hecha'; }) || (fn === 'cambiarEstado' && nuevas.length)) return '✅ Hecha: ' + (camb.length ? tit(camb[0]) + mas(camb) : corta(nuevas[0].nueva.titulo));
+    if (nuevas.length) return '➕ Nueva: ' + corta(nuevas[0].nueva.titulo) + mas(nuevas);
+    if (camb.length) {
+      var N = { titulo: 'título', notas: 'notas', fecha: 'fecha', hora: 'hora', prioridad: 'prioridad', etiquetas: 'etiquetas', foco: 'foco', estado: 'estado', lista: 'lista', enlace: 'enlace', repetir: 'repetición', orden: 'orden' }, c = [];
+      camb.forEach(function (f) { Object.keys(f.cambios).forEach(function (k) { if (N[k] && c.indexOf(N[k]) < 0) c.push(N[k]); }); });
+      return '✏️ ' + tit(camb[0]) + mas(camb) + (c.length ? ': ' + c.join(', ') : '');
+    }
+    var L = filas.find(function (f) { return f.n === 'Listas'; });
+    if (L) return '📂 Lista ' + corta((L.nueva || filaObj_('Listas', L.k) || {}).nombre);
+    if (filas.some(function (f) { return f.n === 'Tiempos'; })) return '⏱ Tiempo';
+    if (filas.some(function (f) { return f.n === 'Adjuntos'; })) return '📎 Enlace o archivo';
+  } catch (e) {}
+  return '✏️ Cambio';
+}
+
+/* ---------- Guardar los pendientes en el dispositivo ---------- */
+var IDB_COLA_ = Promise.resolve();
+function guardaPend_() {
+  if (!CONF.usuario) return Promise.resolve();
+  IDB_COLA_ = IDB_COLA_.then(function () {
+    return idb_('readwrite', function (s) {
+      if (!PEND_.length && !APART_.length) return s.delete(CLAVE_PEND_);
+      return s.put({ usuario: CONF.usuario, t: Date.now(), lotes: PEND_, apart: APART_ }, CLAVE_PEND_);
+    });
+  }).then(function () { PEND_MAL_ = false; }, function () { PEND_MAL_ = PEND_.length > 0; });
+  return IDB_COLA_;
+}
+function quitaPend_(lotes) { PEND_ = PEND_.filter(function (x) { return lotes.indexOf(x) < 0; }); }
+/* Cada pestaña guarda los suyos. Al abrir se recogen los de pestañas ya cerradas (las abiertas tienen un «cerrojo» que el navegador suelta al cerrarlas) */
+function cerrojo_(nombre, f) {
+  if (typeof navigator === 'undefined' || !navigator.locks) return f(true);
+  return navigator.locks.request('mt-' + nombre, { ifAvailable: true }, function (l) { return l ? f(true) : undefined; });
+}
+function recogePend_() {
+  return idb_('readonly', function (s) { return s.getAllKeys(); }).then(function (ks) {
+    var p = Promise.resolve();
+    (ks || []).filter(function (k) { return /^pend:/.test(k) && k !== CLAVE_PEND_; }).forEach(function (k) {
+      p = p.then(function () {
+        return cerrojo_(k, function () {
+          return idb_('readonly', function (s) { return s.get(k); }).then(function (g) {
+            if (!g || g.usuario !== CONF.usuario) return;
+            PEND_ = PEND_.concat((g.lotes || []).filter(function (L) { return !PEND_.some(function (x) { return x.id === L.id; }); })).sort(function (a, b) { return a.hora < b.hora ? -1 : a.hora > b.hora ? 1 : 0; });
+            APART_ = APART_.concat(g.apart || []);
+            return guardaPend_().then(function () { if (!PEND_MAL_) return idb_('readwrite', function (s) { return s.delete(k); }); });
+          });
+        });
+      });
+    });
+    return p;
+  }).catch(function () {});
+}
+function iniciaPend_() {
+  if (typeof navigator !== 'undefined' && navigator.locks) navigator.locks.request('mt-' + CLAVE_PEND_, function () { return new Promise(function () {}); }).catch(function () {});
+  if (typeof setInterval === 'function') {
+    var vez = 0;
+    setInterval(function () {
+      if (SIN_RED_ || PEND_.length) sondea_();
+      else if (++vez % 4 === 0) enFila_(recogePend_).then(function () { if (PEND_.length) sondea_(); });   // lo que dejó otra pestaña ya cerrada
+    }, 15000);
+  }
+  // al recargar la página, la anterior puede tardar un momento en soltar lo suyo
+  if (typeof setTimeout === 'function') setTimeout(function () { enFila_(recogePend_).then(function () { if (PEND_.length) { avisaEstado_(); sondea_(); } }); }, 4000);
+  return recogePend_().then(avisaEstado_);
+}
+
+/* ---------- Enviar los pendientes ---------- */
+function pasajero_(e) { if (!e || !e.red) return false; if (e.estado >= 500) INT5_++; return !(e.estado >= 500 && INT5_ > 5); }
+/* Recién bajado todo: pone encima los pendientes y los envía de una vez. Si la base de datos rechaza algo, se envían uno a uno y se aparta el que falle */
+function subePendientes_() {
+  if (!PEND_.length) return Promise.resolve();
+  var lotes = PEND_.slice(), n = lotes.length;
+  SUBIENDO_ = true; avisaEstado_();
+  return enviaLotes_(lotes).then(function (r) { return [r]; }, function (e) {
+    if (pasajero_(e)) throw e;
+    var rs = [];
+    return bajaTodo_().then(function sig() {
+      var L = PEND_[0]; if (!L) return rs;
+      return enviaLotes_([L]).then(function (r) { rs.push(r); return sig(); }, function (e2) {
+        if (pasajero_(e2)) throw e2;
+        quitaPend_([L]); APART_.push({ id: L.id, hora: L.hora, que: L.que, filas: L.filas, trabajos: L.trabajos, motivo: String(e2 && e2.message || e2).slice(0, 200) });
+        return guardaPend_().then(bajaTodo_).then(sig);
+      });
+    });
+  }).then(function (rs) {
+    SUBIENDO_ = false; INT5_ = 0;
+    var t = { n: n, otras: 0, noBorradas: [], num: [] };
+    rs.forEach(function (r) { t.otras += r.otras; t.noBorradas = t.noBorradas.concat(r.noBorradas); t.num = t.num.concat(r.num); });
+    t.n -= APART_.filter(function (a) { return lotes.some(function (L) { return L.id === a.id; }); }).length;
+    ENVIADOS_ = t;
+  }, function (e) { SUBIENDO_ = false; throw e; });
+}
+var ENVIADOS_ = null;
+function enviaLotes_(lotes) {
+  SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
+  var r = aplicaLotes_(lotes, false);
+  dbFlush_();
+  var env = envDe_(lotes);
+  lotes.forEach(function (L) { L.env = env; });
+  return guardaPend_().then(enviar_).then(function () {
+    var tr = []; lotes.forEach(function (L) { tr = tr.concat(L.trabajos || []); });
+    quitaPend_(lotes); APART_ = APART_.concat(r.aparta); marcaCopia_();
+    if (tr.length) enFila_(function () { return hacerTrabajos_(trabajosUtiles_(tr)); });
+    return guardaPend_().then(function () { return r; });
+  });
+}
+/* Si algo no se ha borrado al final (había cambiado fuera), tampoco su archivo ni su evento */
+function trabajosUtiles_(l) {
+  return l.filter(function (x) {
+    if (x.accion === 'papelera') return !leer_('Adjuntos').some(function (a) { return String(a.file_id) === String(x.file_id); });
+    if (x.accion === 'borrarEvento') return !leer_('Tareas').some(function (t) { return String(t.evento_id || '') === String(x.evento_id) && t.fecha; });
+    if (x.accion === 'evento') return filaPos_('Tareas', x.id) >= 0;
+    return true;
+  });
+}
+
+/* ---------- Con y sin conexión ---------- */
+function ponRed_(hay) { var antes = SIN_RED_; SIN_RED_ = !hay; if (antes !== SIN_RED_ || ENVIADOS_) avisaEstado_(); }
+function tengoDatos_() { return DB_PRECARGA_.every(function (n) { return DB_[n] || RAW_[n]; }); }
+/* No responde: se sigue con lo que hay en memoria o, si se acaba de abrir, con la copia de este dispositivo y sus cambios pendientes */
+function entraSinRed_(e) {
+  if (tengoDatos_()) { ponRed_(false); apuntaBuena_(); return Promise.resolve(); }
+  return leeCopia_().then(function (c) {
+    if (!c) throw e;
+    meteCopia_(c); apuntaBuena_(); ponRed_(false);
+  });
+}
+var SONDA_ = false;
+function ping_() {
+  return fetchT_(CONF.url + '/auth/v1/health', { method: 'GET', headers: { apikey: CONF.key }, cache: 'no-store' }, 8000).then(function (r) { if (r.status >= 500) throw errRed_('no responde', r.status); });
+}
+/* ¿Ha vuelto la conexión? Se mira fuera de la fila, para no parar lo que estés haciendo */
+function sondea_() {
+  if (SONDA_ || !(SIN_RED_ || PEND_.length)) return Promise.resolve();
+  SONDA_ = true;
+  return ping_().then(function () {
+    // si el permiso caducó sin conexión, supabase-js tarda un poco en renovarlo: se espera aquí, sin parar la fila
+    return Promise.race([SB.auth.getSession(), new Promise(function (ok) { setTimeout(ok, 35000); })]).catch(function () {});
+  }).then(function () {
+    return enFila_(function () { if (SIN_RED_ || PEND_.length) return recargarTodo_().then(avisaCambio_); });
+  }).catch(function (e) { avisaEstado_(); }).then(function () { SONDA_ = false; });
+}
+function compruebaRed_() { return SIN_RED_ ? sondea_() : ping_().catch(function (e) { return enFila_(function () { if (!SIN_RED_ && tengoDatos_()) { ponRed_(false); VIEJO_ = true; } }); }); }
+function estado_() {
+  var f = function (L) { return { id: L.id, hora: L.hora, que: L.que, motivo: L.motivo || '', sinFila: !!L.sinFila, texto: L.motivo ? textoApartado_(L) : '' }; };
+  return { sinRed: SIN_RED_, subiendo: SUBIENDO_, noGuarda: PEND_MAL_, pendientes: (SIN_RED_ || SUBIENDO_ ? PEND_ : []).map(f), apartados: APART_.map(f) };
+}
+function avisaEstado_() { var env = ENVIADOS_; if (AL_ESTADO_) { ENVIADOS_ = null; try { AL_ESTADO_(estado_(), env); } catch (e) {} } }
+/* Lo que se había escrito en un cambio que no se ha podido enviar, para poder copiarlo */
+function textoApartado_(L) {
+  return (L.filas || []).map(function (f) {
+    var o = f.nueva || f.cambios || {};
+    return IMPORTA_.filter(function (c) { return o[c] !== undefined && o[c] !== null && o[c] !== '' && c !== 'lista'; }).map(function (c) { return c + ': ' + (Array.isArray(o[c]) ? o[c].join(', ') : o[c]); }).join('\n');
+  }).filter(Boolean).join('\n\n');
+}
+function descartaApartado_(id) { return enFila_(function () { APART_ = APART_.filter(function (x) { return x.id !== id; }); return guardaPend_().then(avisaEstado_); }); }
+function reintentaApartado_(id) {
+  return enFila_(function () {
+    var a = APART_.filter(function (x) { return x.id === id; });
+    APART_ = APART_.filter(function (x) { return x.id !== id; });
+    a.forEach(function (x) { PEND_.push({ id: x.id, hora: x.hora, que: x.que, filas: x.filas, trabajos: x.trabajos || [] }); });
+    return guardaPend_().then(avisaEstado_);
+  }).then(sondea_);
+}
+
+/* ---------- Copia en el dispositivo, al día también con lo que cambias (no solo al abrir) ---------- */
+var COPIA_T_ = null, COPIA_SUCIA_ = false;
+function marcaCopia_() { COPIA_SUCIA_ = true; if (!COPIA_T_ && typeof setTimeout === 'function') COPIA_T_ = setTimeout(guardaCeldasYa_, 60000); }
+function guardaCeldasYa_() { clearTimeout(COPIA_T_); COPIA_T_ = null; if (!PEND_.length && !SIN_RED_) return guardaCeldas_(BUENA_); }
+function guardaCeldas_(b) {   // b = lo último que se sabe guardado en Supabase
+  if (!COPIA_SUCIA_ || !CONF.usuario || !b || DB_PRECARGA_.some(function (n) { return !b[n]; })) return Promise.resolve();
+  var celdas = {};
+  Object.keys(b).forEach(function (n) {
+    var ks = Object.keys(b[n].snap).filter(function (k) { return b[n].orig[k] !== undefined; });
+    celdas[n] = { cab: b[n].cab, filas: ks.map(function (k) { return b[n].snap[k]; }), ids: b[n].pk ? null : ks.map(Number) };
+  });
+  COPIA_SUCIA_ = false; COPIA_T0_ = Date.now();
+  return idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), celdas: celdas }, 'datos'); }).catch(function () { COPIA_SUCIA_ = true; });
+}
+function meteCopia_(c) {   // la copia + los cambios pendientes, sin enviar nada
+  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
+  if (c.tablas) Object.keys(c.tablas).forEach(function (n) { RAW_[n] = c.tablas[n]; });
+  else Object.keys(c.celdas).forEach(function (n) {
+    var g = c.celdas[n], def = DB_DEF_[n], cab = HOJAS[n].slice(), igual = cab.join('|') === g.cab.join('|'), st = { cab: cab, rows: [], ids: [], orig: {}, snap: {} };
+    g.filas.forEach(function (r, i) {
+      var fila = igual ? r : cab.map(function (x) { var j = g.cab.indexOf(x); return j < 0 ? '' : r[j]; }), o = dbFilaABase_(n, cab, fila);
+      if (!o) return;
+      var k = def.pk ? String(o[def.pk]) : String(g.ids[i]);
+      st.rows.push(fila); st.ids.push(def.pk ? null : g.ids[i]); st.orig[k] = JSON.stringify(o); st.snap[k] = fila.slice();
+    });
+    DB_[n] = st;
+  });
+  if (PEND_.length) { aplicaLotes_(PEND_, true); dbFlush_(); }
+  SALIDA_ = []; TRABAJOS_ = [];
 }
 
 /* ---------- Las funciones que llama la página ---------- */
@@ -3533,36 +3901,54 @@ var COLA_ = Promise.resolve();
 function enFila_(f) { var p = COLA_.then(f); COLA_ = p.catch(function () {}); return p; }
 
 function ejecutar_(fn, args, reintento) {
-  var f = API_[fn];
+  var f = API_[fn], lee = fn === 'getData' || fn === 'recargar';
   if (fn === 'recargar') { VIEJO_ = true; f = getData; }
   if (!f) return Promise.reject(new Error('La web no sabe hacer «' + fn + '»'));
-  var antes = VIEJO_ ? recargarTodo_() : Promise.resolve();
-  return antes.then(function () { return cargar_(DB_PRECARGA_.concat(NECESITA_[fn] || []), false); }).then(function () {
-    if (NECESITA_[fn]) return cargar_(NECESITA_[fn], true);   // el archivo se lee fresco (lo cambia el archivado de cada noche)
+  var antes = SIN_RED_ ? Promise.resolve() : (VIEJO_ ? recargarTodo_() : Promise.resolve()).then(function () {
+    return cargar_(DB_PRECARGA_.concat(NECESITA_[fn] || []), false);
   }).then(function () {
+    if (NECESITA_[fn]) return cargar_(NECESITA_[fn], true);   // el archivo se lee fresco (lo cambia el archivado de cada noche)
+  }).catch(function (e) { if (!e || !e.red) throw e; return entraSinRed_(e); });
+  return antes.then(function () {
+    if (SIN_RED_ && !lee && !SIN_RED_PUEDE_[fn]) throw new Error('Sin conexión no se puede hacer esto. Inténtalo cuando vuelva internet');
     var r, error = null;
-    TRABAJOS_ = [];
-    if (fn !== 'getData' && fn !== 'recargar') apuntaBuena_();
+    TRABAJOS_ = []; LOTE_ = lee ? null : [];
+    if (!lee) apuntaBuena_();
     try { r = f.apply(null, args); } catch (e) { error = e; }
-    if (error && /^FALTA:/.test(error.message) && !reintento) {        // faltaba una tabla: se descarta lo hecho y se repite
-      SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true;
-      return ejecutar_(fn, args, true);
+    if (error && /^FALTA:/.test(error.message)) {                      // faltaba una tabla: se descarta lo hecho y se repite
+      SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; VIEJO_ = true;
+      if (SIN_RED_) error = new Error('Sin conexión no se puede hacer esto. Inténtalo cuando vuelva internet');
+      else if (!reintento) return ejecutar_(fn, args, true);
     }
     var asincrono = r && typeof r.then === 'function';
     return (asincrono ? r : Promise.resolve(r)).then(function (x) { r = x; }, function (e) { error = error || e; }).then(function () {
       // ha fallado a medias: no se guarda nada (podría quedar a medio hacer) y la próxima vez se vuelve a leer todo de Supabase
-      if (error) { SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true; throw error; }
+      if (error) { SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; VIEJO_ = true; throw error; }
       try { dbFlush_(); }
-      catch (e) { SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true; throw new Error('No se ha podido preparar el guardado: ' + (e && e.message ? e.message : e)); }
-      var trabajos = TRABAJOS_; TRABAJOS_ = [];
+      catch (e) { SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; VIEJO_ = true; throw new Error('No se ha podido preparar el guardado: ' + (e && e.message ? e.message : e)); }
+      var trabajos = TRABAJOS_, filas = LOTE_ || [], lote = null; TRABAJOS_ = []; LOTE_ = null;
+      if (filas.length) lote = { id: nuevoId_(), hora: ahoraStr_(), que: loteTexto_(fn, filas), filas: filas, trabajos: trabajos };
+      if (SIN_RED_) {                                                   // 📴 se queda en el dispositivo hasta que vuelva la conexión
+        SALIDA_ = [];
+        if (!lote) { apuntaBuena_(); return r; }
+        PEND_.push(lote);
+        return guardaPend_().then(function () { apuntaBuena_(); avisaEstado_(); return r; });
+      }
+      // antes de enviarlo se apunta en el dispositivo: si la conexión se corta a medias o se cierra la app, no se pierde
+      if (lote) { lote.env = envDe_([lote]); PEND_.push(lote); guardaPend_(); }
       return enviar_().then(function () {
-        apuntaBuena_();
+        if (lote) { quitaPend_([lote]); guardaPend_(); }
+        apuntaBuena_(); if (lote) marcaCopia_();
         if (trabajos.length) enFila_(function () { return hacerTrabajos_(trabajos); });
-        if (error) throw error;
         return r;
       }, function (e) {
-        VIEJO_ = true;                                                   // no se pudo guardar: se vuelve a leer todo de Supabase
-        throw new Error('No se ha podido guardar: ' + (e && e.message ? e.message : e));
+        SALIDA_ = []; VIEJO_ = true;
+        if (e && e.red) {                                               // sin conexión: queda pendiente y se sigue trabajando
+          guardaCeldas_(BUENA_);
+          return (lote ? guardaPend_() : Promise.resolve()).then(function () { ponRed_(false); apuntaBuena_(); return r; });
+        }
+        if (lote) { quitaPend_([lote]); guardaPend_(); }
+        throw new Error('No se ha podido guardar: ' + (e && e.message ? e.message : e));   // la base de datos lo rechaza: se vuelve a leer todo
       });
     });
   });
@@ -3575,6 +3961,7 @@ function aplicarCambio_(tabla, ev) {
   var nombre = TABLA_A_HOJA_[tabla]; if (!nombre) return false;
   var st = DB_[nombre];
   if (!st) { if (RAW_[nombre]) { dbStore_(nombre); st = DB_[nombre]; } else return false; }
+  marcaCopia_();
   var def = DB_DEF_[nombre], pk = def.pk || 'id';
   var busca = function (k) {
     if (def.pk) { var c = st.cab.indexOf(def.pk); for (var i = 0; i < st.rows.length; i++) if (String(st.rows[i][c]).trim() === k) return i; }
@@ -3613,7 +4000,7 @@ function escuchar_() {
   // si la conexión se corta (el móvil se duerme, se va la red…), lo que cambie mientras no llega: al volver se lee todo de nuevo
   canal.subscribe(function (estado) {
     if (estado === 'SUBSCRIBED') {
-      if (CANAL_YA_ && !CANAL_OK_) { VIEJO_ = true; avisaCambio_(); }
+      if (CANAL_YA_ && !CANAL_OK_) { VIEJO_ = true; if (SIN_RED_) sondea_(); else avisaCambio_(); }
       CANAL_OK_ = CANAL_YA_ = true;
     } else { CANAL_OK_ = false; VIEJO_ = true; }
   });
@@ -3636,27 +4023,23 @@ function idb_(modo, f) {
 }
 function guardaCopia_() {
   if (!CONF.usuario) return;
-  var tablas = {};
+  var tablas = {}, t0 = Date.now();
   DB_PRECARGA_.forEach(function (n) { if (RAW_[n]) tablas[n] = RAW_[n]; });
   if (Object.keys(tablas).length !== DB_PRECARGA_.length) return;
-  setTimeout(function () { idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), tablas: tablas }, 'datos'); }).catch(function () {}); }, 1500);
+  setTimeout(function () { if (COPIA_T0_ > t0) return; idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), tablas: tablas }, 'datos'); }).catch(function () {}); }, 1500);
 }
 function leeCopia_() {
   return idb_('readonly', function (s) { return s.get('datos'); }).then(function (c) {
-    return c && c.usuario === CONF.usuario && c.tablas && Date.now() - c.t < 30 * 864e5 ? c : null;
+    return c && c.usuario === CONF.usuario && (c.tablas || c.celdas) && Date.now() - c.t < 30 * 864e5 ? c : null;
   }, function () { return null; });
 }
-function borraCopia_() { return idb_('readwrite', function (s) { return s.delete('datos'); }).catch(function () {}); }
-var recargarSinCopia_ = recargarTodo_;
-recargarTodo_ = function () { return recargarSinCopia_().then(guardaCopia_); };
+function borraCopia_() { PEND_ = []; APART_ = []; return idb_('readwrite', function (s) { s.delete('datos'); return s.delete(CLAVE_PEND_); }).catch(function () {}); }
 /* Pinta con la copia: getData sobre los datos guardados, sin enviar nada (lo que haga falta guardar se hará con los datos frescos) */
 function desdeCopia_() {
   return leeCopia_().then(function (c) {
     if (!c || !VIEJO_) return null;
-    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = [];
-    Object.keys(c.tablas).forEach(function (n) { RAW_[n] = c.tablas[n]; });
     var d = null;
-    try { VIEJO_ = false; d = getData(); apuntaBuena_(true); } catch (e) { d = null; }
+    try { VIEJO_ = false; meteCopia_(c); d = getData(); apuntaBuena_(true); } catch (e) { d = null; }
     DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true;   // la próxima operación trae los datos frescos
     if (d) d.deCopia = true;
     return d;
@@ -3664,7 +4047,7 @@ function desdeCopia_() {
 }
 
 return {
-  iniciar: function (conf, sb, alCambiar) { Object.assign(CONF, conf); SB = sb; AL_CAMBIAR_ = alCambiar; VIEJO_ = true; escuchar_(); },
+  iniciar: function (conf, sb, alCambiar) { Object.assign(CONF, conf); SB = sb; AL_CAMBIAR_ = alCambiar; VIEJO_ = true; enFila_(iniciaPend_); escuchar_(); },
   llamar: function (fn, args) {
     return enFila_(function () {
       return ejecutar_(fn, args || [], false).catch(function (e) {
@@ -3678,7 +4061,9 @@ return {
   hayQueRecargar: function (oculta) { return VIEJO_ || !CANAL_OK_ || oculta > 15 * 60000; },
   desdeCopia: function () { return enFila_(desdeCopia_); },
   borraCopia: borraCopia_,
-  _prueba: { unirTextos: unirTextos_, aplicarCambio: aplicarCambio_, DB: function () { return DB_; } }
+  sondea: sondea_, estado: estado_, alEstado: function (f) { AL_ESTADO_ = f; avisaEstado_(); }, compruebaRed: compruebaRed_, guardaYa: guardaCeldasYa_,
+  reintentaApartado: reintentaApartado_, descartaApartado: descartaApartado_,
+  _prueba: { unirTextos: unirTextos_, unirPend: unirPend_, enFila: enFila_, aplicarCambio: aplicarCambio_, DB: function () { return DB_; } }
 };
 })();
 
@@ -10405,6 +10790,8 @@ function alternaFamilia(id) {
   });
 }
 function salir() {
+  var sin = RED_.pendientes.length + RED_.apartados.length;
+  if (sin && !confirm('Tienes ' + cambiosN(sin) + ' sin enviar en este dispositivo.\n\nSi cierras la sesión ahora, se pierden. ¿Cerrarla de todas formas?')) return;
   SERVIDOR.borraCopia().then(function () { return SBC.auth.signOut(); }).then(function () { location.href = location.origin + location.pathname; });
 }
 document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'oSalir') salir(); });
@@ -10415,7 +10802,64 @@ function refrescoDeFuera() {
   if (ED || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
   run('getData').then(setData);
 }
-window.addEventListener('online', function () { if (ARRANCADA) { SERVIDOR.viejo(); refrescoDeFuera(); } });   // vuelve la conexión: datos frescos
+/* ===================== 📴 Sin conexión: aviso arriba y lista de cambios por enviar (guardarlos y enviarlos lo hace SERVIDOR) ===================== */
+var RED_ = { sinRed: false, subiendo: false, noGuarda: false, pendientes: [], apartados: [] };
+function cambiosN(n) { return n + (n === 1 ? ' cambio' : ' cambios'); }
+function pintaRed(e, enviados) {
+  var antes = RED_; RED_ = e;
+  var b = $('redbar');
+  if (!b) {
+    b = document.createElement('button'); b.id = 'redbar'; b.type = 'button';
+    var top = document.querySelector('header .top'); top.parentNode.insertBefore(b, top.nextSibling);
+    b.onclick = panelRed;
+  }
+  var n = e.pendientes.length, a = e.apartados.length, t = '', c = 'redbar on';
+  if (e.sinRed && e.noGuarda) { t = '⚠️ Sin conexión y sin sitio para guardar: no cierres la app hasta que vuelva internet'; c += ' mal'; }
+  else if (e.subiendo) { t = '🔄 Enviando ' + cambiosN(n) + '…'; c += ' sube'; }
+  else if (e.sinRed) t = '📴 Sin conexión' + (n ? ' · ' + cambiosN(n) + (n === 1 ? ' guardado' : ' guardados') + ' aquí' : ': puedes seguir trabajando');
+  else if (a) { t = '⚠️ ' + cambiosN(a) + ' sin poder enviar'; c += ' mal'; }
+  b.className = t ? c : 'redbar';
+  b.innerHTML = t ? '<span>' + esc(t) + '</span>' + (n || a ? '<b>Ver</b>' : '') : '';
+  if (e.sinRed && n && !antes.pendientes.length) toast('📴 Sin conexión: lo guardo aquí y lo envío solo cuando vuelva');
+  if (enviados) {
+    var x = [];
+    if (enviados.n > 0) x.push((enviados.n === 1 ? 'Enviado el cambio que tenías pendiente' : 'Enviados los ' + enviados.n + ' cambios que tenías pendientes'));
+    if (enviados.noBorradas.length) x.push('No he borrado «' + enviados.noBorradas[0] + '»' + (enviados.noBorradas.length > 1 ? ' y ' + (enviados.noBorradas.length - 1) + ' más' : '') + ': había cambiado en otro sitio');
+    if (enviados.otras) x.push('En ' + (enviados.otras === 1 ? 'una tarea he dejado' : enviados.otras + ' tareas he dejado') + ' lo que se cambió después en otro sitio');
+    if (enviados.num.length) x.push(enviados.num.slice(0, 3).map(function (z) { return 'T-' + z[0] + ' ahora es T-' + z[1]; }).join(', '));
+    if (x.length) toast((enviados.noBorradas.length || enviados.otras ? '⚠️ ' : '✅ ') + x.join('. '));
+  }
+  if ($('md').className.indexOf('on') >= 0 && $('redLista')) panelRed();
+}
+function panelRed() {
+  var e = RED_, hora = function (h) { h = String(h || ''); return h.slice(8, 10) + '/' + h.slice(5, 7) + ' · ' + h.slice(11, 16); };
+  if (!e.pendientes.length && !e.apartados.length) { $('md').className = 'back'; return; }
+  var h = '<h2 id="redLista">📴 Cambios sin enviar</h2>';
+  if (e.pendientes.length) h += '<p style="margin:0 0 8px;color:#6B7385;font-size:14px">Están guardados en este dispositivo. Se envían solos cuando vuelve la conexión, aunque cierres la app: en ese caso, al abrirla otra vez.</p>' +
+    e.pendientes.map(function (L) { return '<div class="redit">' + esc(L.que) + '<small>' + hora(L.hora) + '</small></div>'; }).join('');
+  if (e.apartados.length) h += '<h3 style="margin:14px 0 4px">⚠️ No se han podido enviar</h3>' + e.apartados.map(function (L) {
+    return '<div class="redit">' + esc(L.que) + '<small>' + hora(L.hora) + ' · ' + esc(L.motivo) + '</small>' + (L.texto ? '<pre>' + esc(L.texto) + '</pre>' : '') +
+      '<div class="seg">' + (L.sinFila ? '' : '<button data-redre="' + esc(L.id) + '">🔄 Reintentar</button>') + '<button data-redno="' + esc(L.id) + '">🗑 Descartar</button></div></div>';
+  }).join('');
+  h += '<div class="seg" style="margin-top:14px">' + (e.pendientes.length ? '<button id="redYa">🔄 Enviar ahora</button>' : '') + '<button id="redX">Cerrar</button></div>';
+  $('mdS').innerHTML = h; $('md').className = 'back on';
+  $('redX').onclick = function () { $('md').className = 'back'; };
+  if ($('redYa')) $('redYa').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = '🔄 Probando…';
+    SERVIDOR.sondea().then(function () { if (RED_.sinRed) { toast('📴 Sigue sin haber conexión'); if ($('redLista')) panelRed(); } });
+  };
+  $('mdS').querySelectorAll('[data-redre]').forEach(function (b) { b.onclick = function () { b.disabled = true; SERVIDOR.reintentaApartado(b.dataset.redre); }; });
+  $('mdS').querySelectorAll('[data-redno]').forEach(function (b) { b.onclick = function () { if (confirm('¿Descartar este cambio? Se borra de este dispositivo y no se puede recuperar.')) SERVIDOR.descartaApartado(b.dataset.redno); }; });
+}
+window.addEventListener('online', function () { if (!ARRANCADA) return; if (RED_.sinRed) SERVIDOR.sondea(); else { SERVIDOR.viejo(); refrescoDeFuera(); } });   // vuelve la conexión: datos frescos
+window.addEventListener('offline', function () { if (ARRANCADA) SERVIDOR.compruebaRed(); });
+document.addEventListener('visibilitychange', function () { if (!ARRANCADA) return; if (document.hidden) SERVIDOR.guardaYa(); else if (RED_.sinRed) SERVIDOR.sondea(); });
+window.addEventListener('beforeunload', function (ev) { if (RED_.noGuarda && RED_.pendientes.length) { ev.preventDefault(); ev.returnValue = ''; } });
+/* La sesión que guarda supabase-js en este dispositivo: para abrir la app sin conexión aunque el permiso (1 h) haya caducado.
+   Solo sirve para ver la copia de este dispositivo: para leer o guardar en Supabase hace falta un permiso en vigor. */
+function sesionLocal() {
+  try { var s = JSON.parse(localStorage.getItem('sb-' + SB_URL.replace(/^https:\/\/([^.]+).*$/, '$1') + '-auth-token') || 'null'); return s && s.user && s.refresh_token ? { user: s.user } : null; } catch (e) { return null; }
+}
 /* ===================== 🔢 PIN de bloqueo (solo en los dispositivos donde lo actives, p. ej. el PC) =====================
    El PIN se guarda cifrado en Supabase (tabla «seguridad», que la web no puede leer). En cada dispositivo se elige si se pide:
    marca «mt_pin_aqui» en este navegador. Se pide al abrir la app y tras PIN_MIN minutos sin usarla.
@@ -10427,7 +10871,7 @@ function marcaDesbloq() { PIN_ULT = Date.now(); try { sessionStorage.setItem('mt
 function desbloqHace() { try { return Date.now() - Number(sessionStorage.getItem('mt_desbloq') || 0); } catch (e) { return Infinity; } }
 function compruebaPin(sigue) {
   if (!pinAqui()) { sigue(); return; }
-  SBC.rpc('mt_pin_estado').then(null, function (e) { return { error: e || {} }; }).then(function (r) {
+  (navigator.onLine === false ? Promise.resolve({ error: { message: 'sin conexión' } }) : SBC.rpc('mt_pin_estado').then(null, function (e) { return { error: e || {} }; })).then(function (r) {
     if (r.error) {   // sin conexión no se puede comprobar: solo se pasa si se puso hace poco en esta misma pestaña
       console.warn('PIN', r.error);
       if (desbloqHace() < PIN_MIN * 60000) { PIN_DEF = true; pintaBotonPin(); marcaDesbloq(); sigue(); return; }
@@ -10557,15 +11001,25 @@ function pantallaErrorCarga(e) {
   $('bRe').onclick = function () { location.reload(); };
 }
 function arrancar() {
-  SBC.auth.getSession().catch(function (e) { pantallaErrorCarga(e); return null; }).then(function (r) {
-    if (r === null) return;
+  var local = sesionLocal(), hecho = false;
+  if (navigator.onLine === false && local) { entra(local); return; }
+  // con mala conexión, renovar el permiso puede tardar medio minuto: a los 5 s se abre con lo que hay en el dispositivo
+  if (local) setTimeout(function () { entra(local); }, 5000);
+  SBC.auth.getSession().then(function (r) {
     var s = r && r.data && r.data.session;
-    if (!s) { pantallaEntrar(); return; }
+    if (s) { entra(s); return; }
+    if (r && r.error && local && (navigator.onLine === false || /fetch|network|load failed/i.test(r.error.message || ''))) { entra(local); return; }
+    if (!hecho) { hecho = true; pantallaEntrar(); }
+  }, function (e) { if (local) entra(local); else pantallaErrorCarga(e); });
+  function entra(s) {
+    if (hecho) return; hecho = true;
     var em = String(s.user && s.user.email || '').toLowerCase();
     if (em !== EMAIL_OK) {
       SBC.rpc('mt_familia').then(function (x) {
-        if (x && x.error) { pantallaErrorCarga(x.error); return; }
-        if (!x || !x.data) { pantallaSinAcceso(em); return; }
+        var fam = null; try { fam = JSON.parse(localStorage.getItem('mt_fam') || 'null'); } catch (e) {}
+        if (x && x.error) { if (!fam || fam.em !== em || x.status) { pantallaErrorCarga(x.error); return; } x = { data: fam.n }; }   // sin conexión: quien ya había entrado aquí
+        if (!x || !x.data) { try { localStorage.removeItem('mt_fam'); } catch (e) {} pantallaSinAcceso(em); return; }
+        try { localStorage.setItem('mt_fam', JSON.stringify({ em: em, n: x.data })); } catch (e) {}
         FAMILIA = true; FAM_NOMBRE = x.data; document.body.classList.add('familia');
         sigue();
       });
@@ -10578,6 +11032,7 @@ function arrancar() {
     $('entrada').style.display = 'none';
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname);
     SERVIDOR.iniciar({ url: SB_URL, key: SB_KEY, ayudante: AYUDANTE_URL, appUrl: location.origin + location.pathname, familia: FAMILIA, usuario: em }, SBC, refrescoDeFuera);
+    SERVIDOR.alEstado(pintaRed);
     // 💾 primero se pinta con la copia guardada en este dispositivo (al momento) y luego con los datos frescos de Supabase
     var pintada = false;
     SERVIDOR.desdeCopia().then(function (d) {
@@ -10592,7 +11047,7 @@ function arrancar() {
     cargaFamIds();
     ofrecerPin();
     }
-  });
+  }
 }
 SBC.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') pantallaEntrar(); });
 /* ===================== 📎 Adjuntos en Supabase Storage =====================
