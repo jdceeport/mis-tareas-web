@@ -39,7 +39,9 @@ self.addEventListener('fetch', function (e) {
   if (url.searchParams.has('code') || url.searchParams.has('adj') || url.searchParams.has('v')) return;   // vuelta de Google, adjuntos y pruebas: siempre de la red
 
   var pagina = req.mode === 'navigate';
-  var clave = pagina ? url.origin + url.pathname : req.url;   // la página se guarda sin «?t=…»
+  // la página se guarda sin «?t=…»; habitos.html, con su versión (?ver=…): si cambia, no se enseña la guardada
+  var ver = url.searchParams.get('ver');
+  var clave = pagina ? url.origin + url.pathname + (ver ? '?ver=' + ver : '') : req.url;
   e.respondWith(caches.open(CACHE).then(function (c) {
     return c.match(clave).then(function (guardada) {
       var red = fetch(req, { cache: 'no-cache' }).then(function (n) {
@@ -47,6 +49,9 @@ self.addEventListener('fetch', function (e) {
           var et1 = guardada && (guardada.headers.get('etag') || guardada.headers.get('last-modified'));
           var et2 = n.headers.get('etag') || n.headers.get('last-modified');
           c.put(clave, n.clone());
+          if (pagina && ver) c.keys().then(function (ks) {   // fuera las versiones anteriores
+            ks.forEach(function (k) { var u = new URL(k.url); if (u.origin === url.origin && u.pathname === url.pathname && k.url !== clave) c.delete(k); });
+          });
           if (guardada && pagina && et1 && et2 && et1 !== et2) avisaNueva();
         }
         return n;
