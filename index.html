@@ -1535,6 +1535,7 @@ function guardarTarea_(t) {
     const madre = filas.find(f => String(f.id) === n.padre);
     if (madre) n.etiquetas = listaEtiq_(madre.etiquetas);
   }
+  if (prev && t.eventoSuelto !== undefined) n.evento_id = String(t.eventoSuelto || '');   // ✅ plan que pasa a Hechos: su evento se queda en Calendar sin enlazar (y al deshacer, se vuelve a enlazar)
   // si está en Google Calendar y cambia algo que se ve en el evento, se actualiza
   const quitarAviso = prev && base.aviso !== '' && n.aviso === '';
   if (prev && n.evento_id && ['titulo','notas','fecha','hora','hora_fin','aviso'].some(k => String(base[k] === undefined ? '' : base[k]) !== String(n[k] === undefined ? '' : n[k]))) {
@@ -5296,6 +5297,33 @@ function esAgenda(lid) {
   return (AG_CACHE.m[lid] = r);
 }
 function planBadge(t) { return !t.padre && esAgenda(t.lista) ? estadoBadge(t, t.estado !== 'hecha') : ''; }
+// ✅ un plan marcado «Hecho» pasa a la lista «Hechos» de su Agenda, como ficha: la fecha va a la línea «Fecha:» de las notas (ver fechaPlan)
+// y así deja de salir en Hoy, 7 días y Atrasadas. Devuelve lo que hay que guardar, o null si no toca (los que se repiten no se mueven).
+function planHecho(t, notas) {
+  if (t.padre || t.repetir || esNota(t) || esPlantilla(t) || !esAgenda(t.lista)) return null;
+  var h = null;
+  for (var n = nodoDe(t.lista), i = 0; n && !h && i < 12; n = nodoDe(n.padre), i++) {
+    h = hijosNodo(n.id).find(function (x) { return x.tipo === 'lista' && /^\W*hechos$/.test(norm(x.nombre)); });
+    if (/\bagenda\b/.test(norm(n.nombre))) break;
+  }
+  if (!h || (esFicha(t) && t.lista === h.id)) return null;
+  var o = { id: t.id, notas: notas, lista: h.id };
+  if (esFicha(t)) return o;
+  if (t.fecha) { var f = t.fecha.split('-'); o.notas = ponDato(notas, 'Fecha', f[2] + '/' + f[1] + '/' + f[0] + (t.hora ? ' · ' + t.hora : '')); }
+  return Object.assign(o, { tipo: 'ficha', estado: 'pendiente', prioridad: 0, foco: false, fecha: '', hora: '', hora_fin: '', aviso: '', espera_quien: '', espera_reclamar: '', fase: '', tablero: '',
+    eventoSuelto: '' });   // si está en Google Calendar, el evento se queda allí (no se borra)
+}
+function pasaAHechos(t, o) {
+  var antes = { id: t.id }, notasAntes = t.notas;
+  Object.keys(o).forEach(function (k) { if (k !== 'id') antes[k] = k === 'eventoSuelto' ? t.evento_id || '' : t[k] === undefined || t[k] === null ? '' : t[k]; });
+  var pon = function (x, c) { Object.keys(c).forEach(function (k) { if (k === 'eventoSuelto') x.evento_id = c[k]; else x[k] = c[k]; }); LPLAN_ = null; pinta(); };
+  pon(t, o);
+  run('guardarTarea', o, { notas: notasAntes }).then(setData).catch(function () {});
+  toast('✅ ' + t.titulo.slice(0, 30) + ' → pasa a Hechos', 'Deshacer', function () {
+    var y = porId(t.id); if (y) pon(y, antes);
+    run('guardarTarea', antes, { notas: o.notas }).then(setData).catch(function () {});
+  });
+}
 // tocar la etiqueta: elegir otro Estado (los que usan las fichas de su lista) sin abrir la ficha
 function popEstFicha(el, id) {
   var t = porId(id); if (!t) return;
@@ -5311,7 +5339,9 @@ function popEstFicha(el, id) {
   var top = r.bottom + 4, hh = op.length * 38 + 12; if (top + hh > window.innerHeight) top = Math.max(8, r.top - hh); pop.style.top = top + 'px';
   pop.querySelectorAll('[data-sfe]').forEach(function (b) {
     b.onclick = function (e) {
-      e.stopPropagation(); cierraPop(); var v = b.dataset.sfe; if (v === cur) return;
+      e.stopPropagation(); cierraPop(); var v = b.dataset.sfe;
+      var ph = v === 'Hecho' ? planHecho(t, ponDato(t.notas, 'Estado', v)) : null; if (ph) { pasaAHechos(t, ph); return; }
+      if (v === cur) return;
       var mv = euDestino(t, v), antes = t.notas, o = { id: t.id, notas: ponDato(t.notas, 'Estado', v) };
       t.notas = o.notas; if (mv) { o.lista = mv; t.lista = mv; }
       pintaLista();
