@@ -5262,7 +5262,7 @@ function filaUna(t, esSub, subs, hechasN) {
   return '<div class="row' + (esSub ? ' sub' : '') + (t.estado === 'hecha' ? ' done' : '') + (t.nolohare ? ' nlh' : '') + (UI.modoSel && UI.sel[t.id] ? ' selec' : '') + '" data-id="' + t.id + '"' + (DND_OK && (esSub || !t.padre) ? ' draggable="true"' : '') + '>' +
     (UI.modoSel ? '<button class="chk selbox' + (UI.sel[t.id] ? ' on' : '') + '">' + (UI.sel[t.id] ? '✓' : '') + '</button>'
       : '<button class="' + cls + '" data-chk="' + t.id + '">' + (t.nolohare ? '🚫' : t.estado === 'hecha' ? '✓' : t.estado === 'en_espera' ? '⏸️' : '') + '</button>') +
-    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
+    '<div class="main" data-ed="' + t.id + '"><div class="tit">' + titFila(t) + (esSub ? '' : planBadge(t)) + '</div>' + trozoQ(t, qActual()) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
     (esSub ? '' : UI.vista === 'hechas' && t.estado === 'hecha' ? '<button class="mini arcb" data-arc="' + t.id + '" title="Archivar">🗄️</button>' : '<button class="star' + (t.foco ? ' on' : '') + '" data-star="' + t.id + '" title="' + (t.foco ? 'Quitar del foco' : 'Foco: hacer ya') + '">' + (t.foco ? '★' : '☆') + '</button><button class="dot" data-dot="' + t.id + '" title="Prioridad: ' + p.n + '"><span style="background:' + p.c + '"></span></button>') +
     '<span class="acts">' + (!esSub && t.estado !== 'hecha' ? '<button class="act add" data-addsub="' + t.id + '" title="Añadir subtarea">＋</button>' : '') +
     '<button class="act del" data-del="' + t.id + '" title="Borrar">🗑</button></span>' +
@@ -5281,14 +5281,28 @@ function filaFichaGrp(t) {
   return grupo ? '<div class="tgrp">' + h + '</div>' : h;
 }
 // 🏷️ etiqueta de color con el «Estado:» de la ficha (Quiero probar, Probado, Confirmado…) junto al título
-function estadoBadge(t) { var e = datoFicha(t, 'Estado'); if (!e) return juegoDeLista(t.lista) ? '<span class="estb estsin" data-fest="' + t.id + '" title="Poner estado">Sin estado ▾</span>' : ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
+function estadoBadge(t, vacio) { var e = datoFicha(t, 'Estado'); if (!e) return vacio || juegoDeLista(t.lista) ? '<span class="estb estsin" data-fest="' + t.id + '" title="Poner estado">Sin estado ▾</span>' : ''; var c = EST_COL[e]; return '<span class="estb" data-fest="' + t.id + '" title="Cambiar" style="background:' + (c ? c[0] : '#64748B') + '">' + esc(e) + ' ▾</span>'; }
+// 📅 los planes de PLANES › Agenda son tareas normales (con fecha y avisos): llevan la misma etiqueta, y «Sin estado ▾» si les falta y no están hechos
+var AG_CACHE = { s: null, m: {} };
+function esAgenda(lid) {
+  if (!lid) return false;
+  if (AG_CACHE.s !== S) AG_CACHE = { s: S, m: {} };
+  if (lid in AG_CACHE.m) return AG_CACHE.m[lid];
+  var r = false, ag = false;
+  for (var n = nodoDe(lid), i = 0; n && i < 12; n = nodoDe(n.padre), i++) {
+    var x = norm(n.nombre);
+    if (/\bagenda\b/.test(x)) ag = true; else if (ag && /\bplanes\b/.test(x)) { r = true; break; }
+  }
+  return (AG_CACHE.m[lid] = r);
+}
+function planBadge(t) { return !t.padre && esAgenda(t.lista) ? estadoBadge(t, t.estado !== 'hecha') : ''; }
 // tocar la etiqueta: elegir otro Estado (los que usan las fichas de su lista) sin abrir la ficha
 function popEstFicha(el, id) {
   var t = porId(id); if (!t) return;
   var fam = familiaLista(t.lista), cnt = {};
   S.tareas.forEach(function (x) { if (!x.padre && fam[x.lista]) { var v = datoFicha(x, 'Estado'); if (v) cnt[v] = (cnt[v] || 0) + 1; } });
   var op = ordenEstados(Object.keys(cnt));
-  if (op.some(function (x) { return DP_DEF.Estado.indexOf(x) >= 0; })) op = DP_DEF.Estado.concat(op.filter(function (x) { return DP_DEF.Estado.indexOf(x) < 0; }));
+  if (esAgenda(t.lista) || op.some(function (x) { return DP_DEF.Estado.indexOf(x) >= 0; })) op = DP_DEF.Estado.concat(op.filter(function (x) { return DP_DEF.Estado.indexOf(x) < 0; }));
   var jg = juegoEstados(op); if (jg) op = jg.concat(op.filter(function (x) { return jg.indexOf(x) < 0; }));
   var cur = datoFicha(t, 'Estado'), pop = $('pop');
   pop.innerHTML = op.map(function (v) { var c = EST_COL[v]; return '<button data-sfe="' + esc(v) + '"><i style="background:' + (c ? c[0] : '#64748B') + '"></i>' + esc(v) + (v === cur ? ' ✓' : '') + '</button>'; }).join('');
@@ -5298,10 +5312,10 @@ function popEstFicha(el, id) {
   pop.querySelectorAll('[data-sfe]').forEach(function (b) {
     b.onclick = function (e) {
       e.stopPropagation(); cierraPop(); var v = b.dataset.sfe; if (v === cur) return;
-      var mv = euDestino(t, v), o = { id: t.id, notas: ponDato(t.notas, 'Estado', v) };
+      var mv = euDestino(t, v), antes = t.notas, o = { id: t.id, notas: ponDato(t.notas, 'Estado', v) };
       t.notas = o.notas; if (mv) { o.lista = mv; t.lista = mv; }
       pintaLista();
-      run('guardarTarea', o).then(setData);
+      run('guardarTarea', o, { notas: antes }).then(setData);   // con las notas de antes: si cambiaron en otro sitio, se unen
       toast('🏷️ ' + t.titulo.slice(0, 30) + ' → ' + v + (mv ? ' · pasa a ' + ((nodoDe(mv) || {}).nombre || 'otra lista') : ''));
     };
   });
