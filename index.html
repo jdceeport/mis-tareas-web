@@ -622,6 +622,7 @@ a{color:var(--ac)}
 .selbar .sbb i{width:12px;height:12px;border-radius:50%;display:inline-block}
 .selbar .sbsp{flex:1}
 body.selon .quick{display:none}
+.row.dd-dentro{outline:2px solid var(--ac);outline-offset:-2px;background:var(--acs)}.row.dd-no{opacity:.45}
 /* árbol de listas (como ClickUp) */
 .arbol{position:fixed;top:0;bottom:0;left:0;width:272px;background:var(--card);border-right:1px solid var(--bd);z-index:45;display:flex;flex-direction:column;transform:translateX(-100%);transition:transform .2s}
 .arbol.on{transform:none;box-shadow:0 0 40px rgba(0,0,0,.18)}
@@ -1189,6 +1190,7 @@ function nuevoId_() { return 't' + Date.now().toString(36) + Math.floor(Math.ran
 
 function normFecha_(v) {
   if (v === '' || v === null || v === undefined) return '';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
   let s = String(v).trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -1204,10 +1206,12 @@ function normHora_(v) {
   return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : String(v).trim();
 }
 function normTexto_(v) {
+  if (typeof v === 'string') return v;
   if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, "yyyy-MM-dd'T'HH:mm:ss");
   return v === null || v === undefined ? '' : String(v);
 }
 function listaEtiq_(v) {
+  if (v === '') return [];
   if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean);
   return String(v || '').split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean);
 }
@@ -1461,6 +1465,13 @@ function borrarTiempo(id) {
 function guardarTarea(t) {
   const lock = tomaLock_(20000);
   try {
+    // ✅ marcada «Hecha» desde la ficha: igual que con el círculo (si se repite, pasa a la próxima fecha; si tiene subtareas, se completan)
+    const f = t.id && t.estado !== undefined && normEstado_(t.estado) === 'hecha' ? leer_('Tareas').find(x => String(x.id) === String(t.id)) : null;
+    if (f && normEstado_(f.estado) !== 'hecha' && ['nota', 'ficha', 'plantilla'].indexOf(String(t.tipo === undefined ? f.tipo : t.tipo)) < 0) {
+      guardarTarea_(Object.assign({}, t, { estado: normEstado_(f.estado) }));
+      const aviso = cambiarEstado_(t.id, 'hecha', t.nolohare === true);
+      return aviso ? Object.assign(datosLibre_(), { aviso: aviso }) : datosLibre_();
+    }
     guardarTarea_(t);
     return datosLibre_();
   } finally { if (lock.hasLock()) lock.releaseLock(); }
@@ -1550,9 +1561,11 @@ function guardarTarea_(t) {
   // subtareas nuevas que vengan en la misma tarea
   if (Array.isArray(t.subtareasNuevas)) {
     const n0 = numSub_(leer_('Tareas'), n.id);
+    const ya = {}; leer_('Tareas').forEach(f => ya[String(f.id)] = true);
     t.subtareasNuevas.forEach((s, i) => {
-      if (String(s || '').trim()) escribirFila_(sh, null, Object.assign({}, n, {
-        num: n0 + i, tipo: '', id: nuevoId_(), padre: n.id, titulo: String(s).trim(), notas: '', enlace: '', prioridad: 0, estado: 'pendiente',
+      const st = s && typeof s === 'object' ? s : { titulo: s };   // la web manda también el id (así no se crean dos veces)
+      if (String(st.titulo || '').trim() && !(st.id && ya[String(st.id)])) escribirFila_(sh, null, Object.assign({}, n, {
+        num: n0 + i, tipo: '', id: String(st.id || nuevoId_()), padre: n.id, titulo: String(st.titulo).trim(), notas: '', enlace: '', prioridad: 0, estado: 'pendiente',
         fecha: '', hora: '', hora_fin: '', repetir: '', orden: Date.now() + i, creada: ahoraStr_(), completada: '', origen: 'app', origen_id: '',
         evento_id: '', foco: false, fase: '', tablero: '', aviso: '', espera_quien: '', espera_reclamar: '', portada: '', elegido: false
       }));
@@ -2248,6 +2261,7 @@ function guardarFase(nombre, color, antiguo, tablero) {
     const tb = tbDe_(tablero);
     const sh = hoja_('Fases'), lista = leer_('Fases').filter(x => mismo_(x.tablero || tableroInicial_(), tb));
     const f = lista.find(x => mismo_(x.nombre, antiguo || nombre));
+    if (antiguo && lista.some(x => x !== f && mismo_(x.nombre, nombre))) throw new Error('Ya hay una fase con ese nombre');
     if (f) sh.getRange(f._fila, 1, 1, 2).setValues([[nombre, color || f.color || '#64748B']]);
     else sh.appendRow([nombre, color || '#64748B', lista.length + 1, tb]);
     if (antiguo && antiguo !== nombre) cambiarFaseEnTareas_(antiguo, nombre, tb);
@@ -2326,6 +2340,7 @@ function guardarEtiqueta(nombre, color, antiguo) {
     const lista = leer_('Etiquetas');
     const buscar = String(antiguo || nombre).toLowerCase();
     const f = lista.find(e => String(e.nombre).toLowerCase() === buscar);
+    if (antiguo && lista.some(e => e !== f && String(e.nombre).toLowerCase() === nombre.toLowerCase())) throw new Error('Ya hay una etiqueta con ese nombre');
     if (f) sh.getRange(f._fila, 1, 1, 2).setValues([[nombre, color || f.color || '#64748B']]);
     else sh.appendRow([nombre, color || '#64748B', lista.length + 1]);
     if (antiguo && antiguo !== nombre) renombrarEnTareas_(antiguo, nombre);
@@ -2470,14 +2485,14 @@ function archivarTareas(ids) {
 }
 
 /* Consulta del archivo: f = { q, desde, hasta } (fechas de completada aaaa-mm-dd) */
-/* 🔥 Mapa de calor: lo del archivo, resumido (sin títulos ni notas): [día completada, día creada, lista, ¿subtarea?, ¿hecha de verdad?, ¿repetición?] */
+/* 🔥 Mapa de calor: lo del archivo, resumido (sin títulos ni notas): [día completada, día creada, lista, ¿subtarea?, ¿hecha de verdad?, ¿repetición?, origen] */
 function calorArchivo() {
   const todas = leer_('Archivo').map(o => tareaLimpia_(o));
   const porId = {};
   todas.forEach(t => porId[t.id] = t);
   return todas.filter(t => !(porId[t.padre] || t).tipo && !t.tipo).map(t => [
     String(t.completada || '').slice(0, 10), String(t.creada || '').slice(0, 10), (porId[t.padre] || t).lista || '',
-    t.padre ? 1 : 0, t.estado === 'hecha' && !t.nolohare ? 1 : 0, t.origen === 'repeticion' ? 1 : 0]);
+    t.padre ? 1 : 0, t.estado === 'hecha' && !t.nolohare ? 1 : 0, t.origen === 'repeticion' ? 1 : 0, t.origen || '']);
 }
 function buscarArchivo(f) {
   if (typeof f !== 'object' || f === null) f = { q: f };
@@ -2493,6 +2508,8 @@ function buscarArchivo(f) {
   const lista = todas.filter(t => !t.padre || !porId[t.padre]).filter(t => {
     const fc = (t.completada || t.archivada).slice(0, 10);
     if (fc < desde || fc > hasta) return false;
+    if ((f.etiq || []).length && !f.etiq.every(e => t.etiquetas.some(x => sinTildes(x).replace(/\s+/g, '') === sinTildes(e).replace(/\s+/g, '')))) return false;
+    if ((f.prio || []).length && f.prio.indexOf(t.prioridad) < 0) return false;
     if (!q) return true;
     // t: delante = solo en los títulos (de la tarea y de sus subtareas)
     const soloTit = /^\s*t:\s*/i.test(q), qq = q.replace(/^\s*t:\s*/i, '');
@@ -2524,7 +2541,7 @@ function reabrirArchivada(id, modo) {
     const sh = hoja_('Tareas');
     filas.forEach(f => {
       const t = tareaLimpia_(f);
-      if (t.id === String(id) && modo !== 'hecha') { t.estado = 'pendiente'; t.completada = ''; }
+      if (t.id === String(id) && modo !== 'hecha') { t.estado = 'pendiente'; t.completada = ''; t.nolohare = false; }
       if (t.id === String(id) && modo === 'hecha') { t.estado = 'hecha'; t.completada = t.completada || ahoraStr_(); }
       t.actualizada = ahoraStr_();
       escribirFila_(sh, null, t);
@@ -3163,7 +3180,7 @@ function igualFila_(a, b) {
 var ENVIADO_ = {};
 function apuntaEnviado_(tabla, k, ser) {
   var ahora = Date.now(), key = tabla + '|' + k;
-  var L = (ENVIADO_[key] || []).filter(function (x) { return ahora - x.t < 60000; });
+  var L = (ENVIADO_[key] || []).filter(function (x) { return ahora - x.t < 300000; });
   L.push({ ser: ser, t: ahora }); ENVIADO_[key] = L;
 }
 function esEco_(tabla, k, ser) {
@@ -3179,6 +3196,10 @@ function dbFlush_() {
     if (!st || st.local || !def.tabla) return;
     if (!st.snap) st.snap = {};
     var pk = def.pk || 'id', cPk = def.pk ? st.cab.indexOf(def.pk) : -1;
+    if (def.pk) {   // ⚡ lo normal: en esta tabla no ha cambiado nada
+      var ks = new Set(), igual = st.rows.every(function (fila) { var k = String(fila[cPk] == null ? '' : fila[cPk]).trim(); ks.add(k); return st.orig[k] !== undefined && igualFila_(fila, st.snap[k]); });
+      if (igual && ks.size === st.rows.length && ks.size === Object.keys(st.orig).length) return;
+    }
     var ahora = {}, snap = {}, upserts = [], parches = [], vistos = {};
     st.rows.forEach(function (fila, i) {
       var o, k;
@@ -3196,6 +3217,10 @@ function dbFlush_() {
         k = String(st.ids[i]); o = Object.assign({ id: st.ids[i] }, o);
       }
       vistos[k] = 1;
+      if (def.tabla === 'tareas' && st.orig[k] !== undefined) {   // si cambian las notas, la hora tiene que cambiar siempre: así se entera quien las esté guardando a la vez (mira enviar_)
+        var a0 = JSON.parse(st.orig[k]);
+        if (a0.actualizada && (a0.notas || '') !== (o.notas || '') && String(o.actualizada || '') <= a0.actualizada) { o.actualizada = masUnSeg_(a0.actualizada); fila[st.cab.indexOf('actualizada')] = dbACelda_(o.actualizada, 'ts'); }
+      }
       var ser = JSON.stringify(def.pk ? o : Object.assign({}, o, { id: undefined }));
       ahora[k] = ser; snap[k] = fila.slice();
       if (st.orig[k] === ser) return;
@@ -3203,7 +3228,7 @@ function dbFlush_() {
       if (def.pk && st.orig[k] !== undefined) {               // ya existía: solo las columnas que han cambiado
         var antes = JSON.parse(st.orig[k]), cambios = {}, hay = false;
         Object.keys(o).forEach(function (c) { if (JSON.stringify(o[c]) !== JSON.stringify(antes[c])) { cambios[c] = o[c]; hay = true; } });
-        if (hay) parches.push({ k: k, cambios: cambios });
+        if (hay) parches.push(cambios.notas !== undefined && def.tabla === 'tareas' ? { k: k, cambios: cambios, de: antes.actualizada || '' } : { k: k, cambios: cambios });
       } else upserts.push(o);
       apuntaEnviado_(def.tabla, k, ser);
     });
@@ -3260,6 +3285,9 @@ function ayudante_(acciones) {
     return j.resultados || [];
   });
 }
+/* Los encargos van uno detrás de otro, pero fuera de la fila de guardar: Google puede tardar bastante y no hay que esperarle para seguir */
+var COLA_AY_ = Promise.resolve(), BORRADAS_ = {};
+function encarga_(lista) { COLA_AY_ = COLA_AY_.then(function () { return hacerTrabajos_(lista); }).catch(function () {}); }
 /* Encargos en segundo plano (después de guardar): el evento de Calendar de cada tarea, archivos a la papelera… */
 function hacerTrabajos_(lista) {
   // 👨‍👩‍👧 Calendar y Drive son los de Juan Diego; los archivos de Storage de un adjunto que borra la familia sí se borran
@@ -3274,13 +3302,20 @@ function hacerTrabajos_(lista) {
   acciones = acciones.filter(function (x) { return x.accion !== 'storageBorrar'; });
   var pS = rutas.length ? SB.storage.from(BUCKET_).remove(rutas).then(function (r) { if (r && r.error) aviso_('📎 ' + r.error.message); }) : Promise.resolve();
   if (!acciones.length) return pS;
-  return pS.then(function () { return ayudante_(acciones); }).then(function (res) {
-    var cambio = false;
-    res.forEach(function (r) { if (r && r.accion === 'evento' && r.id && r.evento_id !== undefined) cambio = ponerYaGuardado_('Tareas', r.id, 'evento_id', r.evento_id) || cambio; });
+  return pS.then(function () { return ayudante_(acciones); }).then(function (res) { return enFila_(function () {
+    var cambio = false, tardios = [];
+    res.forEach(function (r) {
+      if (!r || r.accion !== 'evento' || !r.id || r.evento_id === undefined) return;
+      if (r.evento_id && BORRADAS_[r.id] && filaPos_('Tareas', r.id) < 0) { tardios.push({ accion: 'borrarEvento', evento_id: String(r.evento_id) }); return; }   // se borró mientras se creaba su evento
+      var i = filaPos_('Tareas', r.id), st = dbStore_('Tareas');
+      if (r.evento_id && i >= 0 && !st.rows[i][st.cab.indexOf('fecha')]) tardios.push({ accion: 'evento', id: String(r.id), quitarAviso: true });   // se le quitó la fecha
+      cambio = ponerYaGuardado_('Tareas', r.id, 'evento_id', r.evento_id) || cambio;
+    });
+    if (tardios.length) encarga_(tardios);
     var errs = res.filter(function (r) { return r && r.error; });
     if (errs.length) aviso_('📆 ' + errs[0].error);
     if (cambio && AL_CAMBIAR_) AL_CAMBIAR_();
-  }).catch(function (e) { aviso_('📆 Calendar/Drive: ' + (e && e.message ? e.message : e)); });
+  }); }).catch(function (e) { aviso_('📆 Calendar/Drive: ' + (e && e.message ? e.message : e)); });
 }
 function aviso_(t) { try { if (typeof toast === 'function') toast('⚠️ ' + t); } catch (e) {} }
 
@@ -3292,7 +3327,8 @@ function nombreSeguro_(n) {
   n = String(n || 'archivo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
   return (n || 'archivo').slice(-80);
 }
-function subirAdjunto(tareaId, nombre, mime, base64) {
+/* 📎 El archivo se sube fuera de la fila (puede tardar) y luego, en la fila, se apunta en la tarea: mientras tanto se puede seguir trabajando */
+function subeArchivo_(tareaId, nombre, mime, base64) {
   if (!tareaId) return Promise.reject(new Error('Guarda antes la tarea'));
   var bin = atob(String(base64 || '')), n = bin.length, u8 = new Uint8Array(n);
   for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
@@ -3301,6 +3337,13 @@ function subirAdjunto(tareaId, nombre, mime, base64) {
   var ruta = String(tareaId).replace(/[^A-Za-z0-9_-]/g, '_') + '/' + Date.now().toString(36) + '-' + nombreSeguro_(nombre);
   return SB.storage.from(BUCKET_).upload(ruta, new Blob([u8], { type: mime }), { contentType: mime, upsert: false }).then(function (r) {
     if (r && r.error) throw new Error('No se ha podido subir: ' + r.error.message);
+    return { ruta: ruta, n: n };
+  });
+}
+function subirAdjunto(tareaId, nombre, mime, base64) {
+  return (base64 && base64.ruta ? Promise.resolve(base64) : subeArchivo_(tareaId, nombre, mime, base64)).then(function (x) {
+    var ruta = x.ruta, n = x.n;
+    mime = mime || 'application/octet-stream';
     var lock = tomaLock_();
     try {
       hoja_('Adjuntos').appendRow([nuevoId_(), tareaId, 'archivo', nombre, CONF.appUrl + '?adj=' + encodeURIComponent(ruta), 'sb:' + ruta, mime, n, ahoraStr_()]);
@@ -3349,6 +3392,14 @@ function fetchT_(url, o, ms) {
    si la fila ha cambiado (se compara celda a celda, que es muy rápido). Antes, cada guardado rehacía los de las ~4.500 tareas,
    y al cambiar muchas tareas a la vez se rehacían una o dos veces por tarea. */
 var LEER_C_ = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+/* ⚡ Preparar una tarea para la pantalla cuesta; si su fila no ha cambiado, se copia la de la última vez (copia, porque la pantalla la modifica) */
+var LIMPIA_C_ = new WeakMap(), limpiaTarea_ = tareaLimpia_;
+tareaLimpia_ = function (o) {
+  if (arguments.length !== 1 && typeof arguments[1] !== 'number') return limpiaTarea_.apply(null, arguments);
+  var c = LIMPIA_C_.get(o);
+  if (!c || c.num !== o.num || c.orden !== o.orden || c.id !== o.id) { c = { t: limpiaTarea_(o), num: o.num, orden: o.orden, id: o.id }; LIMPIA_C_.set(o, c); }
+  var r = Object.assign({}, c.t); r.etiquetas = c.t.etiquetas.slice(); return r;
+};
 function leer_(nombre) {
   if (LC_ && LC_[nombre]) return LC_[nombre];
   var st = dbStore_(nombre), cab = st.cab, nc = cab.length, rows = st.rows, res = [];
@@ -3417,20 +3468,161 @@ function cargar_(nombres, fresco) {
   var faltan = nombres.filter(function (n) { return fresco || (!DB_[n] && !RAW_[n]); });
   return Promise.all(faltan.map(bajarTabla_));
 }
-function bajaTodo_() {
-  VIEJO_ = false;   // si llega algo mientras se baja, vuelve a ponerse a true
-  return Promise.all(DB_PRECARGA_.map(bajaFilas_)).then(function (Ls) {
-    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = [];
-    DB_PRECARGA_.forEach(function (n, i) { RAW_[n] = Ls[i]; });
+/* ---------- ⚡ Traer solo lo que ha cambiado ----------
+   La función mt_sync de Supabase devuelve las filas tocadas desde la última vez y cuántas hay en cada tabla. «HASTA_» es la marca
+   que dio Supabase entonces; «BASE_» son las filas tal como estaban en Supabase (sin lo que aún no se ha enviado).
+   Si las cuentas no cuadran es que se ha borrado algo fuera: se pide la lista de claves y se quitan las que sobran.
+   Se baja todo entero la primera vez, cada 7 días, en las cuentas de la familia (ven lo que esté compartido en cada momento)
+   y si la función no está o falla. La bajada va fuera de la fila: mientras tanto se puede seguir trabajando. */
+var HASTA_ = null, HPREV_ = null, FOTO_T_ = 0, DUDA_T_ = null, COMPLETA_ = 0, BASE_ = null, SIN_SYNC_ = false, GEN_ = 0, BAJADA_ = null, EVS_ = null, ACT_ = null, CONFL_ = 0;
+var FIRMA_ = DB_PRECARGA_.map(function (n) { return n + ':' + HOJAS[n].join(','); }).join('|');
+/* Avisos del tiempo real. Uno anterior a la última bajada no se aplica: ya está dentro (y podría tapar algo más nuevo).
+   Si es de ese mismo segundo no se sabe: se aplica, y enseguida se vuelve a pedir lo cambiado desde la marca anterior */
+function llega_(t, ev) {
+  var ct = FOTO_T_ && Date.parse(ev.commit_timestamp) || 0;
+  if (ct && ct < FOTO_T_ - 1000) return false;
+  var r = aplicarCambio_(t, ev);
+  if (r && ct && ct <= FOTO_T_ + 1000 && HASTA_) {
+    HASTA_ = HPREV_ || HASTA_; clearTimeout(DUDA_T_);
+    DUDA_T_ = setTimeout(function () { if (!SIN_RED_) actualiza_(); }, 2000);
+  }
+  return r;
+}
+function sync_(desde) { return rest_('GET', 'rpc/mt_sync' + (desde ? '?p_desde=' + encodeURIComponent(desde) : '')).then(function (t) { return JSON.parse(t); }); }
+function descarga_() {
+  if (BAJADA_) return BAJADA_;
+  EVS_ = EVS_ || [];                      // lo que llegue por tiempo real mientras se baja se pone después, encima
+  var p = bajar_(), fin = function () { if (BAJADA_ === p) BAJADA_ = null; };
+  BAJADA_ = p; p.then(fin, fin);
+  return p;
+}
+function bajar_() {
+  var puede = !CONF.familia && !SIN_SYNC_, entero = function () {
+    return (puede && !SIN_SYNC_ ? sync_(null).catch(function (e) { if (e && e.red) throw e; SIN_SYNC_ = true; return null; }) : Promise.resolve(null)).then(function (m) {
+      // ⚡ ya se sabe cuántas filas hay: la primera vez también se piden todos los trozos a la vez
+      if (m && m.total) DB_PRECARGA_.forEach(function (n) { var t = DB_DEF_[n].tabla; try { if (m.total[t] >= 0) localStorage.setItem('mt_filas_' + t, String(m.total[t])); } catch (e) {} });
+      return Promise.all(DB_PRECARGA_.map(bajaFilas_)).then(function (Ls) { return { todo: Ls, hasta: m && m.hasta || null, ahora: m && m.ahora }; });
+    });
+  };
+  if (!puede || !HASTA_ || !tengoDatos_() || Date.now() - COMPLETA_ > 7 * 864e5) return entero();
+  return sync_(HASTA_).then(function (d) { return d && d.filas && d.total && d.hasta ? d : entero(); }, function (e) {
+    if (e && e.red) throw e;
+    SIN_SYNC_ = true; return entero();
+  });
+}
+function refs_() {
+  var b = {};
+  DB_PRECARGA_.forEach(function (n) { if (!DB_[n] && !RAW_[n]) return; var st = dbStore_(n); if (!st.local && st.snap) b[n] = { cab: st.cab, orig: st.orig, snap: st.snap, pk: !!DB_DEF_[n].pk }; });
+  return b;
+}
+function ponRefs_(b) {
+  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
+  Object.keys(b).forEach(function (n) {
+    var g = b[n], ks = Object.keys(g.snap).filter(function (k) { return g.orig[k] !== undefined; });
+    DB_[n] = { cab: g.cab, rows: ks.map(function (k) { return g.snap[k].slice(); }), ids: ks.map(function (k) { return g.pk ? null : Number(k); }), orig: Object.assign({}, g.orig), snap: Object.assign({}, g.snap) };
+  });
+}
+/* Pone en memoria lo bajado (dentro de la fila). Los cambios pendientes se ponen encima después, con subePendientes_ */
+function mete_(d) {
+  var evs = EVS_ || [], p = Promise.resolve();
+  SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
+  if (d.todo) {
+    DB_ = {}; RAW_ = {}; BASE_ = null;
+    DB_PRECARGA_.forEach(function (n, i) { RAW_[n] = d.todo[i]; });
+    HASTA_ = HPREV_ = d.hasta; COMPLETA_ = Date.now();
     guardaCopia_();
-  }).catch(function (e) { VIEJO_ = true; throw e; });
+  } else {
+    if (BASE_) { ponRefs_(BASE_); BASE_ = null; }
+    var descuadre = [];
+    DB_PRECARGA_.forEach(function (n) {
+      ponFilas_(n, d.filas[DB_DEF_[n].tabla] || []);
+      if (dbStore_(n).rows.length !== Number(d.total[DB_DEF_[n].tabla])) descuadre.push(n);
+    });
+    if (descuadre.length) p = Promise.all(descuadre.map(cuadra_)).catch(function (e) {
+      // se ha cortado a mitad: lo que tienes sin enviar se vuelve a poner encima, para que no desaparezca de la vista
+      if (PEND_.length) { BASE_ = refs_(); aplicaLotes_(PEND_, true); dbFlush_(); SALIDA_ = []; TRABAJOS_ = []; }
+      throw e;
+    });
+    p = p.then(function () { HPREV_ = HASTA_; HASTA_ = d.hasta; });
+  }
+  return p.then(function () {
+    EVS_ = null; VIEJO_ = false; GEN_++; FOTO_T_ = d.ahora ? Date.parse(d.ahora) : 0;
+    evs.forEach(function (e) { llega_(e[0], e[1]); });
+  });
+}
+function ponFilas_(n, filas) {
+  if (!filas.length) { dbStore_(n); return; }
+  var st = dbStore_(n), def = DB_DEF_[n], donde = {}, c = def.pk ? st.cab.indexOf(def.pk) : -1;
+  st.rows.forEach(function (r, i) { donde[String(def.pk ? r[c] : st.ids[i]).trim()] = i; });
+  filas.forEach(function (r) {
+    var fila = st.cab.map(function (x) { return dbACelda_(r[x], def.tipos[x] || 'text'); }), k = String(r[def.pk || 'id']).trim(), o = dbFilaABase_(n, st.cab, fila);
+    if (donde[k] === undefined) { donde[k] = st.rows.length; st.rows.push(fila); st.ids.push(def.pk ? null : r.id); } else st.rows[donde[k]] = fila;
+    if (o) { st.orig[k] = JSON.stringify(o); st.snap[k] = fila.slice(); }
+  });
+  COPIA_SUCIA_ = true;
+}
+/* Las cuentas no cuadran: se piden todas las claves de la tabla; fuera las que sobran y se traen las que falten */
+function cuadra_(n) {
+  var def = DB_DEF_[n], pk = def.pk || 'id', claves = [];
+  function trozo(desde) {
+    return rest_('GET', def.tabla + '?select=' + pk + '&order=' + pk + '.asc', undefined, { 'Range-Unit': 'items', Range: desde + '-' + (desde + 999) }).then(function (t) {
+      var L = JSON.parse(t || '[]'); L.forEach(function (x) { claves.push(String(x[pk]).trim()); });
+      return L.length === 1000 ? trozo(desde + 1000) : null;
+    });
+  }
+  return trozo(0).then(function () {
+    var st = dbStore_(n), hay = {}, tengo = {}, c = def.pk ? st.cab.indexOf(def.pk) : -1, rows = [], ids = [];
+    claves.forEach(function (k) { hay[k] = 1; });
+    st.rows.forEach(function (r, i) {
+      var k = String(def.pk ? r[c] : st.ids[i]).trim();
+      if (hay[k]) { tengo[k] = 1; rows.push(r); ids.push(st.ids[i]); } else { delete st.orig[k]; delete st.snap[k]; }
+    });
+    st.rows = rows; st.ids = ids; COPIA_SUCIA_ = true;
+    var faltan = claves.filter(function (k) { return !tengo[k]; }), p = Promise.resolve();
+    for (var i = 0; i < faltan.length; i += 50) (function (T) {
+      p = p.then(function () { return rest_('GET', def.tabla + '?select=*&' + pk + '=in.' + listaIn_(T, !!def.pk)); }).then(function (t) { ponFilas_(n, JSON.parse(t || '[]')); });
+    })(faltan.slice(i, i + 50));
+    return p;
+  });
+}
+function bajaTodo_() {
+  VIEJO_ = true;
+  return descarga_().then(mete_).catch(function (e) { VIEJO_ = true; EVS_ = null; throw e; });
 }
 /* Datos frescos y, si había cambios hechos sin conexión, se ponen encima y se envían */
 function recargarTodo_() {
-  return bajaTodo_().then(subePendientes_).then(function () { apuntaBuena_(); ponRed_(true); }, function (e) { VIEJO_ = true; throw e; });
+  return bajaTodo_().then(subePendientes_).then(function () { apuntaBuena_(); ponRed_(true); if (COPIA_SUCIA_) marcaCopia_(); }, function (e) { VIEJO_ = true; throw e; });
+}
+/* Poner al día por detrás, sin parar lo que estés haciendo: solo la parte de meter lo bajado y enviar lo pendiente va en la fila */
+function actualiza_() {
+  if (ACT_) return ACT_;
+  var g = GEN_;
+  ACT_ = descarga_().then(function (d) {
+    return enFila_(function () {
+      if (g !== GEN_) return;                      // mientras tanto ya se ha puesto al día por otro lado
+      return mete_(d).then(subePendientes_).then(function () { apuntaBuena_(); ponRed_(true); if (COPIA_SUCIA_) marcaCopia_(); });
+    });
+  }).then(function () { ACT_ = null; CONFL_ = 0; if (AL_CAMBIAR_) AL_CAMBIAR_(); return true; }, function (e) {
+    ACT_ = null;
+    if (e && e.conflicto && ++CONFL_ < 6) { VIEJO_ = true; return actualiza_(); }   // ha vuelto a cambiar justo ahora: se trae otra vez y se unen
+    return enFila_(function () {
+      if (g === GEN_) EVS_ = null;
+      VIEJO_ = true;
+      if (!e || !e.red) { aviso_('No he podido ponerme al día: ' + (e && e.message ? e.message : e)); return false; }
+      return entraSinRed_(e).then(function () { return false; }, function () { return false; });
+    });
+  });
+  return ACT_;
 }
 
 /* ---------- Guardar en Supabase lo preparado por dbFlush_ ---------- */
+/* «No ha cambiado desde…»: aquí las fechas van sin decimales, pero en Supabase alguna puede tenerlos (vale todo ese segundo) */
+function condDe_(de) {
+  if (!de) return '&actualizada=is.null';
+  var s = String(de).replace(' ', 'T').slice(0, 19), t = Date.parse(s + 'Z');
+  if (isNaN(t)) return '&actualizada=eq.' + encodeURIComponent(de);
+  return '&actualizada=gte.' + encodeURIComponent(s) + '&actualizada=lt.' + encodeURIComponent(new Date(t + 1000).toISOString().slice(0, 19));
+}
 function listaIn_(claves, texto) {
   var l = texto ? claves.map(function (v) { return '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',') : claves.join(',');
   return encodeURIComponent('(' + l + ')');
@@ -3454,7 +3646,16 @@ function enviar_() {
     } else if (x.tipo === 'parche') {
       // las filas con el mismo cambio (p. ej. varias tareas marcadas como hechas a la vez) van en una sola petición
       var grupos = {}, tareas = [];
-      x.filas.forEach(function (f) { var g = JSON.stringify(f.cambios); (grupos[g] || (grupos[g] = { cambios: f.cambios, claves: [] })).claves.push(f.k); });
+      // ✋ las notas se mandan con una condición: que nadie haya guardado la tarea desde que la leímos. Si no se cumple, se trae lo nuevo y se unen
+      x.filas.filter(function (f) { return f.de !== undefined; }).forEach(function (f) {
+        tareas.push(function () {
+          return rest_('PATCH', x.tabla + '?' + x.pk + '=in.' + listaIn_([f.k], x.texto) + condDe_(f.de) + '&select=id', f.cambios, { Prefer: 'return=representation' }).then(function (t) {
+            if (t && JSON.parse(t).length) return;
+            var e = errRed_('la tarea ha cambiado en otro sitio'); e.conflicto = true; throw e;
+          });
+        });
+      });
+      x.filas.forEach(function (f) { if (f.de !== undefined) return; var g = JSON.stringify(f.cambios); (grupos[g] || (grupos[g] = { cambios: f.cambios, claves: [] })).claves.push(f.k); });
       Object.keys(grupos).forEach(function (g) {
         var G = grupos[g];
         for (var i = 0; i < G.claves.length; i += 50) (function (trozo) {
@@ -3522,24 +3723,16 @@ function guardarTareaUnida(t, base) {
 }
 
 /* ---------- ↩️ Si algo no se puede guardar, la pantalla vuelve a lo último que sí está guardado ---------- */
-var BUENA_ = null, BUENA_COPIA_ = false;
-function apuntaBuena_(deCopia) {
-  var b = {};
-  DB_PRECARGA_.forEach(function (n) { if (!DB_[n] && !RAW_[n]) return; var st = dbStore_(n); if (!st.local && st.snap) b[n] = { cab: st.cab, orig: st.orig, snap: st.snap, pk: !!DB_DEF_[n].pk }; });
-  BUENA_ = b; BUENA_COPIA_ = !!deCopia;
+var BUENA_ = null;
+function apuntaBuena_() {
+  BUENA_ = refs_();
 }
-function vuelveABuena_() {
-  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
-  Object.keys(BUENA_).forEach(function (n) {
-    var g = BUENA_[n], ks = Object.keys(g.snap).filter(function (k) { return g.orig[k] !== undefined; });
-    DB_[n] = { cab: g.cab, rows: ks.map(function (k) { return g.snap[k].slice(); }), ids: ks.map(function (k) { return g.pk ? null : Number(k); }), orig: Object.assign({}, g.orig), snap: Object.assign({}, g.snap) };
-  });
-}
+function vuelveABuena_() { ponRefs_(BUENA_); }
 function datosBuenos_() {
   if (!BUENA_) return null;
   var d = null;
   vuelveABuena_();
-  try { d = getData(); if (BUENA_COPIA_) d.deCopia = true; } catch (e) { d = null; }
+  try { d = getData(); } catch (e) { d = null; }
   vuelveABuena_(); VIEJO_ = true;   // lo siguiente que se haga vuelve a leerlo todo de Supabase (si hay conexión)
   return d;
 }
@@ -3593,6 +3786,7 @@ function unirPend_(base, mio, otro) {
   if (puesto.trim() && !B.slice(p, B.length - s).join('').trim() && dentro(otro) && !dentro(base)) return otro;
   return unirTextos_(base, mio, otro);
 }
+function masUnSeg_(s) { s = String(s); return new Date(Date.parse(s.slice(0, 19).replace(' ', 'T') + 'Z') + 1000).toISOString().slice(0, 19).replace('T', s.charAt(10)); }
 function unirLista_(antes, mia, hoy) {
   var n = function (x) { return String(x).toLowerCase(); }, A = (antes || []).map(n), M = (mia || []).map(n), H = hoy || [];
   var r = H.filter(function (x) { return !(A.indexOf(n(x)) >= 0 && M.indexOf(n(x)) < 0); });
@@ -3743,14 +3937,16 @@ function iniciaPend_() {
   if (typeof setInterval === 'function') {
     var vez = 0;
     setInterval(function () {
-      if (SIN_RED_ || PEND_.length) sondea_();
-      else if (++vez % 4 === 0) enFila_(recogePend_).then(function () { if (PEND_.length) sondea_(); });   // lo que dejó otra pestaña ya cerrada
+      if (SIN_RED_ || (PEND_.length && !ACT_)) sondea_();
+      else if (++vez % 4 === 0) enFila_(recogeTodo_).then(function () { if (PEND_.length) sondea_(); });   // lo que dejó otra pestaña ya cerrada
     }, 15000);
   }
   // al recargar la página, la anterior puede tardar un momento en soltar lo suyo
-  if (typeof setTimeout === 'function') setTimeout(function () { enFila_(recogePend_).then(function () { if (PEND_.length) { avisaEstado_(); sondea_(); } }); }, 4000);
+  if (typeof setTimeout === 'function') setTimeout(function () { enFila_(recogeTodo_).then(function () { if (PEND_.length) { avisaEstado_(); sondea_(); } }); }, 4000);
   return recogePend_().then(avisaEstado_);
 }
+/* Lo de otras pestañas cerradas: sus pendientes y su libreta. Al cargar otra vez la página, la anterior puede tardar un momento en soltarlos */
+function recogeTodo_() { return recogePend_().then(recogeLibreta_); }
 
 /* ---------- Enviar los pendientes ---------- */
 function pasajero_(e) { if (!e || !e.red) return false; if (e.estado >= 500) INT5_++; return !(e.estado >= 500 && INT5_ > 5); }
@@ -3781,14 +3977,15 @@ function subePendientes_() {
 var ENVIADOS_ = null;
 function enviaLotes_(lotes) {
   SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
+  var base = BASE_ || refs_(); BASE_ = base;      // hasta que se confirme el envío, esto es lo que hay en Supabase
   var r = aplicaLotes_(lotes, false);
   dbFlush_();
   var env = envDe_(lotes);
   lotes.forEach(function (L) { L.env = env; });
   return guardaPend_().then(enviar_).then(function () {
     var tr = []; lotes.forEach(function (L) { tr = tr.concat(L.trabajos || []); });
-    quitaPend_(lotes); APART_ = APART_.concat(r.aparta); marcaCopia_();
-    if (tr.length) enFila_(function () { return hacerTrabajos_(trabajosUtiles_(tr)); });
+    quitaPend_(lotes); APART_ = APART_.concat(r.aparta); if (BASE_ === base) BASE_ = null; apuntaBuena_(); marcaCopia_();   // en el mismo paso: así la copia nunca lleva una marca más nueva que sus datos
+    if (tr.length) encarga_(trabajosUtiles_(tr));
     return guardaPend_().then(function () { return r; });
   });
 }
@@ -3825,7 +4022,7 @@ function sondea_() {
     // si el permiso caducó sin conexión, supabase-js tarda un poco en renovarlo: se espera aquí, sin parar la fila
     return Promise.race([SB.auth.getSession(), new Promise(function (ok) { setTimeout(ok, 35000); })]).catch(function () {});
   }).then(function () {
-    return enFila_(function () { if (SIN_RED_ || PEND_.length) return recargarTodo_().then(avisaCambio_); });
+    if (SIN_RED_ || PEND_.length) return actualiza_();
   }).catch(function (e) { avisaEstado_(); }).then(function () { SONDA_ = false; });
 }
 function compruebaRed_() { return SIN_RED_ ? sondea_() : ping_().catch(function (e) { return enFila_(function () { if (!SIN_RED_ && tengoDatos_()) { ponRed_(false); VIEJO_ = true; } }); }); }
@@ -3852,25 +4049,29 @@ function reintentaApartado_(id) {
 }
 
 /* ---------- Copia en el dispositivo, al día también con lo que cambias (no solo al abrir) ---------- */
-var COPIA_T_ = null, COPIA_SUCIA_ = false;
+var COPIA_T_ = null, COPIA_SUCIA_ = false, FORMA_ = 1;   // FORMA_: súbelo si cambia cómo se preparan las filas (dbFilaABase_)
 function marcaCopia_() { COPIA_SUCIA_ = true; if (!COPIA_T_ && typeof setTimeout === 'function') COPIA_T_ = setTimeout(guardaCeldasYa_, 60000); }
-function guardaCeldasYa_() { clearTimeout(COPIA_T_); COPIA_T_ = null; if (!PEND_.length && !SIN_RED_) return guardaCeldas_(BUENA_); }
+function guardaCeldasYa_() { clearTimeout(COPIA_T_); COPIA_T_ = null; if (!PEND_.length && !SIN_RED_ && !BASE_) return guardaCeldas_(BUENA_); }
 function guardaCeldas_(b) {   // b = lo último que se sabe guardado en Supabase
   if (!COPIA_SUCIA_ || !CONF.usuario || !b || DB_PRECARGA_.some(function (n) { return !b[n]; })) return Promise.resolve();
   var celdas = {};
   Object.keys(b).forEach(function (n) {
     var ks = Object.keys(b[n].snap).filter(function (k) { return b[n].orig[k] !== undefined; });
-    celdas[n] = { cab: b[n].cab, filas: ks.map(function (k) { return b[n].snap[k]; }), ids: b[n].pk ? null : ks.map(Number) };
+    celdas[n] = { cab: b[n].cab, filas: ks.map(function (k) { return b[n].snap[k]; }), orig: ks.map(function (k) { return b[n].orig[k]; }), ids: b[n].pk ? null : ks.map(Number) };
   });
   COPIA_SUCIA_ = false; COPIA_T0_ = Date.now();
-  return idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), celdas: celdas }, 'datos'); }).catch(function () { COPIA_SUCIA_ = true; });
+  return idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), celdas: celdas, forma: FORMA_, hasta: HASTA_, completa: COMPLETA_, firma: FIRMA_ }, 'datos'); }).catch(function () { COPIA_SUCIA_ = true; });
 }
 function meteCopia_(c) {   // la copia + los cambios pendientes, sin enviar nada
-  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null;
-  if (c.tablas) Object.keys(c.tablas).forEach(function (n) { RAW_[n] = c.tablas[n]; });
+  DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; BASE_ = null;
+  HASTA_ = HPREV_ = c.firma === FIRMA_ && c.hasta || null; COMPLETA_ = c.completa || 0;   // si la app tiene columnas nuevas, se baja todo
+  if (c.tablas) { Object.keys(c.tablas).forEach(function (n) { RAW_[n] = c.tablas[n]; }); marcaCopia_(); }   // se volverá a guardar ya preparada: la próxima vez abre antes
   else Object.keys(c.celdas).forEach(function (n) {
-    var g = c.celdas[n], def = DB_DEF_[n], cab = HOJAS[n].slice(), igual = cab.join('|') === g.cab.join('|'), st = { cab: cab, rows: [], ids: [], orig: {}, snap: {} };
-    g.filas.forEach(function (r, i) {
+    var g = c.celdas[n], def = DB_DEF_[n], cab = HOJAS[n].slice(), igual = cab.join('|') === g.cab.join('|'), listo = igual && g.orig && c.forma === FORMA_, st = { cab: cab, rows: [], ids: [], orig: {}, snap: {} };
+    if (listo) {   // ⚡ la copia ya trae cada fila preparada
+      var cP = def.pk ? cab.indexOf(def.pk) : -1;
+      g.filas.forEach(function (r, i) { var k = String(def.pk ? r[cP] : g.ids[i]).trim(); st.rows.push(r.slice()); st.ids.push(def.pk ? null : g.ids[i]); st.orig[k] = g.orig[i]; st.snap[k] = r; });
+    } else g.filas.forEach(function (r, i) {
       var fila = igual ? r : cab.map(function (x) { var j = g.cab.indexOf(x); return j < 0 ? '' : r[j]; }), o = dbFilaABase_(n, cab, fila);
       if (!o) return;
       var k = def.pk ? String(o[def.pk]) : String(g.ids[i]);
@@ -3878,7 +4079,7 @@ function meteCopia_(c) {   // la copia + los cambios pendientes, sin enviar nada
     });
     DB_[n] = st;
   });
-  if (PEND_.length) { aplicaLotes_(PEND_, true); dbFlush_(); }
+  if (PEND_.length) { BASE_ = refs_(); aplicaLotes_(PEND_, true); dbFlush_(); }
   SALIDA_ = []; TRABAJOS_ = [];
 }
 
@@ -3901,25 +4102,38 @@ var API_ = {
 var COLA_ = Promise.resolve();
 function enFila_(f) { var p = COLA_.then(f); COLA_ = p.catch(function () {}); return p; }
 
-function ejecutar_(fn, args, reintento) {
+/* ⚡ Primero se ve el cambio en la pantalla y después se trabaja (el cambio ya está apuntado en la libreta por si se cierra la app) */
+function respira_() {
+  if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) return Promise.resolve();
+  return new Promise(function (ok) { var t = setTimeout(ok, 60); requestAnimationFrame(function () { setTimeout(function () { clearTimeout(t); ok(); }, 0); }); });
+}
+/* Con conexión y los datos al día, se envía en el momento. Si no (sin conexión, o poniéndose al día por detrás), se hace sobre lo que hay
+   en el dispositivo y queda pendiente: se envía al terminar de ponerse al día. */
+function ejecutar_(fn, args, reintento, idLote, hora) {   // hora: cuándo se pidió, si viene de la libreta
   var f = API_[fn], lee = fn === 'getData' || fn === 'recargar';
   if (fn === 'recargar') { VIEJO_ = true; f = getData; }
   if (!f) return Promise.reject(new Error('La web no sabe hacer «' + fn + '»'));
-  var antes = SIN_RED_ ? Promise.resolve() : (VIEJO_ ? recargarTodo_() : Promise.resolve()).then(function () {
+  // EVS_: se está bajando lo cambiado. Lo que hagas mientras tanto queda pendiente y se pone encima (si no, lo bajado lo taparía)
+  var detras = !SIN_RED_ && (VIEJO_ || (EVS_ && !lee)) && fn !== 'recargar' && tengoDatos_() && (lee || SIN_RED_PUEDE_[fn]), aparte = false;
+  var antes = SIN_RED_ || detras ? Promise.resolve() : (VIEJO_ || (EVS_ && !lee) ? recargarTodo_() : Promise.resolve()).then(function () {
     return cargar_(DB_PRECARGA_.concat(NECESITA_[fn] || []), false);
   }).then(function () {
     if (NECESITA_[fn]) return cargar_(NECESITA_[fn], true);   // el archivo se lee fresco (lo cambia el archivado de cada noche)
   }).catch(function (e) { if (!e || !e.red) throw e; return entraSinRed_(e); });
   return antes.then(function () {
+    if (lee && !LIB_VISTA_ && tengoDatos_()) { LIB_VISTA_ = true; return recogeLibreta_(); }   // lo que se quedó a medias al cerrar
+  }).then(function () {
     if (SIN_RED_ && !lee && !SIN_RED_PUEDE_[fn]) throw new Error('Sin conexión no se puede hacer esto. Inténtalo cuando vuelva internet');
     var r, error = null;
+    aparte = SIN_RED_ || detras;
     TRABAJOS_ = []; LOTE_ = lee ? null : [];
     if (!lee) apuntaBuena_();
+    var base = BASE_ || refs_();
     try { r = f.apply(null, args); } catch (e) { error = e; }
     if (error && /^FALTA:/.test(error.message)) {                      // faltaba una tabla: se descarta lo hecho y se repite
       SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; VIEJO_ = true;
-      if (SIN_RED_) error = new Error('Sin conexión no se puede hacer esto. Inténtalo cuando vuelva internet');
-      else if (!reintento) return ejecutar_(fn, args, true);
+      if (aparte) error = new Error('Sin conexión no se puede hacer esto. Inténtalo cuando vuelva internet');
+      else if (!reintento) return ejecutar_(fn, args, true, idLote, hora);
     }
     var asincrono = r && typeof r.then === 'function';
     return (asincrono ? r : Promise.resolve(r)).then(function (x) { r = x; }, function (e) { error = error || e; }).then(function () {
@@ -3928,25 +4142,35 @@ function ejecutar_(fn, args, reintento) {
       try { dbFlush_(); }
       catch (e) { SALIDA_ = []; TRABAJOS_ = []; LOTE_ = null; VIEJO_ = true; throw new Error('No se ha podido preparar el guardado: ' + (e && e.message ? e.message : e)); }
       var trabajos = TRABAJOS_, filas = LOTE_ || [], lote = null; TRABAJOS_ = []; LOTE_ = null;
-      if (filas.length) lote = { id: nuevoId_(), hora: ahoraStr_(), que: loteTexto_(fn, filas), filas: filas, trabajos: trabajos };
-      if (SIN_RED_) {                                                   // 📴 se queda en el dispositivo hasta que vuelva la conexión
+      if (filas.length) lote = { id: idLote || nuevoId_(), hora: hora || ahoraStr_(), que: loteTexto_(fn, filas), filas: filas, trabajos: trabajos };
+      if (lote && hora && !aparte && filas.some(function (f) { return f.n === 'Tareas' && f.antes && String(f.antes.actualizada || '').replace('T', ' ').slice(0, 19) > hora; })) {
+        // quedó a medias al cerrar y, después, la tarea se cambió en otro sitio: no se pisa; queda en «no enviados», por si lo quieres
+        SALIDA_ = []; vuelveABuena_();
+        APART_.push({ id: lote.id, hora: lote.hora, que: lote.que, filas: filas, trabajos: trabajos, motivo: 'la tarea se cambió después en otro dispositivo' });
+        return guardaPend_().then(function () { avisaEstado_(); return r; });
+      }
+      if (lote) filas.forEach(function (f) { if (f.borra && f.n === 'Tareas' && !filas.some(function (x) { return x.n === 'Archivo' && x.k === f.k; })) BORRADAS_[f.k] = 1; });
+      if (aparte) {                                                     // 📴 se queda en el dispositivo hasta que vuelva la conexión o se termine de poner al día
+        if (SALIDA_.length) BASE_ = base;
         SALIDA_ = [];
+        if (!SIN_RED_) actualiza_();
         if (!lote) { apuntaBuena_(); return r; }
         PEND_.push(lote);
-        return guardaPend_().then(function () { apuntaBuena_(); avisaEstado_(); return r; });
+        return guardaPend_().then(function () { if (!PEND_MAL_) tacha_(idLote); apuntaBuena_(); avisaEstado_(); return r; });
       }
       // antes de enviarlo se apunta en el dispositivo: si la conexión se corta a medias o se cierra la app, no se pierde
-      if (lote) { lote.env = envDe_([lote]); PEND_.push(lote); guardaPend_(); }
-      return enviar_().then(function () {
+      var listo = Promise.resolve();
+      if (lote) { lote.env = envDe_([lote]); PEND_.push(lote); listo = guardaPend_().then(function () { if (!PEND_MAL_) tacha_(idLote); }); }
+      return listo.then(enviar_).then(function () {
         if (lote) { quitaPend_([lote]); guardaPend_(); }
         apuntaBuena_(); if (lote) marcaCopia_();
-        if (trabajos.length) enFila_(function () { return hacerTrabajos_(trabajos); });
+        if (trabajos.length) encarga_(trabajos);
         return r;
       }, function (e) {
         SALIDA_ = []; VIEJO_ = true;
         if (e && e.red) {                                               // sin conexión: queda pendiente y se sigue trabajando
-          guardaCeldas_(BUENA_);
-          return (lote ? guardaPend_() : Promise.resolve()).then(function () { ponRed_(false); apuntaBuena_(); return r; });
+          BASE_ = base; guardaCeldas_(base);
+          return (lote ? guardaPend_() : Promise.resolve()).then(function () { if (e.conflicto) actualiza_(); else ponRed_(false); apuntaBuena_(); return r; });
         }
         if (lote) { quitaPend_([lote]); guardaPend_(); }
         throw new Error('No se ha podido guardar: ' + (e && e.message ? e.message : e));   // la base de datos lo rechaza: se vuelve a leer todo
@@ -3983,7 +4207,8 @@ function aplicarCambio_(tabla, ev) {
   var k = def.pk ? String(o[def.pk]) : String(row.id);
   var ser = JSON.stringify(o);
   var eco = esEco_(def.tabla, k, ser);                                   // es un cambio nuestro que vuelve (aunque ya hayamos hecho otro después)
-  if (eco || st.orig[k] === ser) return false;                           // o es lo mismo que ya tenemos
+  if (st.orig[k] === ser || (eco && ENVIADO_[def.tabla + '|' + k])) return false;   // o es lo mismo que ya tenemos (si es el último que enviamos y no lo tenemos, un aviso anterior de fuera lo había tapado)
+  if (eco && PEND_.length) return false;
   if (k !== k0) i = busca(k);
   if (i >= 0) st.rows[i] = fila; else { st.rows.push(fila); st.ids.push(def.pk ? null : row.id); }
   st.orig[k] = ser; if (st.snap) st.snap[k] = fila.slice();
@@ -3995,14 +4220,16 @@ function escuchar_() {
   var canal = SB.channel('mis-tareas');
   Object.keys(TABLA_A_HOJA_).filter(function (t) { return t !== 'archivo' && t !== 'copianotas'; }).forEach(function (t) {
     canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, function (ev) {
-      enFila_(function () { if (aplicarCambio_(t, ev)) avisaCambio_(); });
+      enFila_(function () { if (EVS_) EVS_.push([t, ev]); else if (llega_(t, ev)) avisaCambio_(); });
     });
   });
   // si la conexión se corta (el móvil se duerme, se va la red…), lo que cambie mientras no llega: al volver se lee todo de nuevo
   canal.subscribe(function (estado) {
     if (estado === 'SUBSCRIBED') {
-      if (CANAL_YA_ && !CANAL_OK_) { VIEJO_ = true; if (SIN_RED_) sondea_(); else avisaCambio_(); }
+      if (CANAL_YA_ && !CANAL_OK_) { VIEJO_ = true; if (SIN_RED_) sondea_(); else actualiza_(); }
       CANAL_OK_ = CANAL_YA_ = true;
+      // los avisos empiezan a llegar un poco después: se mira otra vez por si algo ha cambiado justo en ese hueco (es muy poca descarga)
+      if (HASTA_ || BAJADA_) setTimeout(function () { if (HASTA_ && !SIN_RED_ && CANAL_OK_) actualiza_(); }, 3000);
     } else { CANAL_OK_ = false; VIEJO_ = true; }
   });
 }
@@ -4024,42 +4251,101 @@ function idb_(modo, f) {
 }
 function guardaCopia_() {
   if (!CONF.usuario) return;
-  var tablas = {}, t0 = Date.now();
+  var tablas = {}, t0 = Date.now(), hasta = HASTA_, completa = COMPLETA_;
   DB_PRECARGA_.forEach(function (n) { if (RAW_[n]) tablas[n] = RAW_[n]; });
   if (Object.keys(tablas).length !== DB_PRECARGA_.length) return;
-  setTimeout(function () { if (COPIA_T0_ > t0) return; idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), tablas: tablas }, 'datos'); }).catch(function () {}); }, 1500);
+  setTimeout(function () {
+    if (COPIA_T0_ >= t0) return;
+    if (BUENA_ && !PEND_.length && !SIN_RED_ && !BASE_ && HASTA_ === hasta) { COPIA_SUCIA_ = true; guardaCeldas_(BUENA_); return; }   // ⚡ ya preparada: la próxima vez abre antes
+    idb_('readwrite', function (s) { return s.put({ usuario: CONF.usuario, t: Date.now(), tablas: tablas, hasta: hasta, completa: completa, firma: FIRMA_ }, 'datos'); }).catch(function () {}); }, 1500);
 }
 function leeCopia_() {
   return idb_('readonly', function (s) { return s.get('datos'); }).then(function (c) {
     return c && c.usuario === CONF.usuario && (c.tablas || c.celdas) && Date.now() - c.t < 30 * 864e5 ? c : null;
   }, function () { return null; });
 }
-function borraCopia_() { PEND_ = []; APART_ = []; return idb_('readwrite', function (s) { s.delete('datos'); return s.delete(CLAVE_PEND_); }).catch(function () {}); }
-/* Pinta con la copia: getData sobre los datos guardados, sin enviar nada (lo que haga falta guardar se hará con los datos frescos) */
+function borraCopia_() {
+  PEND_ = []; APART_ = [];
+  try { Object.keys(localStorage).forEach(function (k) { if (/^mt_lib:/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+  return idb_('readwrite', function (s) { s.delete('datos'); return s.delete(CLAVE_PEND_); }).catch(function () {}); }
+/* Abre con la copia: se trabaja sobre ella desde el primer momento (lo que hagas queda apuntado como pendiente) y, por detrás,
+   se trae lo que haya cambiado, se pone lo tuyo encima y se envía */
 function desdeCopia_() {
+  if (tengoDatos_()) return null;
   return leeCopia_().then(function (c) {
-    if (!c || !VIEJO_) return null;
+    if (!c) return null;
     var d = null;
-    try { VIEJO_ = false; meteCopia_(c); d = getData(); apuntaBuena_(true); } catch (e) { d = null; }
-    DB_ = {}; RAW_ = {}; SALIDA_ = []; TRABAJOS_ = []; VIEJO_ = true;   // la próxima operación trae los datos frescos
-    if (d) d.deCopia = true;
-    return d;
+    var falla = function () { DB_ = {}; RAW_ = {}; BASE_ = null; HASTA_ = null; VIEJO_ = true; return null; };
+    try { meteCopia_(c); if (!BASE_) BASE_ = refs_(); VIEJO_ = true; } catch (e) { return falla(); }
+    return ejecutar_('getData', [], false).then(function (d) { d.deCopia = true; return d; }, falla);
   });
+}
+
+/* ---------- 📝 Libreta: lo que se pide se apunta al instante, antes incluso de hacerlo ----------
+   Si la app se cierra con algo aún en la fila (mala conexión, borrar y cerrar enseguida…), al abrirla otra vez se hace.
+   Cada apunte se quita cuando el cambio ya está hecho o guardado como pendiente (con el mismo número, para no hacerlo dos veces). */
+var LIB_VISTA_ = false, LIBRETA_ = 'mt_lib:' + TAB_ + ':';
+function apunta_(fn, args) {
+  if (!SIN_RED_PUEDE_[fn] || !CONF.usuario) return '';
+  var id = nuevoId_();
+  try { localStorage.setItem(LIBRETA_ + id, JSON.stringify({ u: CONF.usuario, fn: fn, args: args, hora: ahoraStr_() })); } catch (e) { return ''; }
+  return id;
+}
+function tacha_(id) { if (id) try { localStorage.removeItem(LIBRETA_ + id); } catch (e) {} }
+/* Cuándo se pidió, con 5 minutos de margen: lo que esa misma pestaña guardó un momento después no cuenta como «cambiado en otro sitio» */
+function horaLibreta_(h) {
+  var t = Date.parse(String(h || '').replace(' ', 'T') + 'Z'), ya = ahoraStr_();
+  if (isNaN(t)) return ya;
+  h = new Date(t + 3e5).toISOString().slice(0, 19).replace('T', ' ');
+  return h < ya ? h : ya;
+}
+/* Lo que dejó apuntado una pestaña ya cerrada (se hace después de recoger sus pendientes) */
+function recogeLibreta_() {
+  var ks = [], porTab = {};
+  try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^mt_lib:/.test(k) && k.indexOf(LIBRETA_) !== 0) ks.push(k); } } catch (e) { return Promise.resolve(); }
+  ks.sort().forEach(function (k) { var t = k.split(':')[1]; (porTab[t] || (porTab[t] = [])).push(k); });
+  return Object.keys(porTab).reduce(function (p, t) {
+    return p.then(function () {
+      return cerrojo_('pend:' + t, function () {
+        return porTab[t].reduce(function (q, k) {
+          return q.then(function () {
+            var x = null, id = k.split(':')[2];
+            try { x = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+            if (x && x.u !== CONF.usuario) return;                        // de otra cuenta: no se toca
+            if (!x || PEND_.concat(APART_).some(function (L) { return L.id === id; })) { try { localStorage.removeItem(k); } catch (e) {} return; }
+            if (!tengoDatos_()) return;                                   // aún no hay sobre qué hacerlo: la próxima vez
+            return ejecutar_(x.fn, x.args, false, id, horaLibreta_(x.hora)).catch(function (e) {
+              if (BUENA_) vuelveABuena_();
+              if (!e || !e.red) aviso_('No he podido hacer algo que quedó a medias al cerrar: ' + (e && e.message ? e.message : e));
+            }).then(function () { try { localStorage.removeItem(k); } catch (e) {} });
+          });
+        }, Promise.resolve());
+      });
+    });
+  }, Promise.resolve()).catch(function () {});
 }
 
 return {
   iniciar: function (conf, sb, alCambiar) { Object.assign(CONF, conf); SB = sb; AL_CAMBIAR_ = alCambiar; VIEJO_ = true; enFila_(iniciaPend_); escuchar_(); },
-  llamar: function (fn, args) {
+  llamar: function llamar(fn, args) {
+    if (fn === 'subirAdjunto' && !SIN_RED_ && typeof args[3] === 'string') return subeArchivo_.apply(null, args).then(function (x) { return llamar(fn, [args[0], args[1], args[2], x]); });
+    var id = apunta_(fn, args || []);
     return enFila_(function () {
-      return ejecutar_(fn, args || [], false).catch(function (e) {
+      return (fn === 'getData' || fn === 'recargar' ? Promise.resolve() : respira_()).then(function () { return ejecutar_(fn, args || [], false, id); }).then(function (r) {
+        if (r && r.tareas && VIEJO_ && !SIN_RED_) r.deCopia = true;       // aún por poner al día
+        return r;
+      }, function (e) {
         if (fn !== 'getData' && fn !== 'recargar' && e && typeof e === 'object') { var d = datosBuenos_(); if (d) e.datos = d; }
         throw e;
       });
-    });
+    }).then(function (r) { tacha_(id); return r; }, function (e) { tacha_(id); throw e; });
   },
+  /* Ponerse al día por detrás. Avisa con alCambiar cuando termina */
+  actualiza: function () { return SIN_RED_ ? sondea_() : actualiza_(); },
+  libreta: function () { return enFila_(recogeLibreta_); },
   viejo: function () { VIEJO_ = true; },
   // al volver a la app: solo hace falta leerlo todo si se cortó el tiempo real o ha pasado mucho rato
-  hayQueRecargar: function (oculta) { return VIEJO_ || !CANAL_OK_ || oculta > 15 * 60000; },
+  hayQueRecargar: function (oculta) { return VIEJO_ || !CANAL_OK_ || oculta > (HASTA_ ? 1 : 15) * 60000; },
   desdeCopia: function () { return enFila_(desdeCopia_); },
   borraCopia: borraCopia_,
   sondea: sondea_, estado: estado_, alEstado: function (f) { AL_ESTADO_ = f; avisaEstado_(); }, compruebaRed: compruebaRed_, guardaYa: guardaCeldasYa_,
@@ -4120,17 +4406,13 @@ var COLA = Promise.resolve();
 var REINTENTA = ['guardarTarea', 'cambiarCampo', 'cambiarVarias', 'cambiarEstado', 'noLoHare'];   // lo que se puede repetir sin duplicar nada
 function run(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
-  if (COPIA_IDS && fn === 'guardarTarea' && args[0] && COPIA_IDS[args[0].id] && (args[0].notas !== undefined || args[0].etiquetas !== undefined)) {
-    toast('⏳ Aún estoy actualizando tus datos. Vuelve a intentarlo en unos segundos.');
-    return Promise.reject(new Error('aún se están actualizando los datos'));
-  }
   UI.cargando++; $('load').className = 'load on';
-  var seq = ++SEQ;
-  var p = COLA.then(function () {
+  var seq = ++SEQ;   // en la web cuenta el orden de llegada: un archivo tarda en subir y su respuesta es más nueva que la de lo que hagas mientras tanto
+  var lanza = function () {
     return new Promise(function (ok, ko) {
-      SERVIDOR.llamar(fn, args).then(function (x) { if (x && typeof x === 'object' && x.tareas) { x.__seq = seq; ULT_RECIBIDO = Math.max(ULT_RECIBIDO, seq); } fin(); ok(x); }, function (e) {
+      SERVIDOR.llamar(fn, args).then(function (x) { if (x && typeof x === 'object' && x.tareas) { if (typeof SERVIDOR !== 'undefined') seq = ++SEQ; x.__seq = seq; ULT_RECIBIDO = Math.max(ULT_RECIBIDO, seq); } fin(); ok(x); }, function (e) {
           var txt = String(e && e.message ? e.message : e), red = /failed to fetch|networkerror|load failed|no responde/i.test(txt), d = e && e.datos;
-          if (d) { d.__seq = seq; ULT_RECIBIDO = Math.max(ULT_RECIBIDO, seq); }
+          if (d) { if (typeof SERVIDOR !== 'undefined') seq = ++SEQ; d.__seq = seq; ULT_RECIBIDO = Math.max(ULT_RECIBIDO, seq); }
           fin();
           if (d) setData(d);   // ↩️ no se ha guardado: se vuelve a ver lo que sí está guardado
           var msg = '⚠️ ' + (!red ? txt : fn === 'getData' || fn === 'recargar' ? 'No hay conexión: puede que lo que ves no esté al día' : 'No se ha guardado: no hay conexión' + (d ? '. Lo dejo como estaba' : ''));
@@ -4139,7 +4421,9 @@ function run(fn) {
           ko(e);
         });
     });
-  });
+  };
+  // en la web, la fila la lleva el motor (y apunta el cambio al instante por si se cierra la app)
+  var p = typeof SERVIDOR !== 'undefined' ? lanza() : COLA.then(lanza);
   COLA = p.catch(function () {});
   return p;
   function fin() {
@@ -4161,7 +4445,7 @@ function sinPendientes_(d) {
 }
 function repintaTrasBorrar_() {
   IX_ = null; pinta();
-  if (ED && $('ed') && $('ed').className.indexOf('on') >= 0 && $('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); }
+  if (ED && $('ed') && $('ed').className.indexOf('on') >= 0) refrescaSubs_();
 }
 function borrarConDeshacer(id) {
   var t = porId(id); if (!t || BORR_[id]) return;
@@ -4215,6 +4499,31 @@ function borrarVariasConDeshacer(ids) {
 function borrarPendientesYa_() { Object.keys(BORR_).forEach(function (k) { if (BORR_[k]) BORR_[k].hazlo(); }); }
 window.addEventListener('pagehide', borrarPendientesYa_);
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') borrarPendientesYa_(); });
+/* ✍️ Llega algo guardado mientras escribes en «Nueva ficha…» del tablero o en las subtareas: se repinta sin perder lo escrito ni el cursor */
+function nuevaFichaAbierta_() {
+  var i = document.querySelector('.coladdf input,.laddf input'); if (!i) return null;
+  return { k: i.dataset.k, v: i.dataset.v, t: i.value, f: document.activeElement === i, a: i.selectionStart, b: i.selectionEnd };
+}
+function reponeNuevaFicha_(x) {
+  if (!x.k || document.querySelector('.coladdf input,.laddf input')) return;
+  var b = [].filter.call(document.querySelectorAll('[data-' + x.k + ']'), function (y) { return y.dataset[x.k] === x.v; })[0]; if (!b) return;
+  b.click();
+  var i = document.querySelector('.coladdf input,.laddf input'); if (!i) return;
+  i.value = x.t; if (x.f) { try { i.setSelectionRange(x.a, x.b); } catch (e) {} } else i.blur();
+}
+function refrescaSubs_() {
+  var caja = $('eS'); if (!caja || !ED) return;
+  var a = document.activeElement, nuevo = $('eSn') ? $('eSn').value : '', f = null;
+  caja.querySelectorAll('[data-nr]').forEach(function (i) { ED.nuevasSub[+i.dataset.nr] = i.value; });
+  if (a && caja.contains(a) && a.tagName === 'INPUT') f = { q: a.dataset.sr ? '[data-sr="' + a.dataset.sr + '"]' : a.dataset.nr !== undefined ? '[data-nr="' + a.dataset.nr + '"]' : '', v: a.value, i: a.selectionStart, j: a.selectionEnd };
+  caja.innerHTML = subHtml(); enlazaEd();
+  if ($('eSn') && $('eSn').value !== nuevo) $('eSn').value = nuevo;
+  var e = f && f.q ? caja.querySelector(f.q) : null;
+  if (e) {
+    e.value = f.v; e.style.display = ''; var vie = e.parentNode.querySelector('.stx'); if (vie) vie.remove();
+    e.focus({ preventScroll: true }); try { e.setSelectionRange(f.i, f.j); } catch (x) {}
+  }
+}
 function setData(d) {
   if (!d) return;
   if (d.__seq) {
@@ -4231,8 +4540,12 @@ function setData(d) {
   if (d.deCopia) { COPIA_IDS = {}; (d.tareas || []).forEach(function (x) { COPIA_IDS[x.id] = 1; }); }
   S = sinPendientes_(d);
   limpiaSel();
+  var nf = nuevaFichaAbierta_();
+  if (LISTA_RESTO) LISTA_RAPIDA = true;   // la lista aún se está rellenando: se sigue rellenando igual
   pinta();
-  if (eraCopia && !COPIA_IDS) { try { alDiaTrasCopia_(); } catch (e) {} }
+  if (nf) reponeNuevaFicha_(nf);
+  if (ED && $('ed').className.indexOf('on') >= 0) { refrescaSubs_(); if ($('eA')) pintaAdj(); }
+  if (eraCopia && !COPIA_IDS) { try { alDiaTrasCopia_(); } catch (e) {} if (ENL_PEND && !ED && !NV) buscaEnlace_(ENL_PEND); }
   clearTimeout(PB_T); PB_T = setTimeout(precalBusca_, 1200);   // ⚡ prepara la búsqueda en segundo plano
   if (CRONO && !(($('cronoBar') || {}).className)) pintaCrono();   // cronómetro que quedó en marcha
   if (d.aviso) toast(d.aviso);
@@ -4248,7 +4561,9 @@ function $(id) { return document.getElementById(id); }
   }, true);
 });
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-function sumaDias(f, n) { var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+var SUMA_C = {};
+function sumaDias(f, n) { var k = f + n; return SUMA_C[k] || (SUMA_C[k] = sumaDias_(f, n)); }
+function sumaDias_(f, n) { var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function diaSem(f) { return new Date(f + 'T12:00:00Z').getUTCDay(); }
 function difDias(a, b) { return Math.round((new Date(a + 'T12:00:00Z') - new Date(b + 'T12:00:00Z')) / 864e5); }
 function txtFecha(f) {
@@ -4279,16 +4594,22 @@ function rango(f) {
 }
 // ===== 🔍 Resaltar lo buscado (sin distinguir mayúsculas ni tildes) =====
 function qActual() { return String(UI.vista === 'hechas' ? (UI.hf && UI.hf.q) || '' : UI.q || '').trim(); }
+var MARCAS_C = { q: null, l: [] };
 function rangosQ(texto, q) {
-  var mapa = [], plano = '';
-  for (var i = 0; i < texto.length; i++) {
+  if (MARCAS_C.q !== q) MARCAS_C = { q: q, l: marcasBusca_(q) };
+  var ps = MARCAS_C.l, mapa = null, plano;
+  if (!ps.length || !texto) return [];
+  // ⚡ casi siempre, sin tildes ni mayúsculas el texto mide lo mismo y no hace falta ir letra a letra (en notas largas tardaba segundos)
+  var junto = /[\u0300-\u036f\u1100-\u11ff\uac00-\ud7af]/.test(texto) ? '' : texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (junto.length === texto.length) plano = junto; else { mapa = []; plano = ''; }
+  if (mapa) for (var i = 0; i < texto.length; i++) {
     var c = texto.charAt(i).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     for (var j = 0; j < c.length; j++) { plano += c.charAt(j); mapa.push(i); }
     if (!c.length) { plano += ' '; mapa.push(i); }
   }
   var rs = [];
-  marcasBusca_(q).forEach(function (p) {
-    for (var k = plano.indexOf(p); k >= 0; k = plano.indexOf(p, k + p.length)) rs.push([mapa[k], mapa[k + p.length - 1] + 1]);
+  ps.forEach(function (p) {
+    for (var k = plano.indexOf(p); k >= 0; k = plano.indexOf(p, k + p.length)) rs.push(mapa ? [mapa[k], mapa[k + p.length - 1] + 1] : [k, k + p.length]);
   });
   rs.sort(function (a, b) { return a[0] - b[0]; });
   var fus = [];
@@ -4365,7 +4686,15 @@ function trozoQ(t, q) {
   var tx = (ini ? '…' : '') + n.slice(ini, fin) + (fin < n.length ? '…' : '');
   return '<div class="qsnip">📝 ' + resaltaQ(tx, q) + '</div>';
 }
-function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ''); }
+/* ⚡ los nombres cortos (etiquetas, fases, listas) se comparan miles de veces al pintar: se recuerdan */
+var NORM_C = new Map();
+function norm(s) {
+  s = String(s || ''); if (s.length > 60) return norm_(s);
+  var r = NORM_C.get(s); if (r !== undefined) return r;
+  if (NORM_C.size > 6000) NORM_C.clear();
+  r = norm_(s); NORM_C.set(s, r); return r;
+}
+function norm_(s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ''); }
 function etq(n) {
   var e = S.etiquetas.find(function (x) { return norm(x.nombre) === norm(n); });
   return e || { nombre: n, color: '#64748B' };
@@ -4448,6 +4777,16 @@ function cumpleFecha(t, vista) {
     default: return true;
   }
 }
+/* ⚡ Mientras se pinta, las pestañas y la lista parten de lo mismo: lo que puede salir en alguna vista (sin hechas ni subtareas, y de la rama abierta) */
+var BASE_V = null;
+function baseVistas_() {
+  var nodo = hayNodo();
+  return S.tareas.filter(function (t) {
+    if (t.padre && porId(t.padre)) return false;
+    if (t.estado === 'hecha' && !esNota(t) && !esFicha(t)) return false;
+    return !nodo || enNodo(t);
+  });
+}
 function visibles(vista, conFiltros) {
   vista = vista || UI.vista;
   var q = norm(vista === 'hechas' ? UI.hf.q : UI.q);
@@ -4456,7 +4795,7 @@ function visibles(vista, conFiltros) {
   if (q && !trozos.length && !trozos.no.length) { q = ''; trozos = []; }   // solo «t:» o comillas vacías: aún no se busca nada
   // 🔎 con varias palabras, en las listas salen también las que tienen solo alguna (van detrás: ver ordenBusca_)
   var alguna = trozos.length > 1 && vista !== 'hechas' && vista !== 'tablero';
-  return S.tareas.filter(function (t) {
+  return (vista !== 'hechas' && BASE_V ? BASE_V.l || (BASE_V.l = baseVistas_()) : S.tareas).filter(function (t) {
     if (esPlantilla(t) || esPlantilla(porId(t.padre))) return false;   // 📋 las plantillas no son tareas
     if (t.padre) {
       // las subtareas van dentro de su madre; en Hechas, una subtarea hecha cuya madre sigue abierta se ve suelta
@@ -4554,10 +4893,12 @@ function ordenBusca_(lista) {
 var BUSCA_C_ = {}, PB_T = null;
 /* prepara poco a poco (sin bloquear) el texto de búsqueda de todas las tareas, para que la primera letra ya vaya rápida */
 function precalBusca_() {
-  var T = S.tareas || [], i = 0;
+  var T = S.tareas || [], i = 0, ix = null;
   (function paso() {
-    var fin = Date.now() + 12;
+    var fin = Date.now() + 12, antes = IX_;
+    if (T === S.tareas) IX_ = ix && ix.n === T.length ? ix : (ix = ix_());   // ⚡ el índice se hace una vez, no en cada paso
     while (i < T.length && Date.now() < fin) { try { txtBusca_(T[i]); } catch (e) {} i++; }
+    IX_ = antes;
     if (i < T.length && T === S.tareas) setTimeout(paso, 25);
   })();
 }
@@ -5073,19 +5414,23 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
   $('search').style.display = propia ? 'none' : '';
   $('bSearch').classList.toggle('on', !propia && UI.busca);
   pintaArbol(); pintaMigas();
-  pintaTabs(); pintaChips(); pintaLista(); pintaSel();
+  BASE_V = {};
+  try { pintaTabs(); pintaChips(); pintaLista(); } finally { BASE_V = null; }
+  pintaSel();
   $('qt').placeholder = UI.vista === 'notas' ? '📝 Nueva nota… (se guarda en la lista que tengas abierta)' : 'Nueva tarea…  #etiqueta  mañana';
   var n = S.tareas.filter(function (t) { return !t.padre && t.estado !== 'hecha' && !esNota(t) && !esFicha(t) && !esPlantilla(t) && !esFinal(t); }).length;
   $('cnt').textContent = n + ' pendientes';
 }
+// ⚡ si no cambia nada, no se toca
+function ponHtml_(el, h) { if (el.__h === h) return; el.innerHTML = h; el.__h = h; }
 function pintaTabs() {
-  $('tabs').innerHTML = VISTAS.map(function (v) {
+  ponHtml_($('tabs'), VISTAS.map(function (v) {
     var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'etqs' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
     return '<button class="tab' + (UI.vista === v.v ? ' on' : '') + (late ? ' late' : '') + '" data-v="' + v.v + '">' + v.n + (n !== '' ? ' <b>' + n + '</b>' : '') + '</button>';
-  }).join('');
+  }).join(''));
 }
 function pintaChips() {
   var h = PRIO.map(function (p) {
@@ -5099,7 +5444,7 @@ function pintaChips() {
     return '<button class="chip' + (on ? ' on' : '') + '" data-e="' + esc(e.nombre) + '" style="' + (on ? 'background:' + e.color + ';border-color:' + e.color : '') + '"><i style="background:' + (on ? '#fff' : e.color) + '"></i>' + esc(e.nombre) + '</button>';
   }).join('');
   if (UI.etiq.length || UI.prio.length) h += '<button class="chip" data-clear="1">✕ Quitar filtros</button>';
-  $('chips').innerHTML = h;
+  ponHtml_($('chips'), h);
 }
 // 📂 grupos plegables: en «Todo» salen plegados; en las demás vistas, abiertos. Mientras buscas, todos abiertos
 function grupoFila(t, modo) {
@@ -5166,14 +5511,22 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (conSubs || conGrupos) h += '<div class="pjtools">' +
     (conGrupos ? '<button class="mini" data-grall="1">📂 Desplegar<span class="lg"> grupos</span></button><button class="mini" data-grall="0">📁 Plegar<span class="lg"> grupos</span></button>' : '') +
     (conSubs ? '<button class="mini" data-suball="1">▾ Mostrar<span class="lg"> todas las</span> subtareas</button><button class="mini" data-suball="0">▸ Ocultar<span class="lg"> todas las</span> subtareas</button>' : '') + '</div>';
+  var bl = [], cab = h, rapida = LISTA_RAPIDA && !UI.ffMapa && !UI.addSub && !REN_, quedan = rapida ? Math.max(40, LISTA_RESTO && LISTA_B ? LISTA_B.bl.reduce(function (n, b) { return n + (b.f ? b.f.length : 0); }, 0) : 0) : 1e9, faltan = [];
+  clearTimeout(LISTA_RESTO); LISTA_RESTO = 0;
+  LISTA_RAPIDA = false;
   orden.forEach(function (k) {
     var G = grupos[k];
-    var ab = !G.g.n || grAbierto(k);
+    var ab = !G.g.n || grAbierto(k), h = '';
     if (G.g.n) h += '<div class="grp plg' + (G.g.late ? ' late' : '') + (ab ? '' : ' cerr') + '" data-grp="' + esc(k) + '" title="' + (ab ? 'Plegar' : 'Desplegar') + '"><span class="car">▾</span>' + (G.g.c ? '<i style="width:9px;height:9px;border-radius:50%;background:' + G.g.c + ';display:inline-block"></i>' : '') + esc(G.g.n) + ' <em>' + G.l.length + '</em></div>';
-    if (ab) h += '<div class="list">' + G.l.map(filaHtml).join('') + '</div>';
+    var f = ab ? G.l.slice(0, quedan).map(filaHtml) : null;
+    if (f) { quedan -= f.length; if (f.length < G.l.length) faltan.push({ i: bl.length, l: G.l.slice(f.length) }); }
+    bl.push({ k: k, c: h, f: f });
   });
-  if (h !== LISTA_H || UI.ffMapa || listaTocada_()) $('lista').innerHTML = h;
-  LISTA_H = h; LISTA_PINTADA = true;
+  h = htmlLista_(cab, bl);
+  var tocada = listaTocada_() || !!UI.ffMapa;
+  if (h !== LISTA_H || tocada) { if (tocada || !parcheaLista_(cab, bl)) $('lista').innerHTML = h; }
+  LISTA_H = h; LISTA_B = { cab: cab, bl: bl }; LISTA_PINTADA = true;
+  if (faltan.length) rellenaLista_(LISTA_B, faltan);
   try { marcaPegadas(); } catch (e) { }
   enlazaFF(); enlazaEU(); if (UI.ffMapa) pintaMapaFF(lista);
   if (UI.vista === 'hechas') enlazaBarHechas(lista);
@@ -5464,7 +5817,7 @@ document.addEventListener('click', function (ev) {
   if (!el) { if (!ev.target.closest('.pop') && Date.now() - POP_DOWN > 600) cierraPop(); return; }
   var d = el.dataset;
   if (d.link) return;                     // abre el enlace sin abrir la ficha
-  if (d.v && el.classList.contains('tab')) { UI.vista = d.v; if (d.v === 'archivadas') UI.arch.res = null; guardaUI(); pinta(); window.scrollTo(0, 0); return; }
+  if (d.v && el.classList.contains('tab')) { UI.vista = d.v; if (d.v === 'archivadas') UI.arch.res = null; guardaUI(); window.scrollTo(0, 0); pintaRapido_(); pinta(); window.scrollTo(0, 0); return; }
   if (d.p !== undefined && el.classList.contains('pdot')) { var pv = +d.p, i = UI.prio.indexOf(pv); if (i >= 0) UI.prio.splice(i, 1); else UI.prio.push(pv); pinta(); return; }
   if (d.e !== undefined && el.classList.contains('chip')) { var j = UI.etiq.findIndex(function (x) { return norm(x) === norm(d.e); }); if (j >= 0) UI.etiq.splice(j, 1); else UI.etiq.push(d.e); pinta(); previa(); return; }
   if (d.clear) { UI.etiq = []; UI.prio = []; pinta(); previa(); return; }
@@ -5713,8 +6066,19 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && UI
 
 // ===================== Árbol de listas (Espacio › Carpeta › Lista) =====================
 var ICO_NODO = { espacio: '🗂️', carpeta: '📁', lista: '📄' };
-function nodoDe(id) { return id ? (S.listas || []).find(function (n) { return n.id === id; }) : null; }
-function hijosNodo(id) { return (S.listas || []).filter(function (n) { return id ? n.padre === id : !nodoDe(n.padre); }); }
+/* ⚡ índice de listas (por id y por madre). Vale para una vuelta del navegador; se rehace si cambia la lista o se mueve una rama */
+var LX_ = null;
+function lx_() {
+  var L = S.listas || [];
+  if (LX_ && LX_.ref === L && LX_.n === L.length) return LX_;
+  var x = { ref: L, n: L.length, id: {}, hijos: {}, sel: {} };
+  L.forEach(function (n) { if (!x.id[n.id]) x.id[n.id] = n; });
+  L.forEach(function (n) { var p = n.padre && x.id[n.padre] ? n.padre : ''; (x.hijos[p] || (x.hijos[p] = [])).push(n); });
+  if (!LX_) setTimeout(function () { LX_ = null; }, 0);
+  LX_ = x; return x;
+}
+function nodoDe(id) { return id ? lx_().id[id] : null; }
+function hijosNodo(id) { return (lx_().hijos[id || ''] || []).slice(); }
 // 🔤 orden con que se VEN las ramas: el tuyo (libre) o alfabético; mientras editas el árbol siempre se ve el libre, para poder arrastrar
 function hijosVista(id) {
   var h = hijosNodo(id);
@@ -5755,11 +6119,10 @@ function situaNodoArbol(id) {
 function rutaNodo(id) { var r = [], n = nodoDe(id), k = 0; while (n && k++ < 5) { r.unshift(n.nombre); n = nodoDe(n.padre); } return r.join(' › '); }
 // ids de listas que cuelgan de un nodo (él incluido)
 function bajoNodo(id) {
-  var set = {}; set[id] = 1; var mas = true;
-  while (mas) { mas = false; (S.listas || []).forEach(function (n) { if (set[n.padre] && !set[n.id]) { set[n.id] = 1; mas = true; } }); }
+  var set = {}, cola = [id]; set[id] = 1;
+  while (cola.length) hijosNodo(cola.pop()).forEach(function (n) { if (!set[n.id]) { set[n.id] = 1; cola.push(n.id); } });
   return set;
 }
-var CACHE_NODO = { k: '', set: null };
 function hayNodo() { return !!(UI.nodo || UI.nodos.length); }
 // ids de listas incluidas en lo elegido en el árbol (un nodo o varios)
 function setNodos() {
@@ -5779,9 +6142,9 @@ function enNodo(t) {
   var l = t.lista;
   if (t.padre) { var m = porId(t.padre); if (m) l = m.lista; }
   if (UI.nodo === '__sin' && !UI.nodos.length) return !nodoDe(l);
-  var kc = UI.nodo + '|' + UI.nodos.join(',') + '|' + (S.listas || []).length;
-  if (CACHE_NODO.k !== kc) CACHE_NODO = { k: kc, set: setNodos() };
-  return !!(l && CACHE_NODO.set[l]);
+  var kc = UI.nodo + '|' + UI.nodos.join(','), x = lx_();
+  var set = x.sel[kc] || (x.sel[kc] = setNodos());
+  return !!(l && set[l]);
 }
 // pendientes por nodo (tareas principales sin hacer), sumadas hacia arriba
 // número de la rama: tareas pendientes y, aparte, las notas («3 · 📝1»)
@@ -5800,7 +6163,7 @@ function cuentasNodo() {
   });
   return c;
 }
-function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+function pintaArbol() { IX_ = null; LX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
 
   var arb = $('arb'); if (!arb) return;
   if (!S.listas) { arb.innerHTML = ''; document.body.classList.remove('conarbol', 'arbfijo'); return; }
@@ -5808,6 +6171,9 @@ function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   document.body.classList.toggle('arbfijo', !UI.arbOculto && !UI.arbMovil);
   if (UI.nodo && UI.nodo !== '__sin' && !nodoDe(UI.nodo)) UI.nodo = '';
   if (UI.nodos.some(function (k) { return !nodoDe(k); })) UI.nodos = UI.nodos.filter(function (k) { return nodoDe(k); });
+  if (!UI.arbMovil && (window.innerWidth < 1050 || UI.arbOculto)) {   // ⚡ en el móvil está escondido: se pinta al abrirlo
+    var cl = 'arbol' + (UI.arbEdit ? ' edit' : ''); if (arb.className !== cl) arb.className = cl; $('arbF').className = 'arbolfondo'; return;
+  }
   var c = cuentasNodo(), q = norm(UI.arbQ), F = UI.arbForm;
   // con búsqueda: se ven los nodos que coinciden y sus antepasados
   var ver = null;
@@ -5844,15 +6210,30 @@ function pintaArbol() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
     (F && F.modo === 'nuevo' && !F.padre ? formNodo(0, '', 'espacio') : '') +
     '</div>' +
     (UI.arbEdit ? '<div class="arbpie"><button class="mini" id="arbNE">＋ Espacio</button><button class="mini" id="arbAZfix" title="Pone tu orden alfabético en todos los niveles; después puedes recolocar a mano">🔤 Ordenar A-Z</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
-  var foco = document.activeElement && document.activeElement.id === 'nfI' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  var fEl = document.activeElement, foco = fEl && (fEl.id === 'nfI' || fEl.id === 'arbQ') ? [fEl.id, fEl.selectionStart, fEl.selectionEnd] : null;
   // al repintar, el árbol se queda donde estaba (antes volvía a saltar al pulsar una rama)
   var cu0 = arb.querySelector('.arbcuerpo'), scr = cu0 ? cu0.scrollTop : 0, scrA = arb.scrollTop;
-  arb.innerHTML = h;
-  arb.scrollTop = scrA; if (arb.querySelector('.arbcuerpo')) arb.querySelector('.arbcuerpo').scrollTop = scr;
-  arb.className = 'arbol' + (UI.arbMovil ? ' on' : '') + (UI.arbEdit ? ' edit' : '');
-  if (foco && $('nfI')) { try { $('nfI').focus(); $('nfI').setSelectionRange(foco[0], foco[1]); } catch (e) {} }
+  var igual = h === ARB_H && ARB_OBS && !ARB_SUCIO && !ARB_OBS.takeRecords().length;   // ⚡ el árbol está igual que antes: no se rehace
+  if (!igual) {
+    arb.innerHTML = h;
+    arb.scrollTop = scrA; if (arb.querySelector('.arbcuerpo')) arb.querySelector('.arbcuerpo').scrollTop = scr;
+  }
+  var clase = 'arbol' + (UI.arbMovil ? ' on' : '') + (UI.arbEdit ? ' edit' : ''); if (arb.className !== clase) arb.className = clase;
+  if (foco && $(foco[0])) { try { $(foco[0]).focus({ preventScroll: true }); $(foco[0]).setSelectionRange(foco[1], foco[2]); } catch (e) {} }
   $('arbF').className = 'arbolfondo' + (UI.arbMovil ? ' on' : '');
+  if (igual) { ARB_OBS.takeRecords(); return; }
   enlazaArbol();
+  if (ARB_OBS === undefined) {
+    try { ARB_OBS = new MutationObserver(function () { ARB_SUCIO = true; }); ARB_OBS.observe(arb, { childList: true, subtree: true, characterData: true, attributes: true }); } catch (e) { ARB_OBS = null; }
+  }
+  if (ARB_OBS) ARB_OBS.takeRecords();
+  ARB_H = h; ARB_SUCIO = false;
+}
+var ARB_OBS, ARB_H = null, ARB_SUCIO = false;
+/* lo que otras partes ponen dentro del árbol o de la lista (Hábitos, Producción) no cuenta como «tocado» */
+function sinTocar_(f) {
+  var a = ARB_SUCIO || !!(ARB_OBS && ARB_OBS.takeRecords().length), l = listaTocada_();
+  try { return f(); } finally { if (ARB_OBS) ARB_OBS.takeRecords(); ARB_SUCIO = a; if (LISTA_OBS) LISTA_OBS.takeRecords(); LISTA_SUCIA = l; }
 }
 /* Confirmación de ⧉ Duplicar y 🗑 Borrar: se guarda aquí (no en el botón) para que no se pierda si el árbol se repinta entre los dos toques */
 var SURE_T = null;
@@ -5893,7 +6274,7 @@ function enlazaArbol() {
     };
     el.onclick = function (e) {
       var b = e.target.closest('button');
-      if (b && /^tmp/.test(el.dataset.nd || '')) { e.stopPropagation(); toast('⏳ Un momento: «' + ((nodoDe(el.dataset.nd) || {}).nombre || '') + '» aún se está guardando'); return; }
+      if (/^tmp/.test(el.dataset.nd || '')) { e.stopPropagation(); toast('⏳ Un momento: «' + ((nodoDe(el.dataset.nd) || {}).nombre || '') + '» aún se está guardando'); return; }
       if (b && !b.dataset.ndup && !b.dataset.ndel && UI.arbSure) UI.arbSure = null;
       if (b && b.dataset.nadd) { var p = nodoDe(b.dataset.nadd); UI.arbAb[p.id] = 1; UI.arbForm = { modo: 'nuevo', padre: p.id, tipo: 'lista', puedeCarpeta: p.tipo === 'espacio' }; pintaArbol(); $('nfI').focus(); return; }
       if (b && (b.dataset.nup || b.dataset.ndn)) {
@@ -5963,7 +6344,7 @@ function mueveNodo(id, padre, idx) {
   var n = nodoDe(id); if (!n || !puedeIr(n, padre)) { toast('No se puede poner ahí'); return; }
   var hs = hijosNodo(padre).filter(function (x) { return x.id !== id; });
   idx = Math.max(0, Math.min(hs.length, idx)); hs.splice(idx, 0, n);
-  n.padre = padre; hs.forEach(function (x, i) { x.orden = i + 1; });
+  n.padre = padre; LX_ = null; hs.forEach(function (x, i) { x.orden = i + 1; });
   S.listas.sort(function (a, b) { return a.orden - b.orden; });
   if (padre) UI.arbAb[padre] = 1;
   pintaArbol(); pintaMigas();
@@ -6021,6 +6402,7 @@ function limpiaDD() { document.querySelectorAll('.dd-antes,.dd-despues,.dd-dentr
 // dónde caería lo que arrastras sobre esta fila del árbol → { padre, idx, cls } o null
 function destinoDD(el, ev) {
   var tid = el.dataset.nd;
+  if (/^tmp/.test(tid)) return null;                          // rama recién creada: aún se está guardando
   if (DD.tipo === 'tarea') {
     if (DD.sub) return null;                                  // una subtarea no va a una lista: va con su madre
     if (tid === '__sin') return { lista: '', cls: 'dd-dentro' };
@@ -6121,8 +6503,8 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques' && UI.vista !== 'etqs') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
-  guardaUI(); pinta(); window.scrollTo(0, 0);
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques' && UI.vista !== 'etqs' && UI.vista !== 'grafo' && UI.vista !== 'mental') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  guardaUI(); window.scrollTo(0, 0); pintaRapido_(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
 /* 🌳 al desplegar una rama, el árbol sube solo lo justo para que se vea lo que tiene dentro (sin que la rama se salga por arriba) */
@@ -6159,6 +6541,7 @@ function pintaMigas() {
   $('migX').onclick = function () { eligeNodo(''); };
 }
 $('bArb').onclick = function () { if (window.innerWidth >= 1050 && UI.arbOculto) { UI.arbOculto = false; guardaUI(); } else UI.arbMovil = true; pintaArbol(); };
+if (window.matchMedia) try { matchMedia('(min-width:1050px)').addEventListener('change', function () { if (S && S.tareas) pintaArbol(); }); } catch (e) {}
 $('arbF').onclick = function () { UI.arbMovil = false; pintaArbol(); };
 // elegir lista para una tarea, varias (selección) o la ficha ('ED')
 function popLista(el, ids) {
@@ -6279,15 +6662,27 @@ document.addEventListener('pointercancel', function () { TOG_DOWN = null; soltar
 // si llegan datos del servidor mientras tienes el dedo/ratón pulsado, se pintan al soltar (si no, el clic se pierde)
 function soltar() { setTimeout(function () { PULSANDO = false; if (PINTA_PEND) { var d = PINTA_PEND; PINTA_PEND = null; setData(d); } }, 80); }
 
+/* ↩️ para deshacer un «hecha» o «no lo haré»: la tarea vuelve al estado que tenía (en curso, en espera…) y también las subtareas que se cerraron con ella */
+function comoEstaba_(t) {
+  var id = t.id, est = t.estado, subs = {};
+  hijas(id).forEach(function (s) { if (s.estado !== 'hecha') (subs[s.estado] || (subs[s.estado] = [])).push(s.id); });
+  return function () {
+    var x = porId(id); if (x) Object.assign(x, { estado: est, nolohare: false, completada: '' });
+    Object.keys(subs).forEach(function (e) { subs[e].forEach(function (sid) { var s = porId(sid); if (s) Object.assign(s, { estado: e, nolohare: false, completada: '' }); }); });
+    pinta();
+    run('cambiarEstado', id, est).then(setData);
+    Object.keys(subs).forEach(function (e) { run('cambiarVarias', subs[e], { estado: e }).then(setData); });
+  };
+}
 function marca(id) {
   var t = porId(id); if (!t) return;
-  var nuevo = t.estado === 'hecha' ? 'pendiente' : 'hecha';
+  var nuevo = t.estado === 'hecha' ? 'pendiente' : 'hecha', vuelve = nuevo === 'hecha' ? comoEstaba_(t) : null;
   if (nuevo !== 'hecha') t.nolohare = false;
   var fila = document.querySelector('.row[data-id="' + id + '"]');
   t.estado = nuevo;
   if (nuevo === 'hecha' && !t.padre && !t.repetir) {
     if (fila) { fila.classList.add('done'); fila.querySelector('.chk').className = 'chk hecha'; fila.querySelector('.chk').textContent = '✓'; setTimeout(function () { fila.classList.add('fade'); }, 150); }
-    toast('Hecha: ' + t.titulo, 'Deshacer', function () { run('cambiarEstado', id, 'pendiente').then(setData); });
+    toast('Hecha: ' + t.titulo, 'Deshacer', vuelve);
   } else if (t.padre) {
     pintaLista();
   }
@@ -6466,9 +6861,10 @@ function popFecha(el, id) {
 // ===================== 🚫 No lo haré =====================
 function noLoHare(id) {
   var t = porId(id); if (!t) return;
+  var vuelve = comoEstaba_(t);
   if (!t.repetir) { t.estado = 'hecha'; t.nolohare = true; t.completada = isoLocal(Date.now()); }
   pinta();
-  toast('🚫 No lo haré: ' + t.titulo, 'Deshacer', function () { run('cambiarEstado', id, 'pendiente').then(setData); });
+  if (!t.repetir) toast('🚫 No lo haré: ' + t.titulo, 'Deshacer', vuelve);   // la que se repite salta a la próxima fecha (el aviso dice cuál)
   run('noLoHare', id).then(setData);
 }
 // ===================== ⏱ Tiempo dedicado (cronómetro y pomodoro) =====================
@@ -6487,11 +6883,15 @@ function empiezaCrono(id, modo) {
   guardaCrono(); pintaCrono(); pinta();
   toast(modo === 'pomodoro' ? '🍅 Pomodoro de ' + POMO_MIN + ' min: ' + t.titulo : '⏱ Contando: ' + t.titulo);
 }
+window.addEventListener('storage', function (e) { if (e.key !== 'tareasCrono') return; try { CRONO = JSON.parse(e.newValue || 'null'); } catch (x) { CRONO = null; } pintaCrono(); if (!ED && !UI.cargando) pinta(); });
 function paraCrono(silencio, terminado) {
   if (!CRONO) return;
+  // ⏱ si otra pestaña ya lo ha parado (y apuntado), aquí solo se quita
+  try { var g = JSON.parse(localStorage.getItem('tareasCrono') || 'null'); if (!g || g.id !== CRONO.id || g.ini !== CRONO.ini) { CRONO = g; pintaCrono(); pinta(); return; } } catch (e) {}
   var c = CRONO, fin = Date.now(); CRONO = null; guardaCrono(); pintaCrono();
   if (c.modo === 'pomodoro' && fin - c.ini > c.dur * 60000) fin = c.ini + c.dur * 60000;
   var min = Math.round((fin - c.ini) / 60000);
+  if (min > 1440) { fin = c.ini + 1440 * 60000; min = 1440; silencio = true; setTimeout(function () { toast('⏱ Llevaba más de 24 horas en marcha: apunto 24 h. Corrígelo en la ficha si no es así'); }, 600); }
   if (min < 1) { if (!silencio) toast('Menos de 1 minuto: no se apunta'); pinta(); return; }
   var o = { tarea_id: c.id, inicio: isoLocal(c.ini), fin: isoLocal(fin), minutos: min, modo: c.modo };
   (S.tiempos = S.tiempos || []).push({ id: 'tmp' + Date.now(), tarea_id: c.id, inicio: o.inicio, fin: o.fin, minutos: min, modo: c.modo });
@@ -6616,20 +7016,23 @@ function pintaMatriz() {
 }
 // ===================== 🔗 Enlaces entre tareas y notas: [[T-342 Título]] =====================
 // Se escriben en las notas. Se resuelven por el código (T-342, T-342.1) y, si no hay código, por el título.
+function normTit_(t) { var x = ix_().nt || (ix_().nt = {}), r = x[t.id]; return r && r[0] === t.titulo ? r[1] : (x[t.id] = [t.titulo, norm(t.titulo)])[1]; }
 var RE_WL = /\[\[([^\[\]\n]{1,160})\]\]/g;
 function mapaCodigos() {
-  var m = {};
+  var x = ix_(), m = x.cods; if (m) return m;   // ⚡ una vez por pintado, no una por enlace
+  m = x.cods = {};
   S.tareas.forEach(function (t) { var c = codigo(t); if (c) m[c.toUpperCase()] = t; });
   return m;
 }
 function resuelveEnl(txt, mc) {
   txt = String(txt || '').trim(); if (!txt) return null;
   var c = /^T-(\d+)(?:\.(\d+))?(?=$|[\s·\-–—:|,])/i.exec(txt);
-  if (c) { var t = (mc || mapaCodigos())[('T-' + c[1] + (c[2] ? '.' + c[2] : '')).toUpperCase()]; if (t) return t; }
-  var n = norm(txt), cand = S.tareas.filter(function (t) { return !esPlantilla(t) && norm(t.titulo) === n; });
+  if (c) { var t = (mc || mapaCodigos())[('T-' + c[1] + (c[2] ? '.' + c[2] : '')).toUpperCase()]; if (t) return t; txt = txt.slice(c[0].length).replace(/^[\s·\-–—:|,]+/, ''); if (!txt) return null; }   // el código ya no existe (p. ej. pasó a ser subtarea): se busca por el título
+  var corto = /…$/.test(txt); if (corto) txt = txt.slice(0, -1);   // títulos largos: en el enlace van recortados
+  var n = norm(txt), cand = corto ? [] : S.tareas.filter(function (t) { return !esPlantilla(t) && normTit_(t) === n; });
   if (cand.length) return cand.find(function (t) { return t.estado !== 'hecha'; }) || cand[0];
   if (n.length < 5) return null;
-  cand = S.tareas.filter(function (t) { return !esPlantilla(t) && !t.padre && norm(t.titulo).indexOf(n) === 0; });
+  cand = S.tareas.filter(function (t) { return !esPlantilla(t) && (!t.padre || corto || c) && normTit_(t).indexOf(n) === 0; });
   return cand.length === 1 ? cand[0] : null;
 }
 // enlaces que salen de un texto: [{txt, t}] (t = null si no se encuentra)
@@ -6671,8 +7074,13 @@ function wlHtml(html) {
 function abreEnlace(id) {
   if (!porId(id)) { toast('No encuentro esa tarea'); return; }
   if (NV && $('nv').classList.contains('on')) cierraNotas(true);
-  if (ED && $('ed').classList.contains('on')) { guardarEd(true).then(function () { editar(id); }, function () { }); return; }
+  if (ED && $('ed').classList.contains('on')) { abreTras_(id); return; }
   editar(id);
+}
+/* guarda la ficha abierta (si ha cambiado) y abre otra; si mientras tanto has cerrado o abierto otra cosa, no te la quita */
+function abreTras_(id) {
+  var de = ED;
+  guardaSiCambia_().then(function () { if (ED === de) editar(id); }, function () { });
 }
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('[data-wl]'); if (!a) return;
@@ -6685,7 +7093,7 @@ function pintaWL() {
   var h = '';
   if (sal.length) h += '<div class="wlrow"><span class="wlk">🔗 Enlaza con</span>' + sal.map(function (e) { return chipEnl(e.t, e.txt); }).join('') + '</div>';
   if (ent.length) h += '<div class="wlrow"><span class="wlk">↩ Enlazado desde</span>' + ent.map(function (t) { return chipEnl(t); }).join('') + '</div>';
-  var men = id ? mencionesSin(porId(id)) : [];
+  var men = id ? mencionesLuego_(id) : [];
   if (men.length) h += '<div class="wlrow"><span class="wlk">💡 Te mencionan sin enlace</span>' + men.map(function (m) { return '<span class="wlmen">' + chipEnl(m.o) + '<button class="mini wlen" data-wlen="' + m.o.id + '" title="Convertir la mención en un enlace [[ ]] en sus notas">🔗 Enlazar</button></span>'; }).join('') + '</div>';
   if (!h) h = '<div class="note" style="margin:4px 0 0">💡 Escribe <b>[[</b> en las notas para enlazar otra tarea o nota. Se verá en el 🧠 Grafo. <b>Ctrl+Enter</b> guarda y cierra.</div>';
   else if (id && !ED.padre) h += '<div class="wlrow"><button class="mini" id="eGL" type="button" title="Ver en el grafo solo esta tarea y lo que tiene enlazado">🧠 Grafo local</button></div>';
@@ -7208,7 +7616,7 @@ function pintaGrafo() {
   $('grH').onclick = function () { G.hechas = !G.hechas; guardaUI(); pintaGrafo(); };
   $('grE').onclick = function () { G.etiq = !G.etiq; guardaUI(); pintaGrafo(); };
   $('grS').onclick = function () { G.solo = !G.solo; guardaUI(); pintaGrafo(); };
-  $('grC').onclick = function () { GRAFO.pos = {}; pintaGrafo(); };
+  $('grC').onclick = function () { GRAFO.pos = {}; GRAFO.recoloca = true; pintaGrafo(); };
   $('grQ').oninput = function () { buscaGrafo(this.value, false); };
   $('grQ').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); buscaGrafo(this.value, true); } };
   if (!d) {
@@ -7238,7 +7646,7 @@ function pintaGrafoLocal(cen) {
   document.querySelectorAll('[data-sal]').forEach(function (b) { b.onclick = function () { G.saltos = +b.dataset.sal; GRAFO.posL = null; guardaUI(); pintaGrafo(); }; });
   $('grH').onclick = function () { G.hechas = !G.hechas; guardaUI(); pintaGrafo(); };
   $('grA').onclick = function () { editar(cen.id); };
-  $('grC').onclick = function () { GRAFO.posL = null; pintaGrafo(); };
+  $('grC').onclick = function () { GRAFO.posL = null; GRAFO.recoloca = true; pintaGrafo(); };
   // 🔎 aquí el buscador elige otra tarea para el centro (de todas, no solo de las que se ven)
   $('grQ').oninput = function () { buscaGrafo(this.value, false); };
   $('grQ').onkeydown = function (e) {
@@ -7259,8 +7667,8 @@ function pintaGrafoLocal(cen) {
   if (d.nodos.length === 1) $('grafo').insertAdjacentHTML('beforeend', '<div class="grvacio">🔗 ' + (d.ocultas ? 'Solo tiene enlaces con tareas hechas: pulsa «✅ Hechas» para verlas.' : 'Esta tarea aún no tiene enlaces. En sus notas escribe <b>[[</b> y elige otra tarea o nota, o enlázala desde otra.') + '</div>');
 }
 function dibujaGrafo(d) {
-  if (GRAFO.net) { try { Object.assign(GRAFO.local ? (GRAFO.posL = GRAFO.posL || {}) : GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
-  GRAFO.local = !!d.local;
+  if (GRAFO.net) { try { if (!GRAFO.recoloca) Object.assign(GRAFO.local ? (GRAFO.posL = GRAFO.posL || {}) : GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
+  GRAFO.recoloca = false; GRAFO.local = !!d.local;
   var POS = d.local ? (GRAFO.posL = GRAFO.posL || {}) : GRAFO.pos;
   var cont = $('grafo');
   if (!d.nodos.length) { cont.innerHTML = '<div class="empty" style="padding-top:80px">' + (UI.gr.solo ? '🔗 Aún no hay enlaces aquí. En las notas de una tarea escribe <b>[[</b> y elige otra tarea o nota.' : '🌱 No hay nada que enseñar con estos filtros.') + '</div>'; return; }
@@ -7412,10 +7820,15 @@ document.addEventListener('keydown', function (e) {
 }, true);
 
 // ===================== 📓 Nota del día =====================
-function notaDelDia() {
+function notaDelDia(yaAlDia) {
   var tit = tituloDiario();
   var n = S.tareas.find(function (t) { return esNota(t) && norm(t.titulo) === norm(tit); });
   if (n) { abreDiario(n.id); return; }
+  if (COPIA_IDS && !yaAlDia && typeof SERVIDOR !== 'undefined') {   // recién abierta la app: puede que ya exista en otro dispositivo
+    toast('📓 Un momento, miro si ya existe…');
+    var ya = function () { return run('getData').then(function (d) { setData(d); notaDelDia(true); }); };
+    SERVIDOR.actualiza().then(ya, ya); return;
+  }
   var lst = (S.listas || []).find(function (l) { return l.tipo === 'lista' && norm(l.nombre) === 'diario'; });
   var o = { id: nuevoIdCli(), titulo: tit, tipo: 'nota', etiquetas: [], prioridad: 0, fecha: '', hora: '', hora_fin: '', repetir: '', foco: false, lista: lst ? lst.id : '' };
   // se ve al momento; el servidor la crea antes que cualquier cambio en sus notas (las llamadas van en fila)
@@ -7489,9 +7902,17 @@ function planoMap(txt) {
 function planoRapido(txt) { return txt.replace(/\s+/g, ' ').replace(/^ /, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function planoTxt(s) { return planoMap(String(s || '').trim()).plano; }
 var CACHE_MEN = { k: '', l: [] };
+/* ⚡ buscar menciones mira las notas de todas las tareas: la ficha se abre primero y esto llega un instante después */
+function mencionesLuego_(id) {
+  var t = porId(id); if (!t) return [];
+  if (CACHE_MEN.k === claveMen_(t)) return CACHE_MEN.l;
+  setTimeout(function () { var x = porId(id); if (ED && ED.id === id && x && mencionesSin(x).length) pintaWL(); }, 60);
+  return [];
+}
+function claveMen_(t) { return t.id + '|' + t.titulo + '|' + S.tareas.length + '|' + (S.__seq || 0); }
 function mencionesSin(t) {
   if (!t || !t.id) return [];
-  var k = t.id + '|' + t.titulo + '|' + S.tareas.length + '|' + (S.__seq || 0);
+  var k = claveMen_(t);
   if (CACHE_MEN.k === k) return CACHE_MEN.l;
   var c = codigo(t), tn = planoTxt(t.titulo), usaTit = tn.length >= 10, mc = mapaCodigos(), l = [];
   var reC = c ? new RegExp('(^|[^\\w\\[.\\-])(' + c.replace(/[.]/g, '\\.') + ')(?![\\d.]|\\w)', 'i') : null;
@@ -7521,12 +7942,13 @@ function enlazaMencion(destId, oid) {
   var t = porId(destId), m = mencionesSin(t).find(function (x) { return x.o.id === oid; }); if (!t || !m) return;
   var o = m.o, antes = o.notas;
   o.notas = antes.slice(0, m.ini) + '[[' + txtEnl(t).replace(/[\[\]]/g, '') + ']]' + antes.slice(m.fin);
+  var puestas = o.notas;
   CACHE_MEN.k = '';
   pintaWL();
   run('guardarTarea', { id: o.id, notas: o.notas }, { notas: antes }).then(function (d) { setData(d); if (ED) pintaWL(); });
   toast('🔗 Enlazada desde «' + String(o.titulo).slice(0, 30) + '»', 'Deshacer', function () {
     o.notas = antes; CACHE_MEN.k = ''; if (ED) pintaWL();
-    run('guardarTarea', { id: o.id, notas: antes }).then(function (d) { setData(d); if (ED) pintaWL(); });
+    run('guardarTarea', { id: o.id, notas: antes }, { notas: puestas }).then(function (d) { setData(d); if (ED) pintaWL(); });
   });
 }
 
@@ -8011,11 +8433,13 @@ function dbTareas() {
     if (t.nolohare) return false;
     var m = t.padre ? porId(t.padre) : null;
     if (m && m.estado === 'hecha' && t.estado !== 'hecha') return false;
+    if (t.estado !== 'hecha' && esFinal(m || t)) return false;   // 🏁 en fase final ya no hay que hacerla
     return !hayNodo() || enNodo(t);
   });
 }
 function pintaDiaB() {
-  if (!DB.f) DB.f = S.hoy;
+  if (!DB.f || (DB.f === DB.hoy && DB.hoy !== S.hoy)) DB.f = S.hoy;   // si estabas en «hoy» y ha cambiado el día, sigue en hoy
+  DB.hoy = S.hoy;
   var F = DB.f, esHoy = F === S.hoy, todas = dbTareas();
   var delDia = todas.filter(function (t) { return t.fecha === F; });
   var conH = delDia.filter(function (t) { return aMin(t.hora) !== null && t.hora; }).sort(function (a, b) { return aMin(a.hora) - aMin(b.hora) || dbDur(b) - dbDur(a); });
@@ -8029,7 +8453,9 @@ function pintaDiaB() {
     var usadas = {}; grupo.forEach(function (y) { if (y.b > x.a) usadas[y.col] = 1; });
     var k = 0; while (usadas[k]) k++; x.col = k; grupo.push(x); finG = Math.max(finG, x.b);
   }); if (grupo.length) cierra();
-  var chocan = items.filter(function (x) { return x.cols > 1 && x.t.estado !== 'hecha'; }).length;
+  var abiertos = items.filter(function (x) { return x.t.estado !== 'hecha'; });
+  abiertos.forEach(function (x) { x.choca = abiertos.some(function (y) { return y !== x && y.a < x.b && x.a < y.b; }); });
+  var chocan = abiertos.filter(function (x) { return x.choca; }).length;
   // las cuentas: lo planificado (sin contar dos veces lo que se pisa) y lo que queda libre en la jornada
   var ahora = new Date(), minAhora = ahora.getHours() * 60 + ahora.getMinutes();
   var desde = Math.max(DB.j0 * 60, esHoy ? minAhora : F < S.hoy ? DB.j1 * 60 : 0), hasta = DB.j1 * 60;
@@ -8056,7 +8482,7 @@ function pintaDiaB() {
   for (var hh = h0; hh < h1; hh++) g += '<div class="dbh" style="top:' + Y(hh * 60) + 'px">' + hh + ':00</div><div class="dbh med" style="top:' + Y(hh * 60 + 30) + 'px"></div>';
   var bl = items.map(function (x) {
     var t = x.t, p = prioDe(t.prioridad), m = t.padre ? porId(t.padre) : null, an = 100 / x.cols, altoB = Math.max(20, (x.b - x.a) / 60 * px - 2);
-    return '<div class="dbb' + (t.hora_fin ? '' : ' sinfin') + (t.estado === 'hecha' ? ' hecha' : '') + (x.cols > 1 && t.estado !== 'hecha' ? ' choca' : '') + '" data-dbt="' + esc(t.id) + '"' + (DND_OK ? ' draggable="true"' : '') +
+    return '<div class="dbb' + (t.hora_fin ? '' : ' sinfin') + (t.estado === 'hecha' ? ' hecha' : '') + (x.choca ? ' choca' : '') + '" data-dbt="' + esc(t.id) + '"' + (DND_OK ? ' draggable="true"' : '') +
       ' style="top:' + Y(x.a) + 'px;height:' + altoB + 'px;left:calc(' + x.col * an + '% + 1px);width:calc(' + an + '% - 3px);border-color:' + p.h + ';background:' + p.h + '1F"' +
       ' title="' + esc(txtHoras(t) + (t.hora_fin ? ' · ' + durTxt(t.hora, t.hora_fin) : ' · sin hora de fin (cuento 30 min)') + '\n' + String(t.titulo || '') + (m ? '\n↳ de «' + String(m.titulo || '') + '»' : '')) + '">' +
       '<b>' + esc(String(t.titulo || '')) + '</b>' + (altoB >= 34 ? '<span>' + esc(txtHoras(t)) + (m ? ' · ' + esc(String(m.titulo || '')) : '') + '</span>' : '') + '</div>';
@@ -8089,13 +8515,13 @@ function pintaDiaB() {
   grid.addEventListener('dragover', function (e) {
     if (!DB.arr) return; e.preventDefault();
     var m = minDe(e), gu = $('dbGuia'); if (!gu) { gu = document.createElement('div'); gu.id = 'dbGuia'; gu.className = 'dbguia'; grid.appendChild(gu); }
-    gu.style.top = Y(m) + 'px'; gu.style.height = Math.max(18, DB.arr.dur / 60 * px - 2) + 'px'; gu.textContent = deMin(m) + '–' + deMin(Math.min(1439, m + DB.arr.dur));
+    gu.style.top = Y(m) + 'px'; gu.style.height = Math.max(18, DB.arr.dur / 60 * px - 2) + 'px'; gu.textContent = deMin(m) + '–' + deMin(m + DB.arr.dur);
   });
   grid.addEventListener('dragleave', function (e) { if (e.relatedTarget && grid.contains(e.relatedTarget)) return; var gu = $('dbGuia'); if (gu) gu.remove(); });
   grid.addEventListener('drop', function (e) {
     if (!DB.arr) return; e.preventDefault();
     var t = porId(DB.arr.id), m = minDe(e), dur = DB.arr.dur; DB.arr = null; if (!t) return;
-    var v = { id: t.id, fecha: F, hora: deMin(m), hora_fin: deMin(Math.min(1439, m + dur)) };
+    var v = { id: t.id, fecha: F, hora: deMin(m), hora_fin: deMin(m + dur) };   // si pasa de medianoche, conserva lo que dura
     t.fecha = v.fecha; t.hora = v.hora; t.hora_fin = v.hora_fin; pinta();
     run('guardarTarea', v).then(setData);
   });
@@ -8123,11 +8549,11 @@ function pintaFlujo() {
     if (A.sinImp && t.origen === 'clickup') return;
     var dc = String(t.creada || '').slice(0, 10), dh = String(t.completada || '').slice(0, 10);
     if (t.origen !== 'repeticion' && ok(dc)) ent.push({ d: dc, t: t });
-    if (t.estado === 'hecha' && !t.nolohare && ok(dh)) sal.push({ d: dh, t: t });
+    if (t.origen !== 'repeticion' && t.estado === 'hecha' && !t.nolohare && ok(dh)) sal.push({ d: dh, t: t });   // las veces de una que se repite ni entran ni salen: no engordan la lista
   });
   (CALOR.arch || []).forEach(function (r) {
-    if (r[3] || (hayNodo() && !enNodo({ lista: r[2] }))) return;
-    if (!r[5] && ok(r[1])) ent.push({ d: r[1] });
+    if (r[3] || r[5] || (hayNodo() && !enNodo({ lista: r[2] })) || (A.sinImp && r[6] === 'clickup')) return;
+    if (ok(r[1])) ent.push({ d: r[1] });
     if (r[4] && ok(r[0])) sal.push({ d: r[0] });
   });
   var lunHoy = lunesDe(S.hoy), prim = ent.concat(sal).reduce(function (m, x) { return x.d < m ? x.d : m; }, S.hoy);
@@ -8201,7 +8627,7 @@ function calorPideArch() {
   if (CALOR.arch !== null || CALOR.pidiendo) return;
   CALOR.pidiendo = true;
   var fin = function () { CALOR.pidiendo = false; if (UI.vista === 'calor') pintaCalor(); else if (UI.vista === 'flujo') pintaFlujo(); };
-  run('calorArchivo').then(function (r) { CALOR.arch = Array.isArray(r) ? r : []; fin(); }).catch(function () { CALOR.arch = []; CALOR.fallo = true; fin(); });
+  run('calorArchivo').then(function (r) { CALOR.arch = Array.isArray(r) ? r : []; fin(); }).catch(function () { CALOR.arch = []; CALOR.fallo = true; fin(); setTimeout(function () { CALOR.arch = null; }, 30000); });
 }
 function calorEstado() { if (!UI.calor || typeof UI.calor !== 'object') UI.calor = {}; var A = UI.calor; if (A.m !== 'creadas') A.m = 'hechas'; if (!/^\d{4}$/.test(A.a || '')) A.a = 'ult'; return A; }
 function calorFecha(d) { return HC_DIAS[(diaSem(d) + 6) % 7].slice(0, 3) + ' ' + (+d.slice(8)) + ' ' + MESES[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); }
@@ -8519,7 +8945,7 @@ function pintaCalMes() {
     var fuera = f.slice(0, 7) !== m1.slice(0, 7);
     return '<div class="cday cmday' + (f === S.hoy ? ' hoy' : f < S.hoy ? ' pas' : '') + (fuera ? ' fuera' : '') + '" data-day="' + f + '">' +
       '<div class="cdh"><button class="cmnum" data-cmsem="' + f + '" title="Ver esa semana">' + (+f.slice(8)) + '</button>' + (l.length ? '<em>' + l.length + '</em>' : '') + '<button class="cmadd" data-caladd="' + f + '" title="Añadir ese día">＋</button></div>' +
-      l.slice(0, MAXV).map(cardCal).join('') + (l.length > MAXV ? '<button class="cmmas" data-cmsem="' + f + '">+' + (l.length - MAXV) + ' más</button>' : '') + '</div>';
+      l.slice(0, MAXV).map(function (t) { return cardCal(t); }).join('') + (l.length > MAXV ? '<button class="cmmas" data-cmsem="' + f + '">+' + (l.length - MAXV) + ' más</button>' : '') + '</div>';
   }).join('') + '</div></div>';
   $('lista').innerHTML = h;
   enlazaCalModo();
@@ -8535,27 +8961,31 @@ function enlazaCalModo() {
   document.querySelectorAll('[data-cmodo]').forEach(function (b) {
     b.onclick = function () {
       UI.calModo = b.dataset.cmodo;
-      if (UI.calModo === 'mes') UI.calMes = (UI.calIni || S.hoy).slice(0, 8) + '01';
-      else if (UI.calMes && UI.calMes.slice(0, 7) !== S.hoy.slice(0, 7)) UI.calIni = lunesDe(UI.calMes);
+      if (UI.calModo === 'mes') { var si = UI.calIni || lunesDe(S.hoy); UI.calMes = (S.hoy >= si && S.hoy <= sumaDias(si, 6) ? S.hoy : sumaDias(si, 3)).slice(0, 8) + '01'; }   // semana a caballo de dos meses: el de hoy o el que tiene más días
+      else if (UI.calMes) {
+        var mv = UI.calMes.slice(0, 7), ci = UI.calIni;
+        if (!ci || (ci.slice(0, 7) !== mv && sumaDias(ci, 6).slice(0, 7) !== mv)) UI.calIni = lunesDe(mv === S.hoy.slice(0, 7) ? S.hoy : UI.calMes);
+      }
       guardaUI(); pintaCal();
     };
   });
 }
 function pintaCal() {
   if (UI.calModo === 'mes') { pintaCalMes(); return; }
-  if (!UI.calIni) UI.calIni = lunesDe(S.hoy);
+  if (!UI.calIni || (UI.calHoy && UI.calHoy !== S.hoy && UI.calIni === lunesDe(UI.calHoy))) UI.calIni = lunesDe(S.hoy);
+  UI.calHoy = S.hoy;
   var ini = UI.calIni, fin = sumaDias(ini, 6), tods = S.tareas.filter(enCal).concat(planesCal());
   var dias = []; for (var i = 0; i < 7; i++) dias.push(sumaDias(ini, i));
   var tit = (+ini.slice(8)) + (ini.slice(5, 7) !== fin.slice(5, 7) ? ' ' + MESES[+ini.slice(5, 7) - 1] : '') + ' – ' + (+fin.slice(8)) + ' ' + MESES[+fin.slice(5, 7) - 1] + ' ' + fin.slice(0, 4);
   var h = '<div class="calbar"><span class="ctit">🗓️ ' + tit + '</span>' + calModoBtns() + '<button class="mini" id="calP" title="Semana anterior">‹</button><button class="mini" id="calH">Esta semana</button><button class="mini" id="calN" title="Semana siguiente">›</button></div>';
   h += leyendaCal(tods.filter(function (t) { return t.fecha >= ini && t.fecha <= fin; }));
   var atr = ini <= S.hoy ? tods.filter(function (t) { return !t.esPlan && t.fecha < S.hoy; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || ordenCal(a, b); }) : [];
-  if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas · ' + atr.length + (DND_OK ? ' — arrástralas a un día' : '') + '</div><div class="ctl">' + atr.map(cardCal).join('') + '</div></div>';
+  if (atr.length) h += '<div class="caltray"><div class="cth">⚠️ Atrasadas · ' + atr.length + (DND_OK ? ' — arrástralas a un día' : '') + '</div><div class="ctl">' + atr.map(function (t) { return cardCal(t, true); }).join('') + '</div></div>';
   h += '<div class="calgrid">' + dias.map(function (f) {
     var l = tods.filter(function (t) { return t.fecha === f; }).sort(ordenCal);
     var nd = DIAS[diaSem(f)];
     return '<div class="cday' + (f === S.hoy ? ' hoy' : f < S.hoy ? ' pas' : '') + '" data-day="' + f + '"><div class="cdh"><b>' + (+f.slice(8)) + '</b><span>' + nd + '</span>' + (l.length ? '<em>' + l.length + '</em>' : '') + '</div>' +
-      l.map(cardCal).join('') + '<button class="cadd" data-caladd="' + f + '">＋ Añadir</button></div>';
+      l.map(function (t) { return cardCal(t); }).join('') + '<button class="cadd" data-caladd="' + f + '">＋ Añadir</button></div>';
   }).join('') + '</div>';
   $('lista').innerHTML = h;
   $('calP').onclick = function () { UI.calIni = sumaDias(UI.calIni, -7); pintaCal(); };
@@ -8647,10 +9077,12 @@ function cuentaHechas(lista) {
   });
   return (t === 1 ? '1 tarea' : t + ' tareas') + (s ? ' · ' + (s === 1 ? '1 subtarea' : s + ' subtareas') + ' · <b>' + w + (w === 1 ? ' trabajo hecho' : ' trabajos hechos') + '</b>' : '');
 }
+/* al archivar en bloque, una subtarea hecha se queda con su tarea si esta sigue abierta (se archivará con ella) */
+function archivables_(lista) { return (lista || []).filter(function (t) { var m = t.padre ? porId(t.padre) : null; return !m || m.estado === 'hecha'; }); }
 function barHechas(n, lista) {
   return '<div class="filtros"><div class="fbar"><input class="in" id="hQ" placeholder="🔍 Buscar en hechas (título, notas, subtareas, adjuntos…)" value="' + esc(UI.hf.q) + '" autocomplete="off"></div>' + barRangos(RANGOS_H, UI.hf, 'h') +
     '<div class="fbar">' + [['', 'Todas'], ['h', '✅ Hechas'], ['n', '🚫 No lo haré']].map(function (o) { return '<button class="chip' + ((UI.hf.t || '') === o[0] ? ' on act' : '') + '" data-hft="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
-    (n ? '<div class="fbar" style="justify-content:space-between"><span class="note" style="margin:0">✅ ' + cuentaHechas(lista) + '</span><button class="mini" id="bArcT">🗄️ Archivar estas ' + n + '</button></div>' : '') + '</div>';
+    (n ? '<div class="fbar" style="justify-content:space-between"><span class="note" style="margin:0">✅ ' + cuentaHechas(lista) + '</span>' + (archivables_(lista).length ? '<button class="mini" id="bArcT">🗄️ Archivar estas ' + archivables_(lista).length + '</button>' : '') + '</div>' : '') + '</div>';
 }
 var tBuscaH;
 function enlazaBarHechas(lista) {
@@ -8666,14 +9098,15 @@ function enlazaBarHechas(lista) {
   };
   var b = $('bArcT');
   if (b) b.onclick = function () {
-    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Archivar las ' + lista.length + '? Toca otra vez'; b.classList.add('warn'); return; }
-    archivar(lista.map(function (t) { return t.id; }));
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Archivar las ' + archivables_(lista).length + '? Toca otra vez'; b.classList.add('warn'); return; }
+    archivar(archivables_(lista).map(function (t) { return t.id; }));
   };
 }
+function olvidaArch_() { CALOR.arch = null; CALOR.dia = {}; }   // el archivo ha cambiado: el mapa de calor y las entradas/salidas lo vuelven a pedir
 function archivar(ids) {
   S.tareas = S.tareas.filter(function (t) { return ids.indexOf(t.id) < 0 && ids.indexOf(t.padre) < 0; });
   UI.arch.res = null; pinta();
-  run('archivarTareas', ids).then(setData);
+  run('archivarTareas', ids).then(function (d) { olvidaArch_(); setData(d); });
 }
 
 // ===================== Archivadas =====================
@@ -8684,13 +9117,14 @@ function pintaArchivadas() {
   $('lista').innerHTML = h;
   enlazaRangos(f, 'a', function () { pintaArchivadas(); cargaArch(); });
   $('aQ').oninput = function () { f.q = this.value; clearTimeout(tBusca); tBusca = setTimeout(cargaArch, 350); };
-  if (UI.arch.res === null) cargaArch(); else pintaArchR();
+  if (UI.arch.res === null || UI.arch.filtros !== JSON.stringify([UI.etiq, UI.prio])) cargaArch(); else pintaArchR();
 }
 function cargaArch() {
   var rg = rango(UI.af);
   UI.arch.cargando = true; if ($('aR') && UI.arch.res === null) $('aR').innerHTML = '<div class="empty"><div>⏳</div>Buscando en el archivo…</div>';
-  var pedido = JSON.stringify([UI.af.q, rg]); UI.arch.pedido = pedido;
-  run('buscarArchivo', { q: UI.af.q, desde: rg[0] === '0000' ? '' : rg[0], hasta: rg[1] === '9999' ? '' : rg[1] }).then(function (r) {
+  UI.arch.filtros = JSON.stringify([UI.etiq, UI.prio]);
+  var pedido = JSON.stringify([UI.af.q, rg, UI.etiq, UI.prio]); UI.arch.pedido = pedido;
+  run('buscarArchivo', { q: UI.af.q, etiq: UI.etiq, prio: UI.prio, desde: rg[0] === '0000' ? '' : rg[0], hasta: rg[1] === '9999' ? '' : rg[1] }).then(function (r) {
     if (UI.arch.pedido !== pedido) return;   // llegó una búsqueda más nueva
     UI.arch.cargando = false; UI.arch.res = r.lista; UI.arch.total = r.total;
     if (UI.vista === 'archivadas') pintaArchR();
@@ -8724,8 +9158,8 @@ function pintaArchR() {
       var id = b.dataset.id, acc = b.dataset.aa;
       if (acc === 'borrar' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Borrar para siempre?'; b.classList.add('warn'); return; }
       UI.arch.res = UI.arch.res.filter(function (t) { return t.id !== id; }); UI.arch.total--; pintaArchR();
-      if (acc === 'borrar') run('borrarArchivada', id).then(function () { toast('🗑️ Borrada del archivo'); });
-      else run('reabrirArchivada', id, acc).then(setData);
+      if (acc === 'borrar') run('borrarArchivada', id).then(function () { olvidaArch_(); toast('🗑️ Borrada del archivo'); });
+      else run('reabrirArchivada', id, acc).then(function (d) { olvidaArch_(); setData(d); });
     };
   });
 }
@@ -8766,27 +9200,36 @@ function parsea(linea) {
   // prioridad: !urgente !alta !normal !1-3
   s = s.replace(/\s!(urgente|alta|normal|baja|u|a|n|[123])(?=\s)/gi, function (m, p) { t.prioridad = RX_PRIO[p.toLowerCase()]; return ' '; });
   // repetición
-  s = s.replace(/\scada\s+(d[ií]a|semana|2 semanas|quincena|mes|3 meses|trimestre|a[ñn]o|laborable|d[ií]a laborable|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo)(?=\s)/i, function (m, r) {
+  s = s.replace(/\scada\s+(d[ií]a laborable|d[ií]a|semana|2 semanas|quincena|mes|3 meses|trimestre|a[ñn]o|laborable|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo)(?=\s)/i, function (m, r) {
     r = norm(r);
     var mapa = { dia: 'diaria', semana: 'semanal', '2semanas': 'quincenal', quincena: 'quincenal', mes: 'mensual', '3meses': 'trimestral', trimestre: 'trimestral', ano: 'anual', laborable: 'laborables', dialaborable: 'laborables' };
     if (mapa[r]) t.repetir = mapa[r];
     else { t.repetir = 'semanal'; t.fecha = proximoDia(r); }
     return ' ';
   });
+  // hora: "a las 10", "a las 10:30", "a las 5 de la tarde", "9 de la noche", "10:30" (antes que las fechas: «de la mañana» no es el día de mañana)
+  var ponHora = function (m, h, mi, p) {
+    h = +h; p = norm(p || ''); if (t.hora) return m;
+    if ((p === 'tarde' || p === 'noche') && h < 12) h += 12; else if ((p === 'noche' || p === 'madrugada') && h === 12) h = 0;
+    if (h > 23 || +(mi || 0) > 59) return m;
+    t.hora = ('0' + h).slice(-2) + ':' + (mi || '00'); return ' ';
+  };
+  s = s.replace(/\sa\s+las?\s+(\d{1,2})(?:[:.h](\d{2}))?(?:\s*h)?(?:\s+(?:de|por)\s+la\s+(ma[ñn]ana|tarde|noche|madrugada))?(?=\s)/i, ponHora);
+  s = s.replace(/\s(\d{1,2})(?:[:.](\d{2}))?(?:\s*h)?\s+de\s+la\s+(ma[ñn]ana|tarde|noche|madrugada)(?=\s)/i, ponHora);
+  s = s.replace(/\s(\d{1,2}):(\d{2})(?:\s*h)?(?=\s)/i, ponHora);
   // fechas
   s = s.replace(/\spasado\s+ma[ñn]ana(?=\s)/i, function () { t.fecha = sumaDias(S.hoy, 2); return ' '; });
-  s = s.replace(/\s(hoy|ma[ñn]ana)(?=\s)/i, function (m, w) { t.fecha = norm(w) === 'hoy' ? S.hoy : sumaDias(S.hoy, 1); return ' '; });
+  var ponDia = false;
+  s = s.replace(/(\sla)?\s(hoy|ma[ñn]ana)(?=\s)/gi, function (m, la, w) { if (la || ponDia) return m; ponDia = true; t.fecha = norm(w) === 'hoy' ? S.hoy : sumaDias(S.hoy, 1); return ' '; });
   s = s.replace(/\s(?:el\s+)?(lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo)(?=\s)/i, function (m, w) { if (!t.fecha) t.fecha = proximoDia(norm(w)); return ' '; });
-  s = s.replace(/\s(?:el\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/, function (m, d, mo, y) {
+  s = s.replace(/\s(?:el\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=\s)(?!\s+(?:kg|kilos?|g|gr|gramos|l|litros?|ml|cl|docenas?|tazas?|vasos?|botes?|paquetes?|barras?|cucharad\S*|pulgadas?|de\s+(?:kilo|litro|hora|docena|taza|vaso|barra))(?=\s))/i, function (m, d, mo, y) {
     var yy = y ? (y.length === 2 ? '20' + y : y) : S.hoy.slice(0, 4);
     var f = yy + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
     if (!y && f < S.hoy) f = (+yy + 1) + f.slice(4);
+    var dv = new Date(f + 'T12:00:00Z'); if (isNaN(dv) || dv.toISOString().slice(0, 10) !== f) return m;   // 31/2 o 45/13 no son fechas: se quedan en el título
     t.fecha = f; return ' ';
   });
   s = s.replace(/\sen\s+(\d{1,3})\s+d[ií]as(?=\s)/i, function (m, n) { t.fecha = sumaDias(S.hoy, +n); return ' '; });
-  // hora: "a las 10", "a las 10:30", "10:30"
-  s = s.replace(/\sa\s+las?\s+(\d{1,2})(?:[:.h](\d{2}))?(?:\s*h)?(?=\s)/i, function (m, h, mi) { t.hora = ('0' + h).slice(-2) + ':' + (mi || '00'); return ' '; });
-  s = s.replace(/\s(\d{1,2})[:.](\d{2})(?=\s)/, function (m, h, mi) { if (+h < 24) { t.hora = ('0' + h).slice(-2) + ':' + mi; return ' '; } return m; });
   t.titulo = s.replace(/\s+/g, ' ').trim();
   return t;
 }
@@ -8836,7 +9279,11 @@ function popSello(el, titulo, alElegir) {
     cierraPop(); alElegir(f.replace(/-/g, '') + (h ? '-' + h.replace(':', '') : ''));
   };
   $('psOk').onclick = function (e) { e.stopPropagation(); ok(); };
-  $('psH').addEventListener('keydown', function (e) { if (e.key === 'Enter') setTimeout(ok, 150); });
+  $('psH').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var v = this.value.trim(); if (v && parseHora(v) === null) { e.preventDefault(); e.stopImmediatePropagation(); toast('No entiendo esa hora. Escribe por ejemplo 10:25 o 1025'); return; }
+    setTimeout(ok, 150);
+  }, true);
   $('psX').onclick = function (e) { e.stopPropagation(); cierraPop(); alElegir(''); };
   $('psC').onclick = function (e) { e.stopPropagation(); cierraPop(); };
 }
@@ -8887,6 +9334,60 @@ function editaNombre(id, texto) {
 var REN_ = null, REN_T = null, REN_AB = null;
 /* ⚡ La lista solo se vuelve a montar si cambia su contenido o si algo la ha tocado desde el último pintado
    (el campo del nombre, «¿Seguro?» al borrar…). Lo vigila un MutationObserver; la marca «pegada» de las cabeceras y el resaltado «recien» no cuentan */
+var LISTA_RAPIDA = false, LISTA_RESTO = 0, LISTA_B = null;   // LISTA_B: lo pintado, por grupos y filas
+function pintaRapido_() { LISTA_RAPIDA = (window.scrollY || 0) < 400; }
+function htmlLista_(cab, bl) { return cab + bl.map(function (b) { return b.c + (b.f ? '<div class="list">' + b.f.join('') + '</div>' : ''); }).join(''); }
+/* ⚡ Al cambiar de lista, de vista o al buscar: primero lo que cabe en la pantalla y después el resto, poco a poco y sin parar nada.
+   Si mientras tanto se vuelve a pintar, ese pintado ya pone todo lo que falte */
+function rellenaLista_(B, faltan) {
+  clearTimeout(LISTA_RESTO);
+  LISTA_RESTO = setTimeout(function () {
+    LISTA_RESTO = 0; if (LISTA_B !== B || LISTA_H === null) return;
+    var F = faltan[0], cajas = $('lista').querySelectorAll(':scope > .list'), caja = cajas[B.bl.slice(0, F.i).filter(function (b) { return b.f; }).length];
+    if (!caja || listaTocada_()) { pintaLista(); return; }
+    var L = F.l.splice(0, 30).map(filaHtml);
+    caja.insertAdjacentHTML('beforeend', L.join('')); B.bl[F.i].f = B.bl[F.i].f.concat(L);
+    if (LISTA_OBS) LISTA_OBS.takeRecords(); LISTA_SUCIA = false;
+    if (!F.l.length) faltan.shift();
+    LISTA_H = faltan.length ? '' : htmlLista_(B.cab, B.bl);   // '' = a medias: no se parece a ningún pintado
+    if (faltan.length) rellenaLista_(B, faltan);
+  }, LISTA_B === B && B.va ? 12 : 40); B.va = true;
+}
+/* ⚡ Cambia en la página solo las filas que han cambiado. Devuelve false si no puede (entonces se monta la lista entera) */
+function parcheaLista_(cab, bl) {
+  var A = LISTA_B; if (!A || LISTA_H === null || A.cab !== cab || A.bl.length !== bl.length) return false;
+  if (bl.some(function (b, i) { var a = A.bl[i]; return a.k !== b.k || !a.f !== !b.f || !a.c !== !b.c; })) return false;
+  var caja = $('lista'), hijos = [].slice.call(caja.children), n = 0;
+  bl.forEach(function (b) { n += (b.c ? 1 : 0) + (b.f ? 1 : 0); });
+  var p = hijos.length - n, sitio = []; if (p < 0) return false;                 // los grupos van siempre al final
+  for (var i = 0; i < bl.length; i++) {
+    var s = {};
+    if (bl[i].c) { s.c = hijos[p++]; if (!s.c.classList.contains('grp')) return false; }
+    if (bl[i].f) { s.f = hijos[p++]; if (s.f.className !== 'list' || s.f.children.length !== A.bl[i].f.length) return false; }
+    sitio.push(s);
+  }
+  // se prepara todo antes de tocar nada
+  var hacer = [], monta = document.createElement('div'), saca = function () { var f = document.createDocumentFragment(); while (monta.firstChild) f.appendChild(monta.firstChild); return f; };
+  for (i = 0; i < bl.length; i++) {
+    var v = A.bl[i], w = bl[i];
+    if (w.c && v.c !== w.c) { monta.innerHTML = w.c; hacer.push([sitio[i].c, 0, saca()]); }
+    if (!w.f) continue;
+    var a = v.f, b = w.f, x = 0, y = 0;
+    while (x < a.length && x < b.length && a[x] === b[x]) x++;
+    while (y < a.length - x && y < b.length - x && a[a.length - 1 - y] === b[b.length - 1 - y]) y++;
+    if (x === a.length && x === b.length) continue;
+    monta.innerHTML = b.slice(x, b.length - y).join('');
+    if (monta.children.length !== b.length - y - x) return false;
+    hacer.push([sitio[i].f, x, saca(), a.length - y - x]);
+  }
+  hacer.forEach(function (o) {
+    if (o.length === 3) { o[0].replaceWith(o[2]); return; }
+    var fuera = [].slice.call(o[0].children, o[1], o[1] + o[3]), ref = o[0].children[o[1] + o[3]] || null;
+    fuera.forEach(function (e) { e.remove(); });
+    o[0].insertBefore(o[2], ref);
+  });
+  return true;
+}
 var LISTA_H = null, LISTA_PINTADA = false, LISTA_SUCIA = false, LISTA_OBS = null;
 function listaCambios_(rs) {
   var q = function (s) { return String(s || '').replace(/\b(pegada|recien)\b/g, '').replace(/\s+/g, ' ').trim(); };
@@ -8901,7 +9402,8 @@ var pintaListaSinRen_ = pintaLista;
 pintaLista = function () {
   LISTA_PINTADA = false;
   pintaListaSinRen_.apply(this, arguments);
-  if (!LISTA_PINTADA) LISTA_H = null;                       // otra vista (tablero, calendario…) o lista vacía
+  LISTA_RAPIDA = false;
+  if (!LISTA_PINTADA) { LISTA_H = null; LISTA_B = null; }                       // otra vista (tablero, calendario…) o lista vacía
   if (LISTA_OBS) LISTA_OBS.takeRecords(); LISTA_SUCIA = false;
   if (REN_) REN_.sigue();
 };
@@ -9200,9 +9702,12 @@ function resumenNota(s) { var n = String(s || '').split(/\n/).filter(function (l
 function fechaMarca(m) { return m.slice(6, 8) + '/' + m.slice(4, 6) + '/' + m.slice(0, 4) + (m.length > 9 ? ' ' + m.slice(9, 11) + ':' + m.slice(11, 13) : ''); }
 function enlaces(html) {
   return html.replace(/(https?:\/\/[^\s<]+)/g, function (u) {
+    var cola = (/(?:&quot;|&#39;|&gt;|[.,;:!?])+$/.exec(u) || [''])[0];   // el punto o la coma del final no son del enlace
+    if (!cola && /\)$/.test(u) && u.indexOf('(') < 0) cola = ')';
+    if (cola) { if (/&[a-z]+;$/.test(u) && !/(?:&quot;|&#39;|&gt;)$/.test(u)) cola = ''; else u = u.slice(0, -cola.length); }
     var limpio = u.replace(/&amp;/g, '&');
     var txt = /mail\.google\./.test(limpio) ? '✉️ Abrir correo' : /drive\.google\.|docs\.google\./.test(limpio) ? '📄 Abrir en Drive' : '🔗 ' + limpio.replace(/^https?:\/\/(www\.)?/, '').split(/[\/?#]/)[0];
-    return '<a class="nlink" href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>';
+    return '<a class="nlink" href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>' + cola;
   }).replace(/\[\[[^\[\]<\n]{1,200}\]\]/g, function (m) { return wlHtml(m); });
 }
 // formato dentro de una línea: [texto](https://…) como enlace con su texto y **negrita** (lo que deja el pegado desde una web)
@@ -9297,8 +9802,9 @@ window.addEventListener('click', function (ev) {
 window.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('visor')) { ev.preventDefault(); ev.stopPropagation(); cierraVisor(); } }, true);
 function renderNotas(txt, q) {
   var rq = null;
-  if (q) { var qe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); rq = new RegExp('(' + qe + ')', 'gi'); }
-  var resalta = function (s) { return rq ? s.replace(/(<[^>]+>)|([^<]+)/g, function (m, tag, t) { return tag || t.replace(rq, '<mark>$1</mark>'); }) : s; };
+  q = String(q || '').trim();
+  if (q) rq = reMarca_(q);
+  var resalta = function (s) { return rq ? s.replace(/(<[^>]+>)|([^<]+)/g, function (m, tag, t) { return tag || t.replace(rq, function (x, a) { return a ? '<mark>' + a + '</mark>' : x; }); }) : s; };
   return String(txt || '').split('\n').map(function (l) {
     var raw = l.replace(/\s+$/, ''), s = raw.trim(), e = esc(s), m;
     if (!s) return '<div class="nl nvacia"></div>';
@@ -9350,10 +9856,11 @@ function bloquesNota(txt) {
   });
   return bl;
 }
+/* busca q en un texto ya preparado para la página; los códigos como &amp; no se parten */
+function reMarca_(q) { return new RegExp('(' + esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')|&(?:[a-z]+|#\\d+);', 'gi'); }
 function marcaQ(html, q) {
   q = String(q || '').trim(); if (!q) return html;
-  var rq = new RegExp('(' + esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
-  return html.replace(rq, '<mark>$1</mark>');
+  return html.replace(reMarca_(q), function (x, a) { return a ? '<mark>' + a + '</mark>' : x; });
 }
 function conEntradas(txt) { return bloquesNota(txt).some(function (b) { return b.tipo !== 'pre'; }); }
 function pintaBloques() {
@@ -9390,6 +9897,7 @@ function abreNotas(o) {
   if (o.entrada) { NV.texto = NV.texto.replace(/\s+$/, '') + (NV.texto.trim() ? '\n\n' : '') + marcaAhora() + ' '; NV.cambiado = true; }
   pintaNotas();
   $('nv').className = 'back nvb on';
+  try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (e) {}   // botón Atrás del móvil: guarda y cierra las notas (antes salía de la app)
   if (NV.modo === 'editar') { var ta = $('nvT'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = ta.scrollHeight; }
 }
 function pintaNotas() {
@@ -9455,8 +9963,8 @@ function salta(d) {
 function leeNV() { if ($('nvT')) NV.texto = $('nvT').value; }
 function cierraNotas(guardar) {
   leeNV();
-  if (guardar && NV.cambiado && !NV.ed && COPIA_IDS && COPIA_IDS[NV.id]) { toast('⏳ Aún estoy actualizando tus datos. Cierra las notas en unos segundos.'); return; }
   var nv = NV; NV = null; $('nv').className = 'back nvb';
+  if (!ED) setTimeout(function () { try { if (!ED && !NV && history.state && history.state.ficha) { ATRAS_IGNORA = true; history.back(); } } catch (e) {} }, 0);
   if (!guardar || !nv.cambiado) return;
   if (nv.ed) {
     if (!ED) return;
@@ -9667,7 +10175,7 @@ function pintaTablero() {
       if (ev) ev.stopPropagation();
       var fase = b.dataset.add !== undefined ? b.dataset.add : b.dataset.ladd;
       var w = document.createElement('div'); w.className = b.dataset.ladd !== undefined ? 'laddf' : 'coladdf';
-      w.innerHTML = '<input class="in" placeholder="Nueva ficha… (Enter)"><div class="note" style="margin:4px 2px 0">Enter para añadir · Esc para cancelar</div>';
+      w.innerHTML = '<input class="in" data-k="' + (b.dataset.ladd !== undefined ? 'ladd' : 'add') + '" data-v="' + esc(fase) + '" placeholder="Nueva ficha… (Enter)"><div class="note" style="margin:4px 2px 0">Enter para añadir · Esc para cancelar</div>';
       b.replaceWith(w); var i = w.querySelector('input'); i.focus({ preventScroll: true }); aLaVista(i);
       i.onkeydown = function (e) {
         if (e.key === 'Escape') { pintaTablero(); return; }
@@ -9770,7 +10278,7 @@ function pintaFases() {
   $('mdS').querySelectorAll('[data-ffin]').forEach(function (b) { b.onclick = function () { var f = mias[+b.dataset.ffin]; f.final = !f.final; pintaFases(); pinta(); run('faseFinal', f.nombre, cur, f.final).then(function (d) { setData(d); pintaFases(); }); }; });
   $('mdS').querySelectorAll('[data-fc]').forEach(function (i) { i.onchange = function () { run('guardarFase', i.dataset.fc, i.value, i.dataset.fc, cur).then(function (d) { setData(d); pintaFases(); }); }; });
   $('mdS').querySelectorAll('[data-fn]').forEach(function (i) {
-    i.onchange = function () { var n = i.value.trim(); if (!n || n === i.dataset.fn) return; run('guardarFase', n, faseDe(i.dataset.fn, cur).color, i.dataset.fn, cur).then(function (d) { setData(d); pintaFases(); toast('Fase renombrada'); }); };
+    i.onchange = function () { var n = i.value.trim(); if (!n || n === i.dataset.fn) return; if (mias.some(function (f) { return f.nombre !== i.dataset.fn && norm(f.nombre) === norm(n); })) { toast('Ya hay una fase con ese nombre'); i.value = i.dataset.fn; return; } run('guardarFase', n, faseDe(i.dataset.fn, cur).color, i.dataset.fn, cur).then(function (d) { setData(d); pintaFases(); toast('Fase renombrada'); }); };
   });
   var ordena = function (n) {
     var otras = S.fases.filter(function (f) { return norm(f.tablero || '') !== norm(cur); });
@@ -10041,7 +10549,7 @@ function enlazaEd() {
         var sid = nuevoIdCli();
         var tmp = { id: sid, padre: ED.id, titulo: v, estado: 'pendiente', prioridad: 0, etiquetas: ED.etiquetas.slice(), fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now() };
         S.tareas.push(tmp); UI.abiertas[ED.id] = 1;
-        run('guardarTarea', { id: sid, padre: ED.id, titulo: v }).then(function (d) { S = sinPendientes_(d); if ($('ed').className.indexOf('on') >= 0) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
+        run('guardarTarea', { id: sid, padre: ED.id, titulo: v }).then(setData);
       } else ED.nuevasSub.push(v);
       $('eS').innerHTML = subHtml(); enlazaEd(); $('eSn').value = ''; $('eSn').focus();
     };
@@ -10054,7 +10562,7 @@ function enlazaEd() {
         S.tareas.push({ id: sid, padre: mid, titulo: v, tipo: 'ficha', elegido: false, estado: 'pendiente', prioridad: 0, etiquetas: ED.etiquetas.slice(), fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now() });
         UI.abiertas[mid] = 1;
         if ($('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); }
-        run('guardarTarea', { id: sid, padre: mid, titulo: v, tipo: 'ficha' }).then(function (d) { S = sinPendientes_(d); if ($('ed').className.indexOf('on') >= 0 && $('eS')) { $('eS').innerHTML = subHtml(); enlazaEd(); } pinta(); });
+        run('guardarTarea', { id: sid, padre: mid, titulo: v, tipo: 'ficha' }).then(setData);
       }).catch(function () {});
     };
     $('eSn').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addSub(); } };
@@ -10062,24 +10570,25 @@ function enlazaEd() {
       b.onclick = function () {
         var s = porId(b.dataset.sc); if (!s) return;
         s.estado = s.estado === 'hecha' ? 'pendiente' : 'hecha';
-        $('eS').innerHTML = subHtml(); enlazaEd();
-        run('cambiarEstado', s.id, s.estado).then(function (d) { S = sinPendientes_(d); pinta(); });
+        refrescaSubs_();
+        run('cambiarEstado', s.id, s.estado).then(setData);
       };
     });
     document.querySelectorAll('[data-sr]').forEach(function (i) {
       i.onchange = function () {
         var s = porId(i.dataset.sr); if (!s || !i.value.trim()) return; s.titulo = i.value.trim();
-        run('guardarTarea', { id: s.id, titulo: s.titulo }).then(function (d) { S = sinPendientes_(d); pinta(); });
+        run('guardarTarea', { id: s.id, titulo: s.titulo }).then(setData);
       };
       // al salir del campo, si el texto lleva un enlace vuelve a verse como en la lista
       i.onblur = function () {
         var vie = i.parentNode.querySelector('.stx'); if (vie) vie.remove();
         var s = porId(i.dataset.sr), tx = i.value.trim() || (s && s.titulo) || '';
+        if (s && i.isConnected && i.value.trim() && i.value.trim() !== s.titulo) i.onchange();   // tras un repintado, el navegador no avisa del cambio
         if (urlDe(tx)) { i.insertAdjacentHTML('beforebegin', enlaceSub({ id: i.dataset.sr, titulo: tx })); i.style.display = 'none'; enlazaStx_(); }
       };
     });
     enlazaStx_();
-    document.querySelectorAll('[data-so]').forEach(function (b) { b.onclick = function () { guardarEd(true).then(function () { editar(b.dataset.so); }); }; });
+    document.querySelectorAll('[data-so]').forEach(function (b) { b.onclick = function () { abreTras_(b.dataset.so); }; });
     document.querySelectorAll('[data-sx]').forEach(function (b) {
       b.onclick = function () { borrarConDeshacer(b.dataset.sx); };
     });
@@ -10096,7 +10605,7 @@ function enlazaEd() {
     var u = $('eLu').value.trim(); if (!u) return;
     asegurarGuardada().then(function (tid) {
       $('eLu').value = ''; $('eLkB').style.display = 'none';
-      run('anadirEnlace', tid, u, '').then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); });
+      run('anadirEnlace', tid, u, '').then(setData);
     });
   };
   $('eLa').onclick = addLk;
@@ -10133,12 +10642,12 @@ function enlazaEd() {
     var b = this; b.disabled = true; b.textContent = '📆 Enviando…';
     guardarEd(true).then(function (id) { return run('enviarACalendar', id); }).then(function (d) {
       setData(d);
-      if (ED) { var t = porId(ED.id); if (t) ED.evento_id = t.evento_id; pintaEd(); }
-    }).catch(function () { if (ED) pintaEd(); });
+      if (ED) { var t = porId(ED.id); if (t) ED.evento_id = t.evento_id; leeEd(); pintaEd(); }   // lo que hayas escrito mientras tanto se queda
+    }).catch(function () { if (ED) { leeEd(); pintaEd(); } });
   };
   if ($('eCalQ')) $('eCalQ').onclick = function () {
     var id = ED.id; leeEd();
-    run('quitarDeCalendar', id).then(function (d) { setData(d); if (ED && ED.id === id) { ED.evento_id = ''; pintaEd(); } });
+    run('quitarDeCalendar', id).then(function (d) { setData(d); if (ED && ED.id === id) { ED.evento_id = ''; leeEd(); pintaEd(); } });
   };
   if ($('eArc')) $('eArc').onclick = function () { guardaSiCambia_().then(function (id) { cierraEd(); archivar([id]); }, function () {}); };
   if ($('eDup')) $('eDup').onclick = function () { guardaSiCambia_().then(function (id) { cierraEd(); duplicarRapido(id); }, function () {}); };
@@ -10162,13 +10671,20 @@ function guardarEd(seguir) {
   if (o.tipo === 'ficha' || (ED.padre && ED.tipo === 'ficha')) Object.assign(o, { estado: 'pendiente', prioridad: 0, foco: false, fecha: '', hora: '', hora_fin: '', repetir: '', fase: '', tablero: '', aviso: '', espera_quien: '', espera_reclamar: '' });
   if (!ED.padre && ED.tipo === 'plantilla') { o.tipo = 'plantilla'; Object.assign(o, { estado: 'pendiente', foco: false, fecha: '', hora: '', hora_fin: '', repetir: '', fase: '', tablero: '', aviso: '', espera_quien: '', espera_reclamar: '' }); }
   if (o.tipo === 'nota') Object.assign(o, { estado: 'pendiente', prioridad: 0, foco: false, fecha: '', hora: '', hora_fin: '', repetir: '', fase: '', tablero: '', aviso: '', espera_quien: '', espera_reclamar: '' });
-  if (nueva) o.subtareasNuevas = ED.nuevasSub.filter(function (x) { return String(x).trim(); });
+  var subsN = [];
+  if (nueva) {
+    subsN = ED.nuevasSub.filter(function (x) { return String(x).trim(); }).map(function (x, i) { return { id: o.id + 's' + i, titulo: String(x).trim() }; });
+    o.subtareasNuevas = typeof SERVIDOR !== 'undefined' ? subsN : subsN.map(function (x) { return x.titulo; });
+  }
   // al momento en la lista
   if (!nueva) { var t = porId(ED.id); if (t) Object.assign(t, o); }
-  else S.tareas.push(Object.assign({ orden: Date.now(), completada: '' }, o));
+  else {
+    S.tareas.push(Object.assign({ orden: Date.now(), completada: '' }, o));
+    if (typeof SERVIDOR !== 'undefined') subsN.forEach(function (x, i) { S.tareas.push({ id: x.id, padre: o.id, titulo: x.titulo, estado: 'pendiente', prioridad: 0, etiquetas: (o.etiquetas || []).slice(), fecha: '', hora: '', notas: '', enlace: '', repetir: '', orden: Date.now() + i }); });
+  }
   var copiaEd = JSON.parse(JSON.stringify(ED)), baseEd = ED_BASE;
   if (!seguir) cierraEd();
-  else { ED.id = o.id; ED.nuevasSub = []; ED_FIRMA = firmaEd(); ED_BASE = Object.assign({}, baseEd || {}, JSON.parse(JSON.stringify(o))); }
+  else { ED.id = o.id; ED.nuevasSub = []; ED_FIRMA = firmaEd(); ED_BASE = Object.assign({}, baseEd || {}, JSON.parse(JSON.stringify(o))); if (nueva) refrescaSubs_(); }
   pinta();
   // 🔄 con lo que había al abrir la ficha, para no pisar lo que haya cambiado fuera mientras tanto
   return run('guardarTarea', o, nueva ? null : baseEd).then(function (d) { setData(d); if (!seguir) toast(d && d.aviso ? d.aviso : nueva ? (o.tipo === 'nota' ? '📝 Nota guardada' : o.tipo === 'ficha' ? '📇 Ficha guardada' : o.tipo === 'plantilla' ? '📋 Plantilla guardada' : 'Tarea creada') : 'Guardada'); return o.id; }, function (e) {
@@ -10178,8 +10694,12 @@ function guardarEd(seguir) {
       pintaEd(); $('ed').className = 'back on'; ED_FIRMA = 'sin guardar';
       try { if (!(history.state && history.state.ficha)) history.pushState({ ficha: 1 }, ''); } catch (x) {}
     }
-    if (seguir && ED && (ED.id || ED.nid) === o.id) { ED_FIRMA = 'sin guardar'; ED_BASE = baseEd; if (nueva) { ED.id = ''; ED.nid = o.id; ED.nuevasSub = copiaEd.nuevasSub || []; } }   // sigue abierta: que no se dé por guardada
-    toast('⚠️ No se ha guardado: ' + (/failed to fetch|networkerror|load failed/i.test(e && e.message) ? 'no hay conexión' : e && e.message ? e.message : e) + '. Vuelve a pulsar Guardar.');
+    if (seguir && ED && (ED.id || ED.nid) === o.id) { ED_FIRMA = 'sin guardar'; ED_BASE = baseEd; if (nueva) { ED.id = ''; ED.nid = o.id; ED.nuevasSub = copiaEd.nuevasSub || []; refrescaSubs_(); } }   // sigue abierta: que no se dé por guardada
+    var otra = !seguir && ED && (ED.id || ED.nid) !== o.id;   // ya hay otra ficha abierta: lo escrito se puede volver a abrir desde el aviso
+    toast('⚠️ No se ha guardado: ' + (/failed to fetch|networkerror|load failed/i.test(e && e.message) ? 'no hay conexión' : e && e.message ? e.message : e) + (otra ? '' : '. Vuelve a pulsar Guardar.'), otra ? 'Abrir lo escrito' : '', otra ? function () {
+      var abre = function () { ED = copiaEd; ED_BASE = baseEd; if (nueva) { ED.id = ''; ED.nid = o.id; } pintaEd(); $('ed').className = 'back on'; ED_FIRMA = 'sin guardar'; };
+      if (ED) guardaSiCambia_().then(abre, function () {}); else abre();
+    } : null);
     if (!(e && e.datos)) run('getData').then(setData);
     throw e;
   });
@@ -10229,7 +10749,7 @@ function pintaAdj() {
       e.preventDefault();
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Borrar?'; b.classList.add('sure'); return; }
       var id = b.dataset.ax; S.adjuntos = S.adjuntos.filter(function (a) { return a.id !== id; }); pintaAdj();
-      run('borrarAdjunto', id).then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); toast('Adjunto borrado'); });
+      run('borrarAdjunto', id).then(function (d) { setData(d); toast('Adjunto borrado'); });
     };
   });
   var bpx = $('eA').querySelector('[data-porx]');
@@ -10257,10 +10777,10 @@ function asegurarGuardada() {
   return guardarEd(true);
 }
 // 📋 Pegar capturas de pantalla (botón o Ctrl+V con la ficha de la tarea abierta)
-function ficheroPegado(blob) {
+function ficheroPegado(blob, i) {
   var ext = ((blob.type || 'image/png').split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '');
   if (blob.name && !/^image\.[a-z]+$/i.test(blob.name)) return blob;
-  return new File([blob], 'captura_' + marcaAhora() + '.' + ext, { type: blob.type || 'image/png' });
+  return new File([blob], 'captura_' + marcaAhora() + (i ? '_' + (i + 1) : '') + '.' + ext, { type: blob.type || 'image/png' });
 }
 function pegarBoton() {
   var fallo = function () { toast('Pulsa Ctrl+V con la tarea abierta (en el móvil: mantén pulsado un campo › Pegar)'); };
@@ -10274,7 +10794,7 @@ function pegarBoton() {
       tx = (tx || '').trim();
       if (!/^https?:\/\/\S+$/i.test(tx)) return toast('En el portapapeles no hay ninguna imagen');
       asegurarGuardada().then(function (tid) {
-        run('anadirEnlace', tid, tx, '').then(function (d) { S = sinPendientes_(d); pintaAdj(); pinta(); toast('🔗 Enlace añadido'); });
+        run('anadirEnlace', tid, tx, '').then(function (d) { setData(d); toast('🔗 Enlace añadido'); });
       }).catch(function () {});
     });
   }).catch(fallo);
@@ -10365,7 +10885,7 @@ function meteEnCaja(ta, txt) {
 function cambiaMarca(viejo, nuevo) {
   var hecho = false;
   ['nvT', 'eN'].forEach(function (id) {
-    var ta = $(id); if (!ta || ta.value.indexOf(viejo) < 0) return;
+    var ta = $(id); if (!ta || !(id === 'nvT' ? NV : ED) || ta.value.indexOf(viejo) < 0) return;   // solo si esa ventana sigue abierta (al cerrarla, la caja se queda en la página)
     var a = ta.selectionStart, b = ta.selectionEnd, k = ta.value.indexOf(viejo), d = nuevo.length - viejo.length;
     ta.value = ta.value.replace(viejo, nuevo);
     if (document.activeElement === ta) ta.setSelectionRange(a > k ? a + d : a, b > k ? b + d : b);
@@ -10373,8 +10893,10 @@ function cambiaMarca(viejo, nuevo) {
   });
   if (NV && NV.texto.indexOf(viejo) >= 0) { NV.texto = NV.texto.replace(viejo, nuevo); NV.cambiado = true; if (NV.modo === 'leer' && $('nvB')) pintaNotas(); hecho = true; }
   if (ED && String(ED.notas || '').indexOf(viejo) >= 0) { ED.notas = ED.notas.replace(viejo, nuevo); }
-  if (hecho) return;
+  // si además ya se había guardado con la marca (Guardar antes de que acabe de subir), se corrige lo guardado
   var t = (S.tareas || []).filter(function (x) { return String(x.notas || '').indexOf(viejo) >= 0; })[0];
+  if (t && hecho && ED && ED.id === t.id) { if (ED_BASE) ED_BASE.notas = String(ED_BASE.notas || '').replace(viejo, nuevo); }
+  if (t && NV && !NV.ed && NV.id === t.id) NV.base = String(NV.base || '').replace(viejo, nuevo);
   if (t) { var notasAntes = t.notas; t.notas = t.notas.replace(viejo, nuevo); run('guardarTarea', { id: t.id, notas: t.notas }, { notas: notasAntes }).then(setData).catch(function () {}); }
 }
 function traeImagen(src) {
@@ -10390,8 +10912,8 @@ function subeImagenNota(tid, blob, n) {
   if (f.size > MAX_MB * 1048576) return Promise.reject(new Error('muy grande'));
   var nom;
   return preparar(f).then(function (x) { nom = x.nombre; return run('subirAdjunto', tid, x.nombre, x.mime, x.b64); }).then(function (d) {
-    S = sinPendientes_(d); pinta();
-    var a = (S.adjuntos || []).filter(function (y) { return y.tarea_id === tid && y.nombre === nom; }).pop();
+    setData(d);
+    var a = (d.adjuntos || []).filter(function (y) { return y.tarea_id === tid && y.nombre === nom; }).pop();
     var m = a && String(a.url || '').match(/[?&]adj=([^&#]+)/);
     if (!m) throw new Error('sin ruta');
     return 'adj:' + decodeURIComponent(m[1]);
@@ -10404,6 +10926,9 @@ function pegaEnNotas(ev, ta) {
   if (!fs.length) fs = Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); }).filter(Boolean);
   var r = html && hayFormato(html) ? htmlANota(html) : null;
   if (r && !r.imgs.length && !r.texto.trim()) r = null;
+  var plano = ''; try { plano = cd.getData('text/plain') || ''; } catch (e) {}
+  if (r && r.texto.replace(/\u0001\d+\u0001/g, '').trim() && fs.length !== r.imgs.length) fs = [];   // texto con formato (Excel, Word…): manda el texto; el navegador añade además una foto de todo ello
+  if (!r && fs.length && plano.trim()) return false;
   if (!r && !fs.length) return false;   // texto normal: se pega como siempre
   if (!r) r = { texto: '', imgs: [] };
   // una imagen copiada con «Copiar imagen»: el navegador da el archivo y un <img>; se usa el archivo
@@ -10441,10 +10966,12 @@ function pegaEnNotas(ev, ta) {
 document.addEventListener('paste', function (ev) {
   if (ev.target && (ev.target.id === 'nvT' || ev.target.id === 'eN') && pegaEnNotas(ev, ev.target)) return;
   var cd = ev.clipboardData; if (!cd || !ED || !$('eA')) return;
-  var f = Array.prototype.slice.call(cd.files || []).filter(function (x) { return /^image\//.test(x.type); })[0] ||
-    Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); })[0];
-  if (!f) return;
-  ev.preventDefault(); subirArchivos([ficheroPegado(f)]);
+  var f = Array.prototype.slice.call(cd.files || []).filter(function (x) { return /^image\//.test(x.type); });
+  if (!f.length) f = Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); }).filter(Boolean);
+  if (!f.length) return;
+  var enTexto = ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName), txp = ''; try { txp = cd.getData('text/plain') || ''; } catch (e) {}
+  if (enTexto && txp.trim()) return;   // copiado de Excel o Word dentro de un campo: se pega el texto
+  ev.preventDefault(); subirArchivos(f.map(function (x, i) { return ficheroPegado(x, i); }));
 }, true);
 // 📥 Arrastrar uno o varios archivos desde el PC a la ficha abierta
 function arrastraArchivos(ev) { var t = ev.dataTransfer && ev.dataTransfer.types; return !!(t && Array.prototype.indexOf.call(t, 'Files') >= 0); }
@@ -10482,7 +11009,7 @@ function subirArchivos(files) {
       preparar(f).then(function (x) {
         return run('subirAdjunto', tid, x.nombre, x.mime, x.b64);
       }).then(function (d) {
-        S = sinPendientes_(d); pinta(); bien++;
+        setData(d); bien++;
         toast('📎 ' + (total > 1 ? 'Subido ' + bien + ' de ' + total + ': ' : '') + f.name + (total > 1 ? '' : ' subido'));
       }).catch(function () {}).then(function () {
         SUBIENDO = SUBIENDO.filter(function (s) { return s !== marca; }); pintaAdj(); siguiente();
@@ -10554,6 +11081,7 @@ function alDiaTrasCopia_() {
   }
   if (!ED || !ED.id || !ED_BASE || $('ed').className.indexOf('on') < 0) return;
   var t = porId(ED.id); if (!t) return;
+  var notasAntes = String(ED_BASE.notas || ''), choque = false;
   try { leeEd(); } catch (e) {}
   var igual = ED_FIRMA && ED_FIRMA !== 'sin guardar' && firmaEd() === ED_FIRMA, cambio = false;
   ['titulo', 'notas', 'enlace', 'prioridad', 'estado', 'etiquetas', 'fecha', 'hora', 'hora_fin', 'repetir', 'foco', 'fase', 'tablero', 'aviso', 'espera_quien', 'espera_reclamar', 'lista', 'tipo', 'elegido'].forEach(function (k) {
@@ -10562,11 +11090,19 @@ function alDiaTrasCopia_() {
     if (a === b) { ED[k] = JSON.parse(c); cambio = true; }
     else if (k === 'notas') {
       var u = unirNotas_(ED_BASE.notas || '', ED.notas || '', t.notas || '');
-      if (u === null) toast('⚠️ Las notas han cambiado en otro dispositivo: revisa antes de guardar');
+      if (u === null) choque = true;   // al guardar se unen las dos (se manda lo que había al abrir)
       else { ED.notas = u; cambio = true; }
     }
   });
   ED_BASE = JSON.parse(JSON.stringify(t));
+  if (choque) ED_BASE.notas = notasAntes;
+  // 📝 el editor grande de notas de esta ficha, si está abierto
+  if (NV && NV.ed && !choque && (t.notas || '') !== notasAntes) {   // ED.notas ya lleva lo de fuera y lo que habías escrito en la ficha antes de abrir el editor
+    leeNV();
+    var un = unirNotas_(NV.base, NV.texto, ED.notas || '');
+    if (un === null) ED_BASE.notas = notasAntes;
+    else { NV.texto = un; NV.base = ED.notas || ''; pintaNotas(); }
+  }
   if (cambio) { pintaEd(); if (igual) ED_FIRMA = firmaEd(); }
 }
 function cierraEdGuardando() {
@@ -10613,6 +11149,7 @@ function pintaTags() {
   $('mdS').querySelectorAll('[data-en]').forEach(function (i) {
     i.onchange = function () {
       var nuevo = i.value.trim(); if (!nuevo || nuevo === i.dataset.en) return;
+      if (S.etiquetas.some(function (e) { return e.nombre !== i.dataset.en && e.nombre.toLowerCase() === nuevo.toLowerCase(); })) { toast('Ya hay una etiqueta con ese nombre'); i.value = i.dataset.en; return; }
       var col = (S.etiquetas.find(function (e) { return e.nombre === i.dataset.en; }) || {}).color;
       UI.etiq = UI.etiq.map(function (x) { return norm(x) === norm(i.dataset.en) ? nuevo : x; });
       run('guardarEtiqueta', nuevo, col, i.dataset.en).then(function (d) { setData(d); pintaTags(); toast('Etiqueta renombrada'); });
@@ -10750,7 +11287,7 @@ $('qtit').onclick = function () {
   $('q').dispatchEvent(new Event('input')); $('q').focus();
 };
 var Q_T = null;
-$('q').addEventListener('input', function () { var v = $('q').value; qTitSync(); var Pq = partesBusca_(v); UI.q = norm(v.replace(Q_TIT_RE, '')).length >= 2 && (Pq.si.length || Pq.no.length) ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(pintaLista, 180); });   // ⚡ se busca al parar de teclear un momento
+$('q').addEventListener('input', function () { var v = $('q').value; qTitSync(); var Pq = partesBusca_(v); UI.q = norm(v.replace(Q_TIT_RE, '')).length >= 2 && (Pq.si.length || Pq.no.length) ? v : ''; UI.plegadasBusq = {}; clearTimeout(Q_T); Q_T = setTimeout(function () { pintaRapido_(); pintaLista(); }, 180); });   // ⚡ se busca al parar de teclear un momento
 $('qx').onclick = function () { if (UI.q || $('q').value) { UI.q = ''; $('q').value = ''; qTitSync(); pintaLista(); $('q').focus(); } else cierraBusca(); };
 /* 🕘 Búsquedas recientes: al pinchar en el buscador vacío salen las 5 últimas (se guardan en este dispositivo) */
 var QREC_K = 'mt_busq_recientes', QREC_T = null;
@@ -10841,10 +11378,17 @@ function salir() {
 document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'oSalir') salir(); });
 /* Algo ha cambiado fuera (el móvil, Claude, la app de Apps Script…): se repinta cuando no estés editando */
 var REF_T = null;
+// recién abierta la app (aún se ve la copia) entra aunque haya una ficha abierta: lo que no has tocado se pone al día (alDiaTrasCopia_)
 function refrescoDeFuera() {
   clearTimeout(REF_T);
-  if (ED || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
+  if ((ED && !COPIA_IDS) || UI.cargando || PULSANDO) { REF_T = setTimeout(refrescoDeFuera, 1500); return; }
   run('getData').then(setData);
+}
+/* 🔄 Se trae lo que haya cambiado sin parar nada; al terminar, refrescoDeFuera lo pinta */
+function alDia_() {
+  $('load').className = 'load on';
+  var fin = function (x) { if (!UI.cargando) $('load').className = 'load'; return x; };
+  return SERVIDOR.actualiza().then(fin, fin);
 }
 /* ===================== 📴 Sin conexión: aviso arriba y lista de cambios por enviar (guardarlos y enviarlos lo hace SERVIDOR) ===================== */
 var RED_ = { sinRed: false, subiendo: false, noGuarda: false, pendientes: [], apartados: [] };
@@ -10895,7 +11439,7 @@ function panelRed() {
   $('mdS').querySelectorAll('[data-redre]').forEach(function (b) { b.onclick = function () { b.disabled = true; SERVIDOR.reintentaApartado(b.dataset.redre); }; });
   $('mdS').querySelectorAll('[data-redno]').forEach(function (b) { b.onclick = function () { if (confirm('¿Descartar este cambio? Se borra de este dispositivo y no se puede recuperar.')) SERVIDOR.descartaApartado(b.dataset.redno); }; });
 }
-window.addEventListener('online', function () { if (!ARRANCADA) return; if (RED_.sinRed) SERVIDOR.sondea(); else { SERVIDOR.viejo(); refrescoDeFuera(); } });   // vuelve la conexión: datos frescos
+window.addEventListener('online', function () { if (!ARRANCADA) return; if (RED_.sinRed) SERVIDOR.sondea(); else { SERVIDOR.viejo(); alDia_(); } });   // vuelve la conexión: datos frescos
 window.addEventListener('offline', function () { if (ARRANCADA) SERVIDOR.compruebaRed(); });
 document.addEventListener('visibilitychange', function () { if (!ARRANCADA) return; if (document.hidden) SERVIDOR.guardaYa(); else if (RED_.sinRed) SERVIDOR.sondea(); });
 window.addEventListener('beforeunload', function (ev) { if (RED_.noGuarda && RED_.pendientes.length) { ev.preventDefault(); ev.returnValue = ''; } });
@@ -11077,15 +11621,17 @@ function arrancar() {
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname);
     SERVIDOR.iniciar({ url: SB_URL, key: SB_KEY, ayudante: AYUDANTE_URL, appUrl: location.origin + location.pathname, familia: FAMILIA, usuario: em }, SBC, refrescoDeFuera);
     SERVIDOR.alEstado(pintaRed);
-    // 💾 primero se pinta con la copia guardada en este dispositivo (al momento) y luego con los datos frescos de Supabase
+    // 💾 primero se pinta con la copia guardada en este dispositivo (se puede trabajar desde el primer momento) y, por detrás, se trae lo que haya cambiado
     var pintada = false;
-    SERVIDOR.desdeCopia().then(function (d) {
-      if (!d || pintada || (FAMILIA && !(d.listas && d.listas.length))) return;
-      pintada = true; setData(d); abreDeEnlace();
-    }).catch(function () {});
-    run('getData').then(function (d) {
-      if (FAMILIA && !(d && d.listas && d.listas.length)) { pantallaNadaCompartido(); return; }
-      setData(d); if (!pintada) { pintada = true; abreDeEnlace(); }
+    SERVIDOR.desdeCopia().catch(function () { return null; }).then(function (d) {
+      if (d && !(FAMILIA && !(d.listas && d.listas.length))) { pintada = true; pintaRapido_(); setData(d); abreDeEnlace(); }
+      return d ? alDia_() : null;
+    }).then(function () {
+      if (pintada && !FAMILIA) return;
+      return run('getData').then(function (d) {
+        if (FAMILIA && !(d && d.listas && d.listas.length)) { pantallaNadaCompartido(); return; }
+        setData(d); if (!pintada) { pintada = true; abreDeEnlace(); }
+      });
     }).catch(function (e) { if (!pintada) pantallaErrorCarga(e); });
     if (FAMILIA) return;
     cargaFamIds();
@@ -11162,17 +11708,22 @@ function abreDeEnlace() {
   try {
     google.script.url.getLocation(function (loc) {
       var v = String(((loc && loc.parameter) || {}).t || '').toUpperCase().replace(PREF_NUM, '').trim(); if (!v) return;
-      var t = S.tareas.find(function (x) { return codigo(x) === PREF_NUM + v; });
-      if (t) editar(t.id); else toast('No encuentro la tarea ' + PREF_NUM + v + ' (puede que esté archivada)');
+      buscaEnlace_(v);
     });
   } catch (e) { }
+}
+var ENL_PEND = '';   // aún no está en la copia de este dispositivo: se vuelve a buscar con los datos al día
+function buscaEnlace_(v) {
+  var t = S.tareas.find(function (x) { return codigo(x) === PREF_NUM + v; });
+  ENL_PEND = !t && COPIA_IDS ? v : '';
+  if (t) editar(t.id); else if (!ENL_PEND) toast('No encuentro la tarea ' + PREF_NUM + v + ' (puede que esté archivada)');
 }
 // refresco al volver a la app (por si Claude o el móvil han añadido algo)
 var OCULTA_DESDE = 0, ULT_CARGA = Date.now();
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { OCULTA_DESDE = Date.now(); return; }
   // al volver, solo se recarga si estuvo oculta un rato (así no se piden datos de más)
-  if (!ED && !UI.cargando && Date.now() - OCULTA_DESDE > 20000 && Date.now() - ULT_CARGA > 20000) { ULT_CARGA = Date.now(); run(SERVIDOR.hayQueRecargar(Date.now() - OCULTA_DESDE) ? 'recargar' : 'getData').then(setData); }
+  if (!ED && !UI.cargando && Date.now() - OCULTA_DESDE > 20000 && Date.now() - ULT_CARGA > 20000) { ULT_CARGA = Date.now(); if (SERVIDOR.hayQueRecargar(Date.now() - OCULTA_DESDE)) alDia_(); else run('getData').then(setData); }
 });
 
 /* ================= 🔎 Búsquedas: lo encontrado en amarillo y moverse con ↓ ↑ Enter =================
@@ -11281,8 +11832,8 @@ document.addEventListener('visibilitychange', function () {
 </style>
 <div class="habpanel" id="habPanel"></div>
 <script>
-var HAB_VER = '64fc17c9';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
-var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false };
+var HAB_VER = '012458b4';   // huella de habitos.html: si cambia, el navegador no usa la copia vieja guardada
+var HABMT = { hoy: '', lista: null, regs: {}, cargando: false, error: '', cuando: 0, plegada: false, pend: 0, toques: 0 };   // pend: marcas aún guardándose
 try { HABMT.plegada = localStorage.getItem('habFranja') === 'plegada'; } catch (e) {}
 
 function habHoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
@@ -11296,15 +11847,16 @@ function habCarga(forzar) {
   if (!forzar && HABMT.lista && HABMT.hoy === hoy && Date.now() - HABMT.cuando < 5 * 60000) return;
   if (typeof SBC === 'undefined') return;
   if (!forzar && HABMT.error && Date.now() - HABMT.cuando < 60000) return;   // si ha fallado, no insistir a cada repintado
-  HABMT.cargando = true;
+  HABMT.cargando = true; var toques = HABMT.toques;
   Promise.all([
     SBC.from('habitos_habitos').select('id,nombre,color,archivado,tipos,medida,posicion').order('posicion'),
-    SBC.from('habitos_registros').select('habito,valor,tipo,cantidad').eq('fecha', hoy),
+    SBC.from('habitos_registros').select('habito,valor,nota,tipo,cantidad').eq('fecha', hoy),
     SBC.from('habitos_peso').select('fecha,hora,peso').order('fecha', { ascending: false }).order('hora', { ascending: false }).limit(1),
     SBC.from('habitos_comidas').select('kcal').eq('fecha', hoy),
     SBC.from('habitos_ajustes').select('valor').eq('clave', 'nut_kcal')
   ]).then(function (r) {
     if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+    if (HABMT.pend || HABMT.toques !== toques) { habRecarga(); return; }   // has marcado algo mientras se leía: lo leído ya no vale
     HABMT.lista = (r[0].data || []).filter(function (h) { return String(h.archivado || '').toLowerCase() !== 'si' && String(h.nombre || '').trim(); });
     HABMT.regs = {}; (r[1].data || []).forEach(function (x) { HABMT.regs[x.habito] = x; });
     HABMT.peso = (r[2] && !r[2].error && r[2].data && r[2].data[0]) || null;
@@ -11321,11 +11873,13 @@ function habCuenta() {
 }
 
 /* ---------- Franja en ☀️ Hoy ---------- */
-function habPintaFranja() {
+function habPintaFranja() { return sinTocar_(habPintaFranja_); }
+function habPintaFranja_() {
   var L = $('lista'); if (!L) return;
   var vieja = $('habFr'); if (vieja) vieja.remove();
   if (typeof UI === 'undefined' || UI.vista !== 'hoy') return;
   if (!HABMT.lista) { habCarga(); if (!HABMT.error) return; }
+  else if (HABMT.hoy !== habHoy()) habCarga();   // ha pasado la medianoche: los hábitos del día nuevo
   var c = habCuenta() || { hechos: 0, total: 0 };
   var d = document.createElement('div'); d.className = 'habfr'; d.id = 'habFr';
   var h = '<div class="habfr-top"><button class="hfpl" id="habFrPl" title="' + (HABMT.plegada ? 'Desplegar' : 'Plegar') + '">' + (HABMT.plegada ? '▸' : '▾') + '</button><b>🔁 Hábitos de hoy</b>' +
@@ -11361,29 +11915,33 @@ function habPintaFranja() {
 }
 function habToque(id) {
   var x = (HABMT.lista || []).find(function (h) { return h.id === id; }); if (!x) return;
+  if (HABMT.hoy !== habHoy()) { habCarga(true); toast('🌙 Ya es otro día: he cambiado los hábitos a los de hoy. Vuelve a tocar'); return; }
   if (habEsEspecial(x)) { habAbre(id, HABMT.hoy); return; }
   var r = HABMT.regs[id], hoy = HABMT.hoy, marcar = !(r && r.valor === 'si');
   var antes = r ? Object.assign({}, r) : null;
-  if (marcar) HABMT.regs[id] = Object.assign({}, r || {}, { habito: id, valor: 'si' }); else delete HABMT.regs[id];
+  if (marcar) HABMT.regs[id] = Object.assign({}, r || {}, { habito: id, valor: 'si' }); else if (r && r.nota) HABMT.regs[id] = { habito: id, valor: '', nota: r.nota }; else delete HABMT.regs[id];
   habPintaFranja(); habPintaNodo();
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
-  var p;
-  if (marcar) p = SBC.from('habitos_registros').upsert({ habito: id, fecha: hoy, valor: 'si', por: EMAIL_OK, actualizado: Date.now() }, { onConflict: 'habito,fecha' });
-  else if (antes && antes.nota) p = SBC.from('habitos_registros').update({ valor: '', tipo: null, cantidad: null, actualizado: Date.now() }).eq('habito', id).eq('fecha', hoy);
-  else p = SBC.from('habitos_registros').delete().eq('habito', id).eq('fecha', hoy);
-  p.then(function (res) {
+  var p, turno = (HABMT.turnos = HABMT.turnos || {})[id] = (HABMT.turnos[id] || 0) + 1; HABMT.pend++; HABMT.toques++;
+  var fila = HABMT.filas = HABMT.filas || {};   // dos toques seguidos en el mismo hábito se guardan por orden
+  if (marcar) p = function () { return SBC.from('habitos_registros').upsert({ habito: id, fecha: hoy, valor: 'si', por: EMAIL_OK, actualizado: Date.now() }, { onConflict: 'habito,fecha' }); };
+  else if (antes && antes.nota) p = function () { return SBC.from('habitos_registros').update({ valor: '', tipo: null, cantidad: null, actualizado: Date.now() }).eq('habito', id).eq('fecha', hoy); };
+  else p = function () { return SBC.from('habitos_registros').delete().eq('habito', id).eq('fecha', hoy); };
+  fila[id] = (fila[id] || Promise.resolve()).catch(function () {}).then(p);
+  fila[id].then(function (res) {
     if (res && res.error) throw res.error;
     toast((marcar ? '✓ ' : '↩ ') + x.nombre + (marcar ? ' hecho' : ' desmarcado'));
   }).catch(function (e) {
-    if (antes) HABMT.regs[id] = antes; else delete HABMT.regs[id];
-    habPintaFranja(); habPintaNodo(); toast('⚠️ No se ha podido guardar: ' + ((e && e.message) || e));
-  });
+    if (HABMT.turnos[id] === turno && HABMT.hoy === hoy) { if (antes) HABMT.regs[id] = antes; else delete HABMT.regs[id]; }
+    habPintaFranja(); habPintaNodo(); toast('⚠️ No se ha podido guardar: ' + ((e && e.message) || e)); habRecarga();
+  }).then(function () { HABMT.pend--; });
 }
 /* La lista se pinta de nuevo a menudo: la franja se vuelve a poner encima cada vez */
 (function () { var orig = pintaLista; pintaLista = function () { var r = orig.apply(this, arguments); if (FAMILIA) return r; try { habPintaFranja(); } catch (e) { console.error(e); } return r; }; })();
 
 /* ---------- Rama fija en el árbol ---------- */
-function habPintaNodo() {
+function habPintaNodo() { return sinTocar_(habPintaNodo_); }
+function habPintaNodo_() {
   var arb = $('arb'); if (!arb) return;
   var cuerpo = arb.querySelector('.arbcuerpo'); if (!cuerpo) return;
   var n = arb.querySelector('.nhab'); if (n) n.remove();
@@ -11406,21 +11964,34 @@ function habAbre(id, dia, vista) {
   P.classList.add('on'); document.body.style.overflow = 'hidden';
   habPintaNodo();
 }
+/* cerrar desde fuera (Esc): el panel espera a haber guardado lo último */
+function habPideCierre() {
+  var f = $('habPanel').querySelector('iframe'), w = f && f.contentWindow;
+  try { if (w && typeof w.cierraMT === 'function') { w.cierraMT(); return; } } catch (e) {}
+  habCierra();
+}
 function habCierra() {
   var P = $('habPanel'); if (!P.classList.contains('on')) return;
-  P.classList.remove('on'); P.innerHTML = ''; document.body.style.overflow = '';
-  habCarga(true);
+  P.classList.remove('on'); document.body.style.overflow = '';
+  // si aún se está guardando algo, el panel se esconde pero sigue vivo hasta terminar
+  var f = P.querySelector('iframe'), falta = function () { try { return !!(f && f.contentWindow && f.contentWindow.porGuardar_ && f.contentWindow.porGuardar_()); } catch (e) { return false; } }, t0 = Date.now();
+  (function espera() {
+    if (P.querySelector('iframe') !== f || P.classList.contains('on')) return;
+    if (falta() && Date.now() - t0 < 60000) { setTimeout(espera, 300); return; }
+    P.innerHTML = ''; habCarga(true);
+  })();
 }
 window.addEventListener('message', function (e) {
   if (e.origin !== location.origin || !e.data || !e.data.hab) return;
   if (e.data.hab === 'cerrar') habCierra();
   else if (e.data.hab === 'cambio') { HABMT.cuando = 0; }
 });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('habPanel').classList.contains('on')) habCierra(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('habPanel').classList.contains('on')) habPideCierre(); });
+setInterval(function () { if (!document.hidden && HABMT.lista && HABMT.hoy !== habHoy()) habCarga(); }, 60000);   // al pasar la medianoche
 document.addEventListener('visibilitychange', function () { if (!document.hidden && HABMT.lista) habCarga(); });
 /* ⚡ tiempo real: si Claude (u otro dispositivo) apunta una comida, marca un hábito o apunta el peso, la franja cambia sola, como las tareas */
 var HAB_RT = null, HAB_T = null, HAB_OK = false, HAB_YA = false;
-function habRecarga() { clearTimeout(HAB_T); HAB_T = setTimeout(function () { if (HABMT.cargando) { habRecarga(); return; } habCarga(true); }, 600); }
+function habRecarga() { clearTimeout(HAB_T); HAB_T = setTimeout(function () { if (HABMT.cargando || HABMT.pend) { habRecarga(); return; } habCarga(true); }, 600); }
 function habEscucha() {
   if (HAB_RT || typeof SBC === 'undefined') return;
   try {

@@ -865,6 +865,7 @@ function chk(r){if(r&&r.error)throw new Error(r.error.message);return r?r.data:n
 async function todas(tabla,cols,orden){let out=[],desde=0;
   for(;;){const d=chk(await SBH.from(tabla).select(cols).order(orden).range(desde,desde+999));out=out.concat(d||[]);if(!d||d.length<1000)break;desde+=1000}
   return out}
+const idsNuevos={};   // número provisional → el definitivo
 const BD={
   async getData(){
     const[hs,rs,as,ps]=await Promise.all([
@@ -892,9 +893,9 @@ const BD={
         else chk(await SBH.from('habitos_registros').upsert({fecha:o.fecha,habito:o.habito,valor:e[0]||'',nota:e[1]||null,tipo:e[0]==='si'&&e[2]?e[2]:null,
           cantidad:e[0]==='si'&&e[3]?e[3]:null,por:YO,actualizado:ahora},{onConflict:'habito,fecha'}));
       }else if(o.op==='guardarHabito'){
-        const c=o.campos||{};let h=o.id?H.find(x=>x.id===o.id):H.find(x=>x.id==='tmp');
+        const c=o.campos||{};let h=o.id?H.find(x=>x.id===o.id)||H.find(x=>x.id===idsNuevos[o.id]):H.find(x=>x.id==='tmp');
         if(!h)continue;
-        if(!o.id||h.id==='tmp'){h.id='h'+crypto.randomUUID().replace(/-/g,'').slice(0,6);h.posicion=Math.max(0,...H.filter(x=>x!==h).map(x=>x.posicion||0))+1;h.creado=h.creado||HOY}
+        if(!o.id||h.id==='tmp'){h.id='h'+crypto.randomUUID().replace(/-/g,'').slice(0,6);h.posicion=Math.max(0,...H.filter(x=>x!==h).map(x=>x.posicion||0))+1;h.creado=h.creado||HOY;o.id=idsNuevos.tmp=h.id}   // si falla el envío, al reintentar se sabe cuál era
         chk(await SBH.from('habitos_habitos').upsert({id:h.id,posicion:h.posicion,nombre:h.nombre,pregunta:h.pregunta||'',descripcion:h.descripcion||'',
           veces:h.veces,cada_dias:h.cada,color:h.color,archivado:h.archivado?'si':'no',creado:h.creado,tipos:h.tipos||'',medida:h.medida||''},{onConflict:'id'}));
       }else if(o.op==='ordenar'){
@@ -904,15 +905,16 @@ const BD={
         chk(await SBH.from('habitos_registros').delete().eq('habito',o.id));
         chk(await SBH.from('habitos_habitos').delete().eq('id',o.id));
       }else if(o.op==='guardarPeso'){
-        let w=o.id?P.find(x=>x.id===o.id):null;
+        let w=o.id?P.find(x=>x.id===o.id)||P.find(x=>x.id===idsNuevos[o.id]):null;
         if(!w){const tmps=P.filter(x=>String(x.id).startsWith('tmp'));w=tmps[tmps.length-1]}
         if(!w)continue;
-        if(String(w.id).startsWith('tmp'))w.id='w'+crypto.randomUUID().replace(/-/g,'').slice(0,7);
+        if(String(w.id).startsWith('tmp')){const era=w.id;w.id='w'+crypto.randomUUID().replace(/-/g,'').slice(0,7);idsNuevos[era]=w.id}
+        o.id=w.id;
         const c=o.campos||{},v=x=>x===''||x===undefined||x===null?null:Number(x);
         chk(await SBH.from('habitos_peso').upsert({id:w.id,fecha:c.fecha||w.fecha,hora:c.hora||w.hora||null,peso:v(c.peso),grasa:v(c.grasa),cintura:v(c.cintura),
           nota:c.nota||null,por:YO,actualizado:ahora},{onConflict:'id'}));
       }else if(o.op==='borrarPeso'){
-        if(o.id&&!String(o.id).startsWith('tmp'))chk(await SBH.from('habitos_peso').delete().eq('id',o.id));
+        const pid=idsNuevos[o.id]||o.id;if(pid&&!String(pid).startsWith('tmp'))chk(await SBH.from('habitos_peso').delete().eq('id',pid));
       }else if(o.op==='ajuste'){
         const k=String(o.clave||'').trim();if(k)chk(await SBH.from('habitos_ajustes').upsert({clave:k,valor:String(o.valor)},{onConflict:'clave'}));
       }
@@ -1136,9 +1138,21 @@ function escuchaCom(){try{
     .on('postgres_changes',{event:'*',schema:'public',table:'habitos_registros'},habRecargaRT_)
     .on('postgres_changes',{event:'*',schema:'public',table:'habitos_peso'},habRecargaRT_)
     .subscribe(st=>{if(st==='SUBSCRIBED'){if(comRTya_&&!comRTok_){comRecarga_();habRecargaRT_()}comRTok_=comRTya_=true}else comRTok_=false})}catch(e){console.error(e)}}
+/* cerrar el panel: antes se espera a que esté guardado lo último (si no hay conexión, se pregunta) */
+let cerrandoMT_=false;
+function porGuardar_(){return pending||sending||queue.length||(typeof cmQ!=='undefined'&&(cmSending||cmQ.length))}
+function cierraMT(){
+  const fuera=()=>{cerrandoMT_=false;try{parent.postMessage({hab:'cerrar'},location.origin)}catch(e){}};
+  if(!porGuardar_()){fuera();return}
+  if(cerrandoMT_)return;cerrandoMT_=true;toast('Guardando antes de cerrar…');
+  const t0=Date.now();(function espera(){
+    if(!porGuardar_())return fuera();
+    if(Date.now()-t0<6000)return setTimeout(espera,120);
+    cerrandoMT_=false;if(confirm('Lo último que has apuntado aún no se ha guardado (puede que no haya conexión). ¿Cerrar y perderlo?'))fuera()})();
+}
 async function arrancaBD(){
   if(DENTRO)document.body.classList.add('dentro');
-  $('cerrar').onclick=()=>{try{parent.postMessage({hab:'cerrar'},location.origin)}catch(e){}};
+  $('cerrar').onclick=()=>cierraMT();
   try{
     const s=chk(await SBH.auth.getSession());const ses=s&&s.session;
     if(!ses){status('Entra primero en Mis Tareas con tu cuenta de Google y vuelve a abrir Hábitos.',true);
@@ -1161,7 +1175,7 @@ function applyTheme(){document.body.classList.toggle('dark',!!opts.dark)}
 applyTheme();
 addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(render,200)});
 arrancaBD();
-setInterval(refresh,60000);
+let refN_=0;setInterval(()=>{if(!comRTok_||++refN_%10===0)refresh()},60000);   // con el tiempo real en marcha, releerlo todo cada 10 minutos basta
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 </script>
 <style>
