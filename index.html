@@ -92,9 +92,12 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 6px}
 .list{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;overflow:clip}
 /* tarea con subtareas desplegadas: la madre se queda fija arriba mientras bajas por sus subtareas */
 .tgrp{border-top:1px solid var(--bd)}
-.pjtools{display:flex;gap:8px;margin:2px 0 -4px;position:sticky;top:var(--hdr,0px);z-index:8;background:var(--bg,#F5F6FA);padding:4px 0 6px}
+.pjtools{display:flex;gap:8px;margin:2px 0 -4px;position:sticky;top:var(--hdr1,var(--hdr,0px));z-index:8;background:var(--bg,#F5F6FA);padding:4px 0 6px}
 .pjtools .mini{white-space:nowrap}
 .ffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
+/* 📌 los filtros de las fichas (estados, precio…) se quedan fijos debajo de la cabecera al bajar por la lista */
+.fffija{position:sticky;top:var(--hdr,0px);z-index:9;background:var(--bg,#F5F6FA);padding:4px 0 1px;margin:-2px 0 0}
+@media (max-width:520px){.fffija .ffest{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.fffija .ffest::-webkit-scrollbar{display:none}.fffija .ffest .chip{flex:none}}
 .ffest{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}.ffest .chip{cursor:pointer;font:inherit;font-size:13.5px;padding:6px 12px;color:var(--tx)}.ffest .chip .ffn{font-size:12px;color:var(--tx2);font-weight:600}
 .ffest .chip.on{color:#fff;font-weight:600}.ffest .chip.cero{opacity:.55}.ffest .chip.on .ffn{color:#fff;opacity:.85}.ffest .chip[data-ffe=""].on{background:var(--ac);border-color:var(--ac)}
 .eures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
@@ -5233,7 +5236,7 @@ function barFF(todas) {
   if (!conUb) UI.ffMapa = false;
   if (hayFF()) h += '<button class="mini" id="ffLimpia" title="Quitar los filtros">✕ Quitar filtros</button>';
   if (conUb) h += '<button class="mini' + (UI.ffMapa ? ' on' : '') + '" id="ffMapaB" title="Ver en un mapa las fichas que tienen ubicación">🗺️ Mapa</button>';
-  return chipsEstFF(fs) + '<div class="ffbar">' + h + '</div>';
+  return '<div class="fffija">' + chipsEstFF(fs) + '<div class="ffbar">' + h + '</div></div>';
 }
 // ⚡ filtros rápidos por Estado (Quiero ir, Visitado…) encima de los desplegables: tocar uno filtra, volver a tocarlo (o «Todos») lo quita
 function chipsEstFF(fs) {
@@ -5250,15 +5253,25 @@ function chipsEstFF(fs) {
     vals.map(function (v) { var c = EST_COL[v]; return b(v, esc(c ? c[1] : v), cnt[v] || 0, c ? c[0] : '#64748b'); }).join('') +
     (sin ? b('__sin', 'Sin estado', sin, '#94a3b8') : '') + '</div>';
 }
+/* al elegir un filtro con la lista bajada, se vuelve al principio de lo filtrado; y en el móvil, el estado elegido queda a la vista */
+function alFiltrarFF_() {
+  FFM.vista = null; pintaLista();
+  var f = document.querySelector('#lista .fffija'); if (!f) return;
+  var s = $('lista').querySelector(':scope > .grp, :scope > .list, :scope > .ffmapa, :scope > .empty'), b = $('lista').querySelector(':scope > .pjtools') || f;   // las barras se quedan pegadas: se mide lo primero que se mueve
+  var y = s ? s.getBoundingClientRect().top - b.getBoundingClientRect().bottom : 0;
+  if (y < 0) window.scrollBy(0, y - 8);
+}
 function enlazaFF() {
+  var fila = document.querySelector('.fffija .ffest'), on = fila && fila.querySelector('.chip.on');
+  if (on && fila.scrollWidth > fila.clientWidth) fila.scrollLeft = on.offsetLeft - fila.offsetLeft - 40;
   document.querySelectorAll('select[data-ff]').forEach(function (s) {
-    s.onchange = function () { UI.ff[s.dataset.ff] = s.value; FFM.vista = null; pintaLista(); };
+    s.onchange = function () { UI.ff[s.dataset.ff] = s.value; alFiltrarFF_(); };
   });
   document.querySelectorAll('[data-ffe]').forEach(function (b) {
-    b.onclick = function () { var v = b.dataset.ffe; UI.ff.Estado = UI.ff.Estado === v ? '' : v; FFM.vista = null; pintaLista(); };
+    b.onclick = function () { var v = b.dataset.ffe; UI.ff.Estado = UI.ff.Estado === v ? '' : v; alFiltrarFF_(); };
   });
-  if ($('ffLimpia')) $('ffLimpia').onclick = function () { UI.ff = {}; FFM.vista = null; pintaLista(); };
-  if ($('ffMapaB')) $('ffMapaB').onclick = function () { UI.ffMapa = !UI.ffMapa; FFM.vista = null; pintaLista(); };
+  if ($('ffLimpia')) $('ffLimpia').onclick = function () { UI.ff = {}; alFiltrarFF_(); };
+  if ($('ffMapaB')) $('ffMapaB').onclick = function () { UI.ffMapa = !UI.ffMapa; alFiltrarFF_(); };
 }
 // 🏭 EUROPEA › 👷 Personal: resumen (trabajando, de baja ahora, con cosas pendientes, por revisar) y filtros, como en la app vieja.
 // Cada empleado lleva «Estado:» (Trabajando, De baja, Ya no está, No incorporado) con su pastilla en el título.
@@ -6622,8 +6635,10 @@ function altoCab() { var hd = document.querySelector('header'); if (hd) document
 /* la barra «Mostrar / Ocultar todas las subtareas» también se queda fija, justo debajo de la cabecera; las madres se pegan debajo de ella */
 function altoPj() {
   var hdr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) || 0;
+  var ff = document.querySelector('#lista .fffija'), h1 = hdr + (ff && ff.offsetParent !== null ? ff.offsetHeight - 1 : 0);   // debajo de los filtros de fichas, si los hay
+  document.documentElement.style.setProperty('--hdr1', h1 + 'px');
   var pj = document.querySelector('#lista .pjtools');
-  var h2 = hdr + (pj && pj.offsetParent !== null ? pj.offsetHeight - 4 : 0);
+  var h2 = h1 + (pj && pj.offsetParent !== null ? pj.offsetHeight - 4 : 0);
   document.documentElement.style.setProperty('--hdr2', h2 + 'px');
   return h2;
 }
