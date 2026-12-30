@@ -780,6 +780,52 @@ body.selon .quick{display:none}
 .dbt{display:block;border:1px solid var(--bd);border-left:4px solid #9AA1B2;border-radius:8px;padding:5px 8px;margin-bottom:5px;font-size:13px;cursor:pointer;background:var(--card)}
 .dbt:hover{background:var(--bg)}.dbt em{display:block;font-style:normal;font-size:11px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dbt.hecha{opacity:.5;text-decoration:line-through}
 @media (max-width:820px){.dbdos{grid-template-columns:1fr}}
+/* 🕐 Mi día */
+body.vmidia .chips{display:none}
+.mdgrid{overflow:visible}   /* los tiradores de medianoche sobresalen */
+.mdbar .mini.on,.mdsal .mini.on{background:var(--acs);border-color:var(--ac);color:var(--ac);font-weight:600}
+.mdbar input{width:auto;padding:4px 8px;font-size:13px}
+.mdsal{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px;font-size:14px}
+.mdb{position:absolute;box-sizing:border-box;border-radius:6px;color:#fff;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-size:12.5px;line-height:15px;outline:none}
+.mdin{position:absolute;inset:0;overflow:hidden;border-radius:6px;padding:0 8px}
+.mdin b{font-weight:600}.mdin span{opacity:.92;font-size:11.5px}
+.mdin.una{white-space:nowrap;text-overflow:ellipsis}
+.mdin.alto{padding:4px 8px}.mdin.alto b,.mdin.alto span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdin.alto .mdt,.mdin.sem b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.mdin.sem{padding:1px 6px;font-size:11.5px;line-height:14px}.mdin.sem b{text-overflow:ellipsis}.mdin.sem span{display:block;font-size:11px}
+.mdb:hover{filter:brightness(1.08);z-index:3}.mdb:focus-visible{box-shadow:0 0 0 3px #A5B4FC}
+.mdb.choca{box-shadow:0 0 0 2px #EF4444}
+.mdb.sel{z-index:6;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ac)}
+.mdb.mueve{z-index:7;opacity:.92;box-shadow:0 6px 20px #0004}
+.mdq{position:absolute;display:none;touch-action:none}
+@media (hover:hover) and (pointer:fine){
+  .mdgrid .mdb{cursor:grab}.mdb:hover .mdq.ini,.mdb:hover .mdq.fin{display:block;left:0;right:0;height:9px;cursor:ns-resize}
+  .mdq.ini{top:-4px}.mdq.fin{bottom:-4px}
+  .mdb:hover .mdq.ini:after,.mdb:hover .mdq.fin:after{content:'';position:absolute;left:50%;top:3px;width:26px;height:3px;margin-left:-13px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px #0006}
+}
+.dedo .mdb.sel .mdq,.dedo .mdb.sel:hover .mdq{display:flex;align-items:center;justify-content:center;width:44px;height:44px;left:auto;right:auto;cursor:grab}
+.dedo .mdb.sel .mdq:after{content:'↕';position:static;margin:0;width:28px;height:28px;border-radius:50%;background:#fff;color:var(--ac);border:2px solid var(--ac);box-shadow:0 2px 6px #0004;font:700 15px/24px sans-serif;text-align:center}
+.dedo .mdb.sel .mdq.ini{right:52px;top:-30px}.dedo .mdb.sel .mdq.ini:after{content:'▲';font-size:11px}
+.dedo .mdb.sel .mdq.fin{right:4px;bottom:-30px}.dedo .mdb.sel .mdq.fin:after{content:'▼';font-size:11px}
+.dedo .mdb.sel .mdq.mov{left:50%;margin-left:-22px;top:50%;margin-top:-22px}
+.mdgl{position:absolute;left:50%;top:-30px;transform:translateX(-50%);background:#1E2230;color:#fff;border-radius:8px;padding:3px 9px;font:600 13px/18px inherit;font-size:13px;white-space:nowrap;z-index:9;pointer-events:none}
+.mdgl.abajo{top:auto;bottom:-30px}
+.mdsem{position:relative;overflow:auto;overscroll-behavior-x:contain;background:var(--card);border:1px solid var(--bd);border-radius:14px}
+.mdcab,.mdcue{display:grid;grid-template-columns:48px repeat(7,minmax(128px,1fr));min-width:944px}
+.mdcab{position:sticky;top:0;z-index:12;background:var(--card);border-bottom:1px solid var(--bd)}
+.mdcab button{padding:6px 4px;font-size:13px;font-weight:600;border-left:1px solid var(--bd)}.mdcab button small{display:block;font-weight:400;font-size:11px;color:var(--tx2)}.mdcab .hoy{color:var(--ac);background:var(--acs)}
+.mdcor,.mdhor{position:sticky;left:0;background:var(--card);z-index:10}
+.mdcue{position:relative}.mdhor i{position:absolute;right:6px;font-style:normal;font-size:11px;color:var(--tx2);line-height:14px}
+.mdcol{position:relative;border-left:1px solid var(--bd);background:repeating-linear-gradient(to bottom,var(--bd) 0,var(--bd) 1px,transparent 1px,transparent 96px)}
+.mdcol .dbahora{left:0}
+#mdPie{position:fixed;left:12px;right:12px;bottom:84px;z-index:40;max-width:520px;margin:0 auto;background:var(--card);border:1px solid var(--bd);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:12px 14px;font-size:14px;max-height:45vh;overflow:auto}
+body.mdpie .toast{bottom:auto;top:14px}
+body.mdpie .wrap{padding-bottom:360px}   /* sitio para poder subir los últimos bloques del día por encima de la ficha */
+#mdPie .tit{display:flex;gap:8px;align-items:flex-start;font-size:15.5px;font-weight:700}#mdPie .tit i{flex:none;width:12px;height:12px;border-radius:4px;margin-top:4px}#mdPie .tit span{flex:1;min-width:0;overflow-wrap:anywhere}
+#mdPie .det{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}#mdPie .seg{margin-top:10px}
+@media (min-width:1050px){body.arbfijo #mdPie{left:284px}}
+.mdform .seg button.on{border-color:var(--ac)}.mdform .dos{display:flex;gap:10px}.mdform .dos>div{flex:1;min-width:0}
+.mdmal{color:#991B1B;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:8px 11px;margin-top:12px;font-size:14px}
 /* ⚖️ entradas contra salidas */
 .fjbox{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .fjsvg{width:100%;height:auto;display:block}.fjsvg text{font-size:11px;fill:#6B7385}.fjsvg .fjcol{fill:transparent;cursor:pointer}.fjsvg .fjcol:hover{fill:#4F46E514}.fjsvg .fjsel{fill:#4F46E51F}
@@ -4473,7 +4519,7 @@ var REPETIR = [
   ['quincenal', 'Cada 2 semanas'], ['mensual', 'Cada mes'], ['trimestral', 'Cada 3 meses'], ['anual', 'Cada año']
 ];
 var VISTAS = [
-  { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'semana', n: '📅 7 días' },
+  { v: 'todo', n: '📥 Todo' }, { v: 'foco', n: '⭐ Foco' }, { v: 'hoy', n: '☀️ Hoy' }, { v: 'midia', n: '🕐 Mi día' }, { v: 'semana', n: '📅 7 días' },
   { v: 'atrasadas', n: '⚠️ Atrasadas' }, { v: 'curso', n: '🔵 En curso' }, { v: 'espera', n: '⏸️ En espera' }, { v: 'sinfecha', n: '🗂️ Sin fecha' }, { v: 'cal', n: '🗓️ Calendario' }, { v: 'bloques', n: '🧱 Día por bloques' }, { v: 'linea', n: '⏳ Línea de tiempo' }, { v: 'matriz', n: '🔲 Matriz' }, { v: 'resumen', n: '📊 Resumen' }, { v: 'grafo', n: '🧠 Grafo' }, { v: 'etqs', n: '🏷️ Grafo de etiquetas' }, { v: 'mapa', n: '🗺️ Mapa' }, { v: 'antig', n: '🍂 Antigüedad' }, { v: 'calor', n: '🔥 Calor' }, { v: 'flujo', n: '⚖️ Entradas y salidas' }, { v: 'mental', n: '🧭 Mapa mental' }, { v: 'notas', n: '📝 Notas' }, { v: 'tablero', n: '🧩 Tablero' }, { v: 'hechas', n: '✅ Hechas' }, { v: 'archivadas', n: '🗄️ Archivadas' }
 ];
 var AVISOS_H = [['', 'Sin aviso'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 día antes']];
@@ -5510,9 +5556,10 @@ function modoGrupo() {
 
 // ===================== Pintar =====================
 function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si se ha movido alguna subtarea)
+  if (UI.vista !== 'midia' && MD.dentro) mdSale();
 
-  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'etqs' || UI.vista === 'mapa' || UI.vista === 'mental';
-  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'bloques' || UI.vista === 'etqs' || UI.vista === 'linea' || UI.vista === 'mental');
+  var propia = UI.vista === 'hechas' || UI.vista === 'archivadas' || UI.vista === 'grafo' || UI.vista === 'etqs' || UI.vista === 'mapa' || UI.vista === 'mental' || UI.vista === 'midia';
+  document.body.classList.toggle('ancho', UI.vista === 'tablero' || UI.vista === 'cal' || UI.vista === 'matriz' || UI.vista === 'resumen' || UI.vista === 'grafo' || UI.vista === 'mapa' || UI.vista === 'antig' || UI.vista === 'calor' || UI.vista === 'flujo' || UI.vista === 'bloques' || UI.vista === 'etqs' || UI.vista === 'linea' || UI.vista === 'mental' || UI.vista === 'midia');
   if (UI.vista !== 'etqs' && EG.net) { try { EG.net.destroy(); } catch (e) { } EG.net = null; }
   if (UI.vista !== 'grafo' && GRAFO.net) { try { if (!GRAFO.local) Object.assign(GRAFO.pos, GRAFO.net.getPositions()); GRAFO.net.destroy(); } catch (e) { } GRAFO.net = null; }
   $('search').className = 'search' + (UI.busca ? ' on' : '');
@@ -5530,10 +5577,11 @@ function pinta() { IX_ = null;   // ⚡ el índice se rehace al pintar (por si s
 function ponHtml_(el, h) { if (el.__h === h) return; el.innerHTML = h; el.__h = h; }
 function pintaTabs() {
   ponHtml_($('tabs'), VISTAS.map(function (v) {
-    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'etqs' || v.v === 'linea' || v.v === 'mental' ? '' : visibles(v.v, false).length;
+    var n = v.v === 'hechas' || v.v === 'archivadas' || v.v === 'cal' || v.v === 'matriz' || v.v === 'resumen' || v.v === 'grafo' || v.v === 'mapa' || v.v === 'antig' || v.v === 'calor' || v.v === 'flujo' || v.v === 'bloques' || v.v === 'etqs' || v.v === 'linea' || v.v === 'mental' || v.v === 'midia' ? '' : visibles(v.v, false).length;
     var late = v.v === 'atrasadas' && n > 0;
     if (v.v === 'atrasadas' && !n && UI.vista !== 'atrasadas') return '';
     if (v.v === 'curso' && !n && UI.vista !== 'curso') return '';
+    if (v.v === 'midia' && FAMILIA) return '';   // 🕐 solo para Juan Diego
     return '<button class="tab' + (UI.vista === v.v ? ' on' : '') + (late ? ' late' : '') + '" data-v="' + v.v + '">' + v.n + (n !== '' ? ' <b>' + n + '</b>' : '') + '</button>';
   }).join(''));
 }
@@ -5580,6 +5628,7 @@ function pintaLista() { IX_ = null;   // ⚡ el índice se rehace al pintar (por
   if (UI.vista === 'flujo') { pintaFlujo(); return; }
   if (UI.vista === 'etqs') { pintaEtqs(); return; }
   if (UI.vista === 'bloques') { pintaDiaB(); return; }
+  if (UI.vista === 'midia') { pintaMiDia(); return; }
   if (UI.vista === 'mental') { pintaMental(); return; }
   var todas = visibles(), ffh = barFF(todas) + barEU();   // 🔎 filtros de fichas (Zona, Tipo, Precio), 🗺️ mapa y resumen de 🏭 Europea › Personal
   var lista = conEU(todas).filter(pasaFF).sort(ordenar);
@@ -6717,7 +6766,7 @@ function eligeNodo(id, sigueAbierto) {
   if (id) Object.keys(UI.grEst).forEach(function (k) { if (k.indexOf('|@' + id + '|') >= 0) delete UI.grEst[k]; });
   // 📥 y se ve todo lo que tiene: vista «Todo», sin filtros de prioridad ni de etiquetas (la búsqueda se respeta)
   // (en ⏳ Línea de tiempo se queda en ella: la rama elegida cambia las filas)
-  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques' && UI.vista !== 'etqs' && UI.vista !== 'grafo' && UI.vista !== 'mental') UI.vista = 'todo'; UI.etiq = []; UI.prio = []; }
+  if (id) { if (UI.vista !== 'linea' && UI.vista !== 'antig' && UI.vista !== 'calor' && UI.vista !== 'flujo' && UI.vista !== 'bloques' && UI.vista !== 'etqs' && UI.vista !== 'grafo' && UI.vista !== 'mental' && UI.vista !== 'midia') UI.vista = 'todo'; if (UI.vista === 'midia') MD.baja = true; UI.etiq = []; UI.prio = []; }
   guardaUI(); window.scrollTo(0, 0); pintaRapido_(); pinta(); window.scrollTo(0, 0);
   if (id && UI.arbAb[id]) revelaRama(id);
 }
@@ -8785,6 +8834,310 @@ function pintaDiaB() {
     t.hora = ''; t.hora_fin = ''; pinta();
     run('guardarTarea', { id: t.id, fecha: t.fecha, hora: '', hora_fin: '' }).then(setData);
   });
+}
+// ===================== 🕐 Mi día: la guía fija del día, de 0 a 24 h =====================
+// No son tareas: ni se tachan ni cuentan como pendientes. Los bloques están solo en Supabase (tabla «rutina»): este código es público,
+// así que aquí no puede haber ningún nombre ni ninguna hora de verdad. Las horas de salida del trabajo salen de los propios bloques.
+var MD = { f: '', hoy: '', modo: 'dia', sal: {}, filas: null, err: '', lee: 0, dentro: false, baja: false, sel: 0, edit: false, dedo: false, pend: null, arr: null, arrFin: 0, guarda: false, undo: [], reloj: 0, tmp: 0 };
+var MD_PX = 96;   // px por hora: un bloque de 10 minutos se lee
+var MD_TIPOS = [['sueno', 'Sueño', '#E3E6EB'], ['casa', 'Casa', '#59606c'], ['salud', 'Salud', '#0b7550'], ['forma', 'Formación', '#5b3fd6'], ['fam', 'Familia', '#a32c68'],
+  ['curro', 'Trabajo', '#1f5fbf'], ['entra', 'Mensajes', '#82550a'], ['meta', 'Metas', '#c02f17'], ['cierre', 'Cierre', '#101216']];
+var MD_DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+function mdColor(t) { return (MD_TIPOS.filter(function (x) { return x[0] === t; })[0] || MD_TIPOS[1])[2]; }
+function mdHora(m) { return m >= 1440 ? '24:00' : deMin(m); }
+function mdDow(f) { return new Date(f + 'T12:00:00Z').getUTCDay() || 7; }
+// el día de verdad: si la app lleva abierta desde ayer, manda el reloj
+function mdHoy() { var d = new Date(), l = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); return l > (S.hoy || '') ? l : S.hoy; }
+function mdAhora() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+function mdFila(id) { return (MD.filas || []).filter(function (r) { return r.id === id; })[0] || null; }
+function mdTxtDias(d) {
+  if (d.length === 7) return 'todos los días';
+  if (d.length > 2 && d[d.length - 1] - d[0] === d.length - 1) return 'de ' + MD_DIAS[d[0]] + ' a ' + MD_DIAS[d[d.length - 1]];
+  var n = d.map(function (x) { return MD_DIAS[x]; }); return n.length < 2 ? 'solo ' + mdPlural(d[0]) : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1];
+}
+function mdPlural(d) { return 'los ' + MD_DIAS[d] + (d > 5 ? 's' : ''); }
+// ---------- lo que se recuerda en este navegador: Día o Semana y las horas de salida (las de fechas pasadas se borran) ----------
+function mdRecuerda(lee) {
+  try {
+    if (lee) { var o = JSON.parse(localStorage.getItem('mt_midia') || '{}'); MD.modo = o.m === 'semana' ? 'semana' : 'dia'; MD.sal = o.s && typeof o.s === 'object' ? o.s : {}; }
+    var h = mdHoy(); Object.keys(MD.sal).forEach(function (f) { if (f < h) delete MD.sal[f]; });
+    localStorage.setItem('mt_midia', JSON.stringify({ m: MD.modo, s: MD.sal }));
+  } catch (e) { }
+}
+function mdSalidas() { var s = {}; (MD.filas || []).forEach(function (r) { r.salidas.forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).sort(); }
+function mdSalida(f) { var o = mdSalidas(); return o.indexOf(MD.sal[f]) >= 0 ? MD.sal[f] : o[o.length - 1] || ''; }   // si no se marca nada, la más tardía
+function mdVe(f) {   // los bloques de una fecha, con su hora de salida
+  var d = mdDow(f), s = mdSalida(f);
+  return (MD.filas || []).filter(function (r) { return r.dias.indexOf(d) >= 0 && (!r.salidas.length || r.salidas.indexOf(s) >= 0); }).map(function (r) {
+    return MD.pend && MD.pend.id === r.id && f === MD.f ? Object.assign({}, r, { hora: mdHora(MD.pend.a), hora_fin: mdHora(MD.pend.b) }) : r;
+  });
+}
+function mdPisa(r) {   // con qué otros bloques se pisa (algún día en común y la misma hora de salida)
+  return (MD.filas || []).filter(function (x) {
+    return x.id !== r.id && aMin(x.hora) < aMin(r.hora_fin) && aMin(r.hora) < aMin(x.hora_fin) && x.dias.some(function (d) { return r.dias.indexOf(d) >= 0; }) &&
+      (!x.salidas.length || !r.salidas.length || x.salidas.some(function (s) { return r.salidas.indexOf(s) >= 0; }));
+  });
+}
+function mdTxtPisa(filas) { var n = {}; filas.forEach(function (r) { mdPisa(r).forEach(function (x) { n['«' + x.nombre + '»'] = 1; }); }); n = Object.keys(n); return n.length ? 'Se pisa con ' + n.slice(0, 3).join(', ') + (n.length > 3 ? ' y ' + (n.length - 3) + ' más' : '') : ''; }
+// ---------- entrar, salir y leer ----------
+function mdEntra() {
+  MD.dentro = true; mdRecuerda(true); MD.f = MD.hoy = mdHoy(); MD.baja = true; MD.edit = false; document.body.classList.add('vmidia');
+  mdLee(); mdReloj();
+}
+function mdSale() {
+  if (MD.arr) MD.arr.fin(false);
+  MD.dentro = false; MD.sel = 0; MD.pend = null; MD.edit = false; clearTimeout(MD.reloj); document.body.classList.remove('vmidia'); mdPie();
+}
+function mdPlazo_(q) { return window.AbortSignal && AbortSignal.timeout ? q.abortSignal(AbortSignal.timeout(20000)) : q; }
+function mdNormal_(r) { return { id: r.id, hora: r.hora, hora_fin: r.hora_fin, nombre: r.nombre, detalle: r.detalle || '', tipo: r.tipo, dias: (r.dias || []).slice().sort(), salidas: (r.salidas || []).slice().sort(), activo: r.activo !== false }; }
+function mdOrdena_(l) { return l.sort(function (a, b) { return aMin(a.hora) - aMin(b.hora) || a.id - b.id; }); }
+function mdLee() {
+  var n = ++MD.lee, igual = false, habia = MD.err;
+  MD.err = '';
+  return Promise.resolve().then(function () { return mdPlazo_(SBC.from('rutina').select('id,hora,hora_fin,nombre,detalle,tipo,dias,salidas,activo').eq('activo', true).order('hora').order('id')); })
+    .then(function (r) { if (r.error) throw r.error; return r.data || []; })
+    .then(function (d) { if (n !== MD.lee) return; d = mdOrdena_(d.map(mdNormal_)); igual = !habia && JSON.stringify(d) === JSON.stringify(MD.filas); MD.filas = d; }, function (e) { if (n === MD.lee) MD.err = String(e && e.message || e || 'error'); })
+    .then(function () { if (n === MD.lee && !igual) mdPinta(); });   // si no ha cambiado nada, no se vuelve a pintar
+}
+function mdPinta() { if (UI.vista === 'midia' && MD.dentro) pintaMiDia(); }
+// la línea roja se mueve sola cada minuto, sin volver a pintar
+function mdReloj() {
+  clearTimeout(MD.reloj);
+  MD.reloj = setTimeout(function () {
+    if (!MD.dentro) return;
+    if (mdHoy() !== MD.hoy && !MD.arr && !MD.pend) mdPinta(); else document.querySelectorAll('.mdahora').forEach(function (l) { l.style.top = mdAhora() / 60 * MD_PX + 'px'; });
+    mdReloj();
+  }, 60000 - Date.now() % 60000 + 50);
+}
+// ---------- pintar ----------
+function mdBloques(f, semana) {
+  var items = mdVe(f).map(function (r) { return { r: r, a: aMin(r.hora), b: aMin(r.hora_fin), col: 0, cols: 1 }; }).sort(function (x, y) { return x.a - y.a || y.b - x.b; });
+  // columnas para los que se pisan
+  var grupo = [], fin = -1, cierra = function () { var n = grupo.reduce(function (m, x) { return Math.max(m, x.col + 1); }, 1); grupo.forEach(function (x) { x.cols = n; x.choca = grupo.some(function (y) { return y !== x && y.a < x.b && x.a < y.b; }); }); grupo = []; fin = -1; };
+  items.forEach(function (x) {
+    if (grupo.length && x.a >= fin) cierra();
+    var usadas = {}; grupo.forEach(function (y) { if (y.b > x.a) usadas[y.col] = 1; });
+    var k = 0; while (usadas[k]) k++; x.col = k; grupo.push(x); fin = Math.max(fin, x.b);
+  }); cierra();
+  return items.map(function (x) {
+    var r = x.r, an = 100 / x.cols, al = (x.b - x.a) / 60 * MD_PX - 1, nom = (x.choca ? '⚠️ ' : '') + esc(r.nombre), hs = r.hora + '–' + r.hora_fin, det = esc(r.detalle.replace(/\s+/g, ' ')), dentro, li;
+    if (semana) {
+      li = Math.max(1, Math.floor((al - 1) / 14)); dentro = '<div class="mdin sem"' + (al < 15 ? ' style="line-height:' + Math.max(6, al - 1) + 'px;font-size:' + Math.max(6, Math.min(11.5, al - 3)) + 'px;padding-top:0"' : '') + '><b style="-webkit-line-clamp:' + (li > 2 ? li - 1 : li) + '">' + nom + '</b>' + (li > 2 ? '<span>' + hs + '</span>' : '') + '</div>';
+    } else if (al < 40) dentro = '<div class="mdin una" style="line-height:' + al + 'px' + (al < 17 ? ';font-size:' + Math.max(6, Math.min(11.5, al - 2)) + 'px' : '') + '"><b>' + nom + '</b> <span' + (al < 15 ? ' style="font-size:inherit"' : '') + '>· ' + hs + '</span></div>';
+    else {
+      li = Math.floor((al - 40) / 15);
+      dentro = '<div class="mdin alto"><b>' + nom + '</b><span>' + hs + (det && li < 1 ? ' · ' + det : '') + '</span>' + (det && li > 0 ? '<span class="mdt" style="-webkit-line-clamp:' + li + '">' + det + '</span>' : '') + '</div>';
+    }
+    return '<div class="mdb' + (x.choca ? ' choca' : '') + (MD.sel === r.id && (!semana || MD.selF === f) ? ' sel' : '') + '" role="button" tabindex="0" data-mdb="' + r.id + '" data-mdf="' + f + '" title="' + esc(r.nombre + ' · ' + hs + (r.detalle ? '\n' + r.detalle : '')) + '" style="top:' + x.a / 60 * MD_PX + 'px;height:' + al + 'px;left:calc(' + x.col * an + '% + ' + (semana ? 2 : 0) + 'px);width:calc(' + an + '% - ' + (semana ? 4 : x.cols > 1 ? 3 : 0) + 'px);background:' + mdColor(r.tipo) + (r.tipo === 'sueno' ? ';color:#4B5263' : '') + '">' + dentro +
+      (semana ? '' : '<i class="mdq ini" data-q="ini"></i><i class="mdq mov" data-q="mov"></i><i class="mdq fin" data-q="fin"></i>') + '</div>';
+  }).join('');
+}
+function pintaMiDia() {
+  if (FAMILIA) { UI.vista = 'todo'; pinta(); return; }
+  if (!MD.dentro) mdEntra();
+  if (MD.arr) return;   // mientras se arrastra no se toca nada; al soltar se pinta
+  if (MD.hoy !== mdHoy()) { if (MD.f === MD.hoy) MD.f = mdHoy(); MD.hoy = mdHoy(); }   // si estabas en «hoy» y ha cambiado el día, sigue en hoy
+  if (MD.pend && !mdFila(MD.pend.id)) MD.pend = null;
+  if (MD.sel && !mdFila(MD.sel)) MD.sel = 0;
+  var F = MD.f, H = MD.hoy, sem = MD.modo === 'semana', lun = sumaDias(F, 1 - mdDow(F)), paso = sem ? 7 : 1, enHoy = sem ? H >= lun && H <= sumaDias(lun, 6) : F === H;
+  var tit = sem ? 'Semana del ' + calorFecha(lun) : (F === H ? 'Hoy, ' : F === sumaDias(H, 1) ? 'Mañana, ' : F === sumaDias(H, -1) ? 'Ayer, ' : '') + calorFecha(F);
+  var h = '<div class="calbar mdbar"><span class="ctit">🕐 ' + esc(tit) + '</span>' +
+    '<button class="mini' + (sem ? '' : ' on') + '" data-mdm="dia">Día</button><button class="mini' + (sem ? ' on' : '') + '" data-mdm="semana">Semana</button>' +
+    '<button class="mini" id="mdP" title="' + (sem ? 'Semana' : 'Día') + ' anterior">‹</button><button class="mini' + (enHoy ? ' on' : '') + '" id="mdH">Hoy</button><button class="mini" id="mdN" title="' + (sem ? 'Semana' : 'Día') + ' siguiente">›</button>' +
+    '<input type="date" class="in" id="mdD" value="' + F + '" title="Ir a una fecha">' +
+    (MD.filas ? '<button class="mini' + (MD.edit ? ' on' : '') + '" id="mdE">✏️ Editar</button>' : '') + (MD.undo.length ? '<button class="mini" id="mdU" title="Deshacer el último cambio">↩️ Deshacer</button>' : '') + '</div>';
+  var ops = mdSalidas(), dow = mdDow(F);
+  if (!sem && ops.length && MD.filas.some(function (r) { return r.salidas.length && r.dias.indexOf(dow) >= 0; }))
+    h += '<div class="mdsal"><span>Salgo a las</span>' + ops.map(function (s) { return '<button class="mini' + (s === mdSalida(F) ? ' on' : '') + '" data-mds="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+  if (MD.edit) h += '<div class="mdsal"><button class="mini" id="mdA">➕ Añadir bloque</button><span class="note" style="margin:0">o toca un bloque para cambiarlo.</span></div>';
+  if (MD.err) h += '<div class="fjver mal" id="mdErr">⚠️ <b>No he podido leer tu rutina.</b> ' + (navigator.onLine === false ? 'No hay conexión.' : esc(MD.err)) + (MD.filas ? ' Lo que ves puede no estar al día.' : '') + ' <button class="mini" id="mdR">🔄 Reintentar</button></div>';
+  var hayAlgo = MD.filas && MD.filas.length;
+  if (!MD.filas) { if (!MD.err) h += '<div class="note" id="mdEsp">Cargando tu rutina…</div>'; }
+  else if (!hayAlgo) h += '<div class="fjver par" id="mdNada">Aún no hay ningún bloque en tu rutina. Pulsa «✏️ Editar» y «➕ Añadir bloque» para poner el primero.</div>';
+  else if (!sem && !mdVe(F).length) h += '<div class="fjver par" id="mdNada">Este día no tiene ningún bloque.</div>';
+  var viejo = $('mdSem'), sc = viejo ? [viejo.scrollLeft, viejo.scrollTop] : null, i, f, alto = 24 * MD_PX;
+  if (hayAlgo && !sem) {
+    h += '<div class="dbgrid mdgrid' + (MD.dedo ? ' dedo' : '') + '" id="mdGrid" style="height:' + (alto + 1) + 'px">';
+    for (i = 0; i < 24; i++) h += '<div class="dbh" style="top:' + i * MD_PX + 'px">' + i + ':00</div><div class="dbh med" style="top:' + (i + .5) * MD_PX + 'px"></div>';
+    h += '<div class="dbarea">' + mdBloques(F, false) + '</div>' + (F === H ? '<div class="dbahora mdahora" style="top:' + mdAhora() / 60 * MD_PX + 'px"></div>' : '') + '</div>';
+  } else if (hayAlgo) {
+    var cab = '', cue = '';
+    for (i = 0; i < 7; i++) {
+      f = sumaDias(lun, i); var sa = MD.filas.some(function (r) { return r.salidas.length && r.dias.indexOf(i + 1) >= 0; }) ? mdSalida(f) : '';
+      cab += '<button data-mdi="' + f + '"' + (f === H ? ' class="hoy"' : '') + ' title="Ver este día">' + MD_DIAS[i + 1].slice(0, 3) + ' ' + (+f.slice(8)) + '<small>' + (sa ? 'salgo ' + esc(sa) : '&nbsp;') + '</small></button>';
+      cue += '<div class="mdcol">' + mdBloques(f, true) + (f === H ? '<div class="dbahora mdahora" style="top:' + mdAhora() / 60 * MD_PX + 'px"></div>' : '') + '</div>';
+    }
+    var hor = ''; for (i = 0; i < 24; i++) hor += '<i style="top:' + (i * MD_PX + 1) + 'px">' + i + ':00</i>';
+    h += '<div class="mdsem" id="mdSem"><div class="mdcab"><div class="mdcor"></div>' + cab + '</div><div class="mdcue" style="height:' + alto + 'px"><div class="mdhor">' + hor + '</div>' + cue + '</div></div>';
+  }
+  $('lista').innerHTML = h;
+  var L = $('lista'), S2 = $('mdSem');
+  if (S2) { S2.style.height = Math.max(300, window.innerHeight - S2.getBoundingClientRect().top - window.scrollY - 90) + 'px'; if (sc && !MD.baja) { S2.scrollLeft = sc[0]; S2.scrollTop = sc[1]; } }
+  var ir = function (x) { if (/^\d{4}-\d\d-\d\d$/.test(x)) { MD.f = x; MD.sel = 0; MD.pend = null; MD.baja = true; pintaMiDia(); } };
+  $('mdP').onclick = function () { ir(sumaDias(F, -paso)); }; $('mdN').onclick = function () { ir(sumaDias(F, paso)); }; $('mdH').onclick = function () { ir(mdHoy()); }; $('mdD').onchange = function () { ir(this.value); };
+  L.querySelectorAll('[data-mdm]').forEach(function (b) { b.onclick = function () { MD.modo = b.dataset.mdm; mdRecuerda(); ir(F); }; });
+  L.querySelectorAll('[data-mdi]').forEach(function (b) { b.onclick = function () { MD.modo = 'dia'; mdRecuerda(); ir(b.dataset.mdi); }; });
+  L.querySelectorAll('[data-mds]').forEach(function (b) { b.onclick = function () { MD.sal[F] = b.dataset.mds; MD.sel = 0; MD.pend = null; mdRecuerda(); pintaMiDia(); }; });
+  if ($('mdE')) $('mdE').onclick = function () { MD.edit = !MD.edit; MD.sel = 0; MD.pend = null; pintaMiDia(); };
+  if ($('mdA')) $('mdA').onclick = function () { mdForm(null); };
+  if ($('mdU')) $('mdU').onclick = mdDeshace;
+  if ($('mdR')) $('mdR').onclick = function () { mdLee(); pintaMiDia(); };
+  L.querySelectorAll('.mdb').forEach(function (el) {
+    var id = +el.dataset.mdb;
+    el.onclick = function () { if (Date.now() - MD.arrFin > 350 && !MD.pend) mdToca(id, el.dataset.mdf); };
+    el.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.onclick(); } };
+    if (!sem) el.addEventListener('pointerdown', function (e) { var d = e.pointerType !== 'mouse'; MD.dedo = d; $('mdGrid').classList.toggle('dedo', d); mdCoge(e, el, id); });
+  });
+  mdPie();
+  if (MD.baja && (hayAlgo || MD.filas)) { MD.baja = false; requestAnimationFrame(mdBaja); }
+}
+// al abrir: hoy, cerca de la hora actual; otro día, a las 6:00
+function mdBaja() {
+  var g = $('mdGrid'), s = $('mdSem'), hd = document.querySelector('header').offsetHeight, m = (s ? s.querySelector('.hoy') : MD.f === mdHoy()) ? mdAhora() : null, y = (m === null ? 6 : m / 60) * MD_PX;
+  if (g) window.scrollTo(0, Math.max(0, g.getBoundingClientRect().top + window.scrollY + y - hd - (m === null ? 8 : Math.min(240, (window.innerHeight - hd) / 3))));
+  if (s) {
+    s.scrollTop = Math.max(0, y - (m === null ? 8 : s.clientHeight / 3)); var c = s.querySelectorAll('.mdcol')[mdDow(MD.f) - 1]; s.scrollLeft = Math.max(0, c.offsetLeft - 48);
+    window.scrollTo(0, 0);
+  }
+}
+function mdToca(id, f) {
+  if (MD.edit) { mdForm(id); return; }
+  if (MD.sel === id && MD.selF === f) { MD.sel = 0; pintaMiDia(); return; }
+  MD.sel = id; MD.selF = f; pintaMiDia();
+  var el = document.querySelector('#mdGrid .mdb.sel'), p = $('mdPie'); if (!el || !p) return;   // que la ficha de abajo no tape el bloque
+  var r = el.getBoundingClientRect(), t = p.getBoundingClientRect().top - 36; if (r.bottom > t && r.height < 200) window.scrollBy(0, r.bottom - t);
+}
+// ---------- abajo: el detalle del bloque tocado, o la pregunta al moverlo ----------
+function mdPie() {
+  var p = $('mdPie'), r = MD.dentro && mdFila(MD.pend ? MD.pend.id : MD.sel);
+  document.body.classList.toggle('mdpie', !!r);   // los avisos, arriba: que no tapen sus botones
+  if (!r) { if (p) p.remove(); return; }
+  if (!p) { p = document.createElement('div'); p.id = 'mdPie'; document.body.appendChild(p); }
+  var cab = function (t, s) { return '<div class="tit"><i style="background:' + mdColor(r.tipo) + '"></i><span>' + esc(t) + '</span>' + (s || '') + '</div>'; }, h;
+  if (MD.pend) {
+    var a = mdHora(MD.pend.a), b = mdHora(MD.pend.b), d = mdDow(MD.f), pisa = function (dias) { return mdTxtPisa([Object.assign({}, r, { hora: a, hora_fin: b, dias: dias, salidas: r.salidas.length ? [mdSalida(MD.f)] : [] })]); }, px = pisa([d]) || pisa(r.dias);
+    h = cab(r.nombre + ': ' + a + '–' + b) + (r.salidas.length ? '<div class="note">Solo cambia cuando sales a las ' + esc(mdSalida(MD.f)) + '.</div>' : '') + (px ? '<div class="mdmal">⚠️ ' + esc(px) + '</div>' : '') +
+      '<div class="det">¿Para qué días?</div><div class="seg"><button id="mdTd">Todos los días que sale</button><button id="mdSo">Solo ' + mdPlural(d) + '</button><button id="mdNo">✕ Cancelar</button></div>';
+  } else h = cab(r.nombre, '<button class="mini" id="mdX" title="Cerrar">✕</button>') + '<div class="note">' + r.hora + '–' + r.hora_fin + ' · ' + dbHM(aMin(r.hora_fin) - aMin(r.hora)) + ' · ' + mdTxtDias(r.dias) + (r.salidas.length ? ' · si salgo a las ' + esc(r.salidas.join(' o ')) : '') + '</div>' +
+      (r.detalle ? '<div class="det">' + esc(r.detalle) + '</div>' : '') + '<div class="seg"><button id="mdEd">✏️ Editar</button></div>';
+  p.innerHTML = h;
+  if ($('mdX')) $('mdX').onclick = function () { MD.sel = 0; mdPinta(); };
+  if ($('mdEd')) $('mdEd').onclick = function () { mdForm(r.id); };
+  if ($('mdNo')) { $('mdNo').onclick = mdCancela; $('mdTd').onclick = function () { mdSuelta(false); }; $('mdSo').onclick = function () { mdSuelta(true); }; }
+}
+function mdCancela() { MD.pend = null; MD.sel = 0; mdPinta(); }
+document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !MD.dentro || $('md').classList.contains('on')) return; if (MD.arr) MD.arr.fin(false); else if (MD.pend || MD.sel) mdCancela(); });
+// ---------- mover y estirar: con ratón, directamente; con el dedo, solo con los tiradores del bloque tocado ----------
+function mdCoge(ev, el, id) {
+  var que = ev.target.dataset && ev.target.dataset.q || (ev.pointerType === 'mouse' ? 'mov' : '');
+  if (!que || ev.button || MD.arr || MD.pend || MD.guarda) return;
+  var r = mdFila(id), g = $('mdGrid'); if (!r) return;
+  var a0 = aMin(r.hora), b0 = aMin(r.hora_fin), a = a0, b = b0, y0 = ev.clientY, y = y0, viva = false, raf = 0, gl = null, pid = ev.pointerId;
+  var min = function (cy) { return (cy - g.getBoundingClientRect().top) / MD_PX * 60; }, m0 = min(y0), red = function (m) { return Math.round(m / 5) * 5; };
+  var pon = function () {
+    var d = min(y) - m0;
+    if (que === 'mov') { a = Math.abs(d) < 2.5 ? a0 : Math.max(0, Math.min(1440 - (b0 - a0), red(a0 + d))); b = a + b0 - a0; }
+    else if (que === 'ini') a = Math.abs(d) < 2.5 ? a0 : Math.max(0, Math.min(b0 - 5, red(a0 + d)));
+    else b = Math.abs(d) < 2.5 ? b0 : Math.min(1440, Math.max(a0 + 5, red(b0 + d)));
+    el.style.top = a / 60 * MD_PX + 'px'; el.style.height = (b - a) / 60 * MD_PX - 1 + 'px';
+    gl.textContent = mdHora(a) + '–' + mdHora(b) + ' · ' + dbHM(b - a); gl.className = 'mdgl' + (que === 'fin' || a < 25 ? ' abajo' : '');
+  };
+  // cerca del borde de la pantalla, la página acompaña
+  var acompana = function () {
+    var arr = document.querySelector('header').getBoundingClientRect().bottom + 30, aba = window.innerHeight - 110, v = y < arr ? y - arr : y > aba ? y - aba : 0;
+    if (v) { window.scrollBy(0, Math.max(-14, Math.min(14, v / 4))); pon(); }
+    raf = requestAnimationFrame(acompana);
+  };
+  var mueve = function (e) {
+    if (e.pointerId !== pid) return; y = e.clientY;
+    if (!viva) { if (Math.abs(y - y0) < 4) return; viva = true; gl = document.createElement('div'); el.appendChild(gl); el.classList.add('mueve'); raf = requestAnimationFrame(acompana); }
+    pon(); if (e.cancelable) e.preventDefault();
+  };
+  var suelta = function (e) { if (e.pointerId === pid) fin(e.type === 'pointerup'); };
+  var fin = function (vale) {
+    window.removeEventListener('pointermove', mueve); window.removeEventListener('pointerup', suelta); window.removeEventListener('pointercancel', suelta); cancelAnimationFrame(raf); MD.arr = null;
+    if (!viva) return;
+    MD.arrFin = Date.now();
+    if (!vale || (a === a0 && b === b0)) { mdPinta(); return; }
+    MD.pend = { id: id, a: a, b: b };
+    if (r.dias.length > 1) mdPinta(); else mdSuelta(false);
+  };
+  MD.arr = { fin: fin };
+  window.addEventListener('pointermove', mueve, { passive: false }); window.addEventListener('pointerup', suelta); window.addEventListener('pointercancel', suelta);
+}
+function mdSuelta(solo) { var p = MD.pend, r = p && mdFila(p.id); if (r) mdGuarda(mdReparte(r, { hora: mdHora(p.a), hora_fin: mdHora(p.b) }, solo), [], '🕐 ' + r.nombre + ': ' + mdHora(p.a) + '–' + mdHora(p.b)); }
+/* Qué hay que guardar: si el cambio no vale para todo lo que abarca el bloque, se separa.
+   «Solo los martes» deja a los martes con su propio bloque; y si depende de la hora de salida, solo cambia la que está marcada ese día. */
+function mdReparte(r, v, solo) {
+  var d = mdDow(MD.f), s = mdSalida(MD.f), dias = solo ? r.dias.filter(function (x) { return x !== d; }) : [], sal = r.salidas.length > 1 ? r.salidas.filter(function (x) { return x !== s; }) : [], out = [];
+  if (!dias.length && !sal.length) return [Object.assign({ id: r.id }, v)];
+  var igual = { hora: r.hora, hora_fin: r.hora_fin, nombre: r.nombre, detalle: r.detalle, tipo: r.tipo };
+  if (dias.length) { out.push({ id: r.id, dias: dias }); if (sal.length) out.push(Object.assign({}, igual, { dias: [d], salidas: sal })); }
+  else out.push({ id: r.id, salidas: sal });
+  out.push(Object.assign({}, igual, v, { dias: dias.length ? [d] : r.dias, salidas: r.salidas.length ? [s] : [] }));
+  return out;
+}
+// ---------- guardar (todo o nada) y deshacer ----------
+function mdGuarda(cambios, borrar, que, deshace) {
+  if (MD.guarda) return Promise.resolve('Espera un momento: aún se está guardando el cambio anterior');
+  var antes = MD.filas || [], inv = [], filas = antes.slice();
+  cambios.forEach(function (c) {
+    var r = c.id && mdFila(c.id), o = { id: c.id };
+    if (r) { Object.keys(c).forEach(function (k) { if (k !== 'id') o[k] = r[k]; }); inv.push(o); filas = filas.map(function (x) { return x === r ? Object.assign({}, r, c) : x; }); }
+    else if (!c.id) filas.push(mdNormal_(Object.assign({ id: --MD.tmp }, c)));
+  });
+  MD.filas = mdOrdena_(filas.filter(function (r) { return r.activo && borrar.indexOf(r.id) < 0; }));
+  MD.guarda = true; MD.lee++; MD.sel = 0; MD.pend = null; mdPinta();
+  return Promise.resolve().then(function () { return mdPlazo_(SBC.rpc('mt_rutina_cambiar', { p_guardar: cambios, p_borrar: borrar })); }).then(function (r) { if (r.error) throw r.error; return (r.data || []).map(mdNormal_); }).then(function (d) {
+    var ids = d.map(function (x) { return x.id; });
+    MD.guarda = false; MD.filas = mdOrdena_(MD.filas.filter(function (r) { return r.id > 0 && ids.indexOf(r.id) < 0; }).concat(d.filter(function (r) { return r.activo; })));
+    if (!deshace) MD.undo.push({ g: inv, b: ids.filter(function (x, i) { return !cambios[i].id; }) });
+    mdPinta();
+    var px = deshace ? '' : mdTxtPisa(d.filter(function (r) { return r.activo; }));
+    toast((px ? '⚠️ ' : '') + que + (px ? '. ' + px : ''), deshace ? '' : '↩️ Deshacer', mdDeshace);
+    return '';
+  }, function (e) {
+    var m = /fetch|network|abort|timed? ?out/i.test(String(e && (e.name + ' ' + e.message))) ? 'no hay conexión' : String(e && e.message || e);
+    MD.guarda = false; MD.filas = antes; mdPinta(); toast('⚠️ No se ha podido guardar (' + m + '). Lo dejo como estaba');
+    mdLee();   // por si acaso, se vuelve a mirar cómo está de verdad
+    return m;
+  });
+}
+function mdDeshace() {
+  if (MD.guarda) return;
+  var u = MD.undo.pop(); if (u) mdGuarda(u.g, u.b, '↩️ Deshecho: está como antes', true).then(function (mal) { if (mal) { MD.undo.push(u); mdPinta(); } });
+}
+// ---------- ✏️ Editar o añadir un bloque ----------
+function mdForm(id) {
+  var r = id ? mdFila(id) : null, ini = Math.min(1380, Math.ceil(mdAhora() / 30) * 30), o = r ? mdNormal_(r) : { hora: deMin(ini), hora_fin: mdHora(ini + 30), nombre: '', detalle: '', tipo: 'casa', dias: [mdDow(MD.f)], salidas: [] }, ops = mdSalidas();
+  if (id && !r) return;
+  var h = '<div class="mdform"><h2 style="margin:0">' + (r ? '✏️ Editar bloque' : '➕ Añadir bloque') + '</h2>' +
+    '<div class="fl"><label>Nombre</label><input class="in" id="mfN" maxlength="120" value="' + esc(o.nombre) + '"></div><div class="fl"><label>Detalle</label><textarea class="in" id="mfD">' + esc(o.detalle) + '</textarea></div>' +
+    '<div class="dos"><div class="fl"><label>Empieza</label><input class="in" type="time" id="mfA" value="' + o.hora + '"></div><div class="fl"><label>Acaba (00:00 = medianoche)</label><input class="in" type="time" id="mfB" value="' + (o.hora_fin === '24:00' ? '00:00' : o.hora_fin) + '"></div></div>' +
+    '<div class="fl"><label>Días</label><div class="seg" id="mfS">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) { return '<button type="button" data-d="' + d + '" title="' + MD_DIAS[d] + '">' + 'LMXJVSD'[d - 1] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="fl"><label>Tipo</label><div class="seg" id="mfT">' + MD_TIPOS.map(function (t) { return '<button type="button" data-t="' + t[0] + '"><i style="background:' + t[2] + '"></i>' + t[1] + '</button>'; }).join('') + '</div></div>' +
+    (ops.length ? '<div class="fl"><label>Sale</label><div class="seg" id="mfO"><button type="button" data-o="">Siempre</button>' + ops.map(function (s) { return '<button type="button" data-o="' + esc(s) + '">Si salgo a las ' + esc(s) + '</button>'; }).join('') + '</div></div>' : '') +
+    '<div id="mfE"></div><div class="seg" style="margin-top:16px"><button id="mfG" class="on">💾 Guardar</button><button id="mfX">Cancelar</button>' + (r ? '<button id="mfQ" style="margin-left:auto;color:#B91C1C">🗑 Quitar</button>' : '') + '</div></div>';
+  $('mdS').innerHTML = h; $('md').className = 'back on';
+  var marca = function () {
+    $('mfS').querySelectorAll('button').forEach(function (b) { b.className = o.dias.indexOf(+b.dataset.d) >= 0 ? 'on' : ''; });
+    $('mfT').querySelectorAll('button').forEach(function (b) { b.className = o.tipo === b.dataset.t ? 'on' : ''; });
+    if ($('mfO')) $('mfO').querySelectorAll('button').forEach(function (b) { b.className = (b.dataset.o ? o.salidas.indexOf(b.dataset.o) >= 0 : !o.salidas.length) ? 'on' : ''; });
+  }, cambia = function (l, x) { var i = l.indexOf(x); if (i >= 0) l.splice(i, 1); else l.push(x); l.sort(); }, cierra = function () { $('md').className = 'back'; };
+  $('mfS').onclick = function (e) { var b = e.target.closest('button'); if (b) { cambia(o.dias, +b.dataset.d); marca(); } };
+  $('mfT').onclick = function (e) { var b = e.target.closest('button'); if (b) { o.tipo = b.dataset.t; marca(); } };
+  if ($('mfO')) $('mfO').onclick = function (e) { var b = e.target.closest('button'); if (b) { if (b.dataset.o) cambia(o.salidas, b.dataset.o); else o.salidas = []; marca(); } };
+  marca(); $('mfX').onclick = cierra;
+  var mal = function (t) { if (!$('mfE')) return; $('mfE').innerHTML = '<div class="mdmal">⚠️ ' + esc(t) + '</div>'; $('mfG').disabled = false; };
+  var envia = function (c, que) { $('mfG').disabled = true; mdGuarda([c], [], que).then(function (e) { if (!$('mfG')) return; if (e) mal('No se ha guardado: ' + e); else cierra(); }); };
+  $('mfG').onclick = function () {
+    var v = { nombre: $('mfN').value.trim(), detalle: $('mfD').value.trim(), hora: $('mfA').value.slice(0, 5), hora_fin: $('mfB').value.slice(0, 5) === '00:00' ? '24:00' : $('mfB').value.slice(0, 5), tipo: o.tipo, dias: o.dias, salidas: o.salidas };
+    if (!v.nombre) return mal('Ponle un nombre'); if (!v.hora || !v.hora_fin) return mal('Faltan las horas'); if (aMin(v.hora_fin) <= aMin(v.hora)) return mal('Tiene que acabar después de empezar'); if (!v.dias.length) return mal('Marca al menos un día');
+    if (r) { var c = { id: r.id }; Object.keys(v).forEach(function (k) { if (JSON.stringify(v[k]) !== JSON.stringify(r[k])) c[k] = v[k]; }); if (Object.keys(c).length < 2) return cierra(); envia(c, '✏️ ' + v.nombre + ': cambiado'); }
+    else envia(v, '➕ ' + v.nombre + ': añadido');
+  };
+  if (r) $('mfQ').onclick = function () { envia({ id: r.id, activo: false }, '🗑 ' + r.nombre + ': quitado'); };
+  if (!r) setTimeout(function () { if ($('mfN')) $('mfN').focus(); }, 50);
 }
 // ===================== ⚖️ Entradas contra salidas: ¿me entra más de lo que saco? =====================
 // Dos curvas por semana: tareas creadas y tareas hechas (solo tareas principales). Si se separan, la lista engorda.
