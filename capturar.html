@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#4F46E5">
+<title>Guardar en Mis Tareas</title>
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png">
+<!-- 📥 Guardar rápido desde fuera. La fuente es mis-tareas/nivel2/capturar.html: la copia de la web la pone build.js (no editarla a mano).
+     Se abre desde Compartir (móvil) y desde la extensión de Chrome (PC). Recibe titulo, texto, url y a (bandeja | revisar).
+     · NUNCA guarda sola: siempre hay que pulsar un botón.
+     · Lo que llega de fuera se pinta como texto (textContent / value), nunca como HTML.
+     · No carga las tareas: solo las listas de la carpeta de «Pendiente de revisar», para el desplegable. -->
+<style>
+:root{--bg:#F6F7FB;--card:#FFF;--tx:#1E2230;--tx2:#6B7385;--bd:#E4E7EE;--ac:#4F46E5;--acs:#EEF0FF}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px 16px 28px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:18px;margin:0}form{display:flex;flex-direction:column;gap:12px;margin:0}
+label{display:block;font-size:13px;color:var(--tx2);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:11px 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--ac);outline-offset:-1px}
+textarea{min-height:76px;resize:vertical}
+#enl{font-size:14px;color:var(--ac);word-break:break-all;max-height:62px;overflow:auto;margin-top:-4px}
+.gr{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;font:inherit;font-weight:600;text-align:left;color:var(--tx);background:var(--card);border:1.5px solid var(--bd);border-radius:14px;padding:13px 16px;cursor:pointer}
+.gr small{font-weight:400;color:var(--tx2)}.gr.def{background:var(--ac);border-color:var(--ac);color:#fff}.gr.def small{color:#E0E3FF}
+.gr:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.en{display:flex;align-items:center;gap:8px;margin:-4px 0 0 4px;font-size:14px;color:var(--tx2)}.en select{width:auto;max-width:75%;padding:6px 8px;font-size:14px;border-radius:9px}
+.sec{font:inherit;font-size:14px;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 14px;cursor:pointer}
+#av{border-radius:12px;padding:11px 14px;background:var(--acs)}#av.mal{background:#FFF6DD;color:#7A5200}#av .sec{margin-top:8px;display:block}
+#fin{text-align:center;padding:34px 8px;display:flex;flex-direction:column;align-items:center;gap:14px}#fin b{font-size:18px}
+a{color:var(--ac)}
+.pe{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px;word-break:break-word}.pe div{display:flex;gap:8px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>✅ Guardar en Mis Tareas</h1>
+  <div id="av" role="status" hidden></div>
+  <form id="fo" autocomplete="off">
+    <div><label for="ti">Título</label><input id="ti" maxlength="500" enterkeyhint="done"></div>
+    <div id="enl" hidden></div>
+    <div><label for="no">Notas (si quieres)</label><textarea id="no"></textarea></div>
+    <button type="button" class="gr" id="bBan">📥 Bandeja de entrada<small>Algo que tengo que hacer</small></button>
+    <button type="button" class="gr" id="bRev">🔖 Pendiente de revisar<small>Algo que me interesa ver luego</small></button>
+    <div class="en"><label for="li" style="margin:0">en la lista</label><select id="li"></select></div>
+  </form>
+  <div id="fin" hidden></div>
+  <section id="pen" hidden></section>
+</main>
+<script>
+var SB_URL = 'https://dpfmkwdoyoqyiiuvbubk.supabase.co', SB_KEY = 'sb_publishable_PXryF7wUWI9ppgXf6J8GCA_9AecWnkW', SUPA_SRI = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';   // los pone build.js (los mismos que la app)
+var BANDEJA = 'n08bdde4d822f', CARPETA = 'nmx7ev9mymi', CLASIFICAR = 'nmxk2vex4qm';   // los mismos que mt_capturar: Supabase no deja guardar en otro sitio
+
+// ---------- lo que llega de fuera → título, enlace y notas ----------
+function limpio(s) { return String(s || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\uFEFF]/g, '').replace(/\r\n?/g, '\n').trim(); }
+function enlaceOk(u) { try { var x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } }
+/* el primer enlace de un texto, sin el punto o el paréntesis que lleve pegado al final */
+function primerEnlace(t) {
+  var m = /https?:\/\/[^\s<>"«»]+/i.exec(t || ''); if (!m) return null;
+  var c = m[0].replace(/[.,;:!?…'\]}]+$/, ''); if (c.indexOf('(') < 0) c = c.replace(/[).,;:!?…'\]}]+$/, '');
+  var u = enlaceOk(c); return u ? { crudo: c, u: u } : null;
+}
+function plano(s) { return s.toLowerCase().replace(/\s+/g, ' ').trim(); }
+function propone(p) {
+  var titulo = limpio(p.titulo).replace(/\s+/g, ' '), texto = limpio(p.texto), enlace = enlaceOk(limpio(p.url)), e, notas = '';
+  if (!enlace && (e = primerEnlace(texto))) { enlace = e.u; texto = texto.replace(e.crudo, ' '); }   // Android: muchas apps mandan el enlace dentro del texto
+  else if (enlace) texto = texto.split(/(\s+)/).filter(function (x) { return enlaceOk(x) !== enlace; }).join('');
+  if ((e = primerEnlace(titulo)) && (!enlace || e.u === enlace)) { enlace = e.u; titulo = titulo.replace(e.crudo, ' ').replace(/\s+/g, ' ').trim(); }
+  texto = texto.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!titulo && texto) {
+    titulo = texto.split('\n')[0].replace(/[\s:–—-]+$/, '');
+    if (titulo.length > 120) titulo = titulo.slice(0, 120).replace(/\s+\S*$/, '') + '…';
+    if (plano(texto).replace(/[\s:–—-]+$/, '') !== plano(titulo)) notas = texto;
+  } else if (texto && plano(titulo).indexOf(plano(texto)) < 0) notas = texto;
+  if (titulo.length > 500) { notas = titulo + (notas ? '\n\n' + notas : ''); titulo = titulo.slice(0, 499) + '…'; }
+  if (!titulo && enlace) titulo = 'Enlace de ' + new URL(enlace).hostname.replace(/^www\./, '');
+  return { titulo: titulo, enlace: enlace, notas: notas, a: p.a === 'bandeja' || p.a === 'revisar' ? p.a : '', cerrar: p.cerrar ? 1 : 0 };
+}
+/* la extensión manda los datos detrás de «#» (así ni siquiera salen del navegador); el móvil, detrás de «?» */
+function leeDireccion() {
+  var p = {}, hay = false;
+  [location.search, location.hash].forEach(function (s) {
+    new URLSearchParams(s.slice(1)).forEach(function (v, k) { if (/^(titulo|texto|url|a|cerrar)$/.test(k) && v) { p[k] = v; hay = true; } });
+  });
+  return hay ? p : null;
+}
+
+// ---------- lo que aún no se ha guardado (mt_captura): una lista, para no perder nada si se juntan varias ----------
+function pendientes() { try { var x = JSON.parse(localStorage.getItem('mt_captura') || '[]'); return Array.isArray(x) ? x.filter(function (i) { return i && i.id && typeof i.titulo === 'string'; }) : []; } catch (e) { return []; } }
+function ponPendientes(L) { try { if (L.length) localStorage.setItem('mt_captura', JSON.stringify(L)); else localStorage.removeItem('mt_captura'); return true; } catch (e) { return false; } }
+function apunta(it) { return ponPendientes(pendientes().filter(function (x) { return x.id !== it.id; }).concat([it])); }
+function quita(id) { ponPendientes(pendientes().filter(function (x) { return x.id !== id; })); }
+
+// ---------- pantalla ----------
+function $(i) { return document.getElementById(i); }
+function nuevoId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+var F = null, OCUPADA = false, SBC = null;   // F: lo que hay en el formulario
+function carga(d) {
+  F = { id: d.id || nuevoId(), enlace: enlaceOk(d.enlace), a: d.a, cerrar: d.cerrar, enviado: d.enviado || 0 };
+  $('ti').value = d.titulo || ''; $('no').value = d.notas || '';
+  $('enl').textContent = F.enlace ? '🔗 ' + F.enlace : ''; $('enl').hidden = !F.enlace;
+  $('bBan').classList.toggle('def', F.a === 'bandeja'); $('bRev').classList.toggle('def', F.a === 'revisar');
+  if (d.lista && d.lista !== BANDEJA) eligeLista(d.lista);
+  recuerda();
+  if (!d.titulo) $('ti').focus(); else if (F.a && window.matchMedia && matchMedia('(pointer:fine)').matches) $(F.a === 'bandeja' ? 'bBan' : 'bRev').focus();
+}
+function actual() { return { id: F.id, titulo: limpio($('ti').value).replace(/\s+/g, ' '), enlace: F.enlace, notas: limpio($('no').value), a: F.a, cerrar: F.cerrar, enviado: F.enviado }; }
+function recuerda() { try { history.replaceState({ captura: actual() }, '', location.pathname); } catch (e) {} }   // si se recarga la página, lo escrito sigue ahí
+function avisa(t, mal, boton, f) {
+  var a = $('av'); a.textContent = t || ''; a.className = mal ? 'mal' : ''; a.hidden = !t;
+  if (boton) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sec'; b.textContent = boton; b.onclick = f; a.appendChild(b); }
+}
+function ocupa(si) { OCUPADA = si; document.querySelectorAll('button,input,textarea,select').forEach(function (x) { x.disabled = si; }); }
+function enlaceApp() { var a = document.createElement('a'); a.href = './'; a.textContent = 'Abrir Mis Tareas'; return a; }
+function termina(titulo, detalle) {
+  $('fo').hidden = true; avisa(''); var f = $('fin'), b = document.createElement('b'); f.textContent = ''; b.textContent = titulo; f.appendChild(b);
+  if (detalle) { var d = document.createElement('div'); d.textContent = detalle; f.appendChild(d); }
+  f.appendChild(enlaceApp()); f.hidden = false;
+}
+function pintaPendientes() {
+  var L = pendientes().filter(function (x) { return !F || x.id !== F.id; }), s = $('pen'); s.textContent = ''; s.hidden = !L.length; if (!L.length) return;
+  var h = document.createElement('label'); h.textContent = '⏳ Sin guardar todavía (' + L.length + ')'; s.appendChild(h);
+  L.forEach(function (it) {
+    var c = document.createElement('div'), z = document.createElement('div'), si = document.createElement('button'), no = document.createElement('button');
+    c.className = 'pe'; c.textContent = (it.lista ? (it.lista === BANDEJA ? '📥 ' : '🔖 ') : '') + it.titulo;
+    si.type = no.type = 'button'; si.className = no.className = 'sec'; no.textContent = '🗑 Descartar';
+    si.textContent = it.lista ? '🔄 Reintentar' : '✏️ Abrir';
+    si.onclick = function () { if (it.lista) manda(it); else { $('fin').hidden = true; $('fo').hidden = false; carga(it); pintaPendientes(); } };
+    no.onclick = function () { if (confirm('¿Descartar «' + it.titulo + '»? No se podrá recuperar.')) { quita(it.id); pintaPendientes(); } };
+    z.appendChild(si); z.appendChild(no); c.appendChild(z); s.appendChild(c);
+  });
+}
+function eligeLista(id) {
+  var s = $('li');
+  if (![].some.call(s.options, function (o) { return o.value === id; })) s.add(new Option('la que habías elegido', id));
+  s.value = id;
+}
+
+// ---------- Supabase ----------
+var LIB = new Promise(function (ok, mal) {
+  var s = document.createElement('script'); s.src = 'supabase.js'; s.integrity = SUPA_SRI; s.onload = ok; s.onerror = function () { mal(new Error('No hay conexión')); }; document.head.appendChild(s);
+});
+LIB.catch(function () {});
+function conLimite(p, ms) { return Promise.race([p, new Promise(function (x, mal) { setTimeout(function () { mal(new Error('Está tardando demasiado')); }, ms); })]); }
+/* la sesión de la app en este dispositivo (igual que en arranque.js) */
+function sesionLocal() {
+  try { var s = JSON.parse(localStorage.getItem('sb-' + SB_URL.replace(/^https:\/\/([^.]+).*$/, '$1') + '-auth-token') || 'null'); return s && s.user && s.refresh_token ? s : null; } catch (e) { return null; }
+}
+function sesion() {   // la sesión en vigor; null si hay que entrar; error si no hay conexión
+  return conLimite(LIB.then(function () {
+    if (!SBC) SBC = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' } });
+    return SBC.auth.getSession();
+  }).then(function (r) {
+    if (r.data && r.data.session) return r.data.session;
+    if (r.error && sesionLocal()) throw new Error('No hay conexión');
+    return null;
+  }), 20000);
+}
+function noEsMiCuenta() { termina('🔒 Esto solo funciona con la cuenta de Juan Diego', 'No se ha guardado nada.'); $('pen').hidden = true; }
+/* a la app, a entrar con Google; al entrar, arranque.js vuelve aquí (mt_captura_volver) */
+function aEntrar(it) {
+  if (it && (it.titulo || it.enlace || it.notas)) apunta(it);
+  try { localStorage.setItem('mt_captura_volver', (it && it.id) || '1'); } catch (e) {}
+  location.replace('./');
+}
+/* Si el envío anterior se cortó a medias pudo llegar a guardarse: se mira antes de repetir, para no duplicar */
+function yaEsta(it) {
+  if (!it.enviado) return Promise.resolve(null);
+  var desde = new Date(it.enviado - 10 * 60000).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).replace(' ', 'T');
+  return SBC.from('tareas').select('id,enlace').eq('origen', 'compartido').eq('titulo', it.titulo).eq('lista', it.lista).gte('creada', desde).then(function (r) {
+    if (r.error) throw r.error;
+    return r.data.some(function (t) { return (t.enlace || '') === (it.enlace || ''); });
+  });
+}
+function envia(it) {
+  if (navigator.onLine === false) return Promise.reject(new Error('No hay conexión'));
+  return sesion().then(function (s) {
+    if (!s) return 'entrar';
+    return conLimite(yaEsta(it), 20000).then(function (ya) {
+      if (ya) return it.lista === BANDEJA ? 'Bandeja de entrada' : 'Pendiente de revisar';
+      it.enviado = it.enviado || Date.now(); apunta(it);
+      return conLimite(SBC.rpc('mt_capturar', { p_titulo: it.titulo, p_enlace: it.enlace || null, p_notas: it.notas || null, p_lista: it.lista }), 20000).then(function (r) {
+        if (r.error && /^Sin acceso/.test(r.error.message || '')) return 'otro';   // de la familia: lo decide Supabase (mt_soy_yo)
+        if (r.error) { if (r.error.code) { it.enviado = 0; apunta(it); } throw r.error; }   // con código: Supabase ha dicho que no, seguro que no se ha guardado
+        return (r.data && r.data[0] && r.data[0].lista) || 'Mis Tareas';
+      });
+    });
+  }).then(function (q) { return q === 'entrar' || q === 'otro' ? { que: q } : { que: 'ok', lista: q }; });
+}
+function manda(it) {
+  if (OCUPADA) return;
+  var delFormulario = F && it.id === F.id;
+  ocupa(true); var aqui = apunta(it); avisa('Guardando…');   // primero se apunta aquí: si se corta, no se pierde
+  envia(it).then(function (r) {
+    ocupa(false);
+    if (r.que === 'entrar') { aEntrar(it); return; }
+    if (r.que === 'otro') { quita(it.id); noEsMiCuenta(); return; }
+    quita(it.id);
+    if (!delFormulario) { avisa('✅ Guardado en ' + r.lista); pintaPendientes(); return; }
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    var cerrar = F.cerrar; F = null; termina('✅ Guardado en ' + r.lista); pintaPendientes();
+    if (cerrar && !pendientes().length) setTimeout(function () { window.close(); }, 1000);
+  }).catch(function (e) {
+    ocupa(false); if (delFormulario) { F.enviado = it.enviado; recuerda(); }
+    var red = !(e && e.code);
+    avisa((red ? '📴 No he podido guardarlo: parece que no hay conexión.' : '⚠️ No se ha guardado: ' + (e.message || e)) + (aqui ? ' Lo tienes apuntado en este dispositivo.' : ' No cierres esta página.'), true, '🔄 Reintentar',
+      function () { if (delFormulario) guarda(it.lista); else manda(it); });
+    pintaPendientes();
+  });
+}
+function guarda(lista) {
+  if (OCUPADA || !F) return;
+  var it = actual(); it.lista = lista; it.a = lista === BANDEJA ? 'bandeja' : 'revisar'; it.cuando = Date.now();
+  if (!it.titulo) { avisa('Falta el título', true); $('ti').focus(); return; }
+  manda(it);
+}
+function traeListas() {
+  SBC.from('listas').select('id,nombre').eq('padre', CARPETA).eq('tipo', 'lista').then(function (r) {
+    if (r.error || !r.data || !r.data.length) return;
+    var s = $('li'), v = s.value; s.textContent = '';
+    r.data.sort(function (a, b) { return (b.id === CLASIFICAR) - (a.id === CLASIFICAR) || a.nombre.localeCompare(b.nombre, 'es'); }).forEach(function (l) { s.add(new Option(l.nombre, l.id)); });
+    eligeLista(v);
+  });
+}
+
+// ---------- arranque ----------
+function empieza() {
+  if (window.top !== window.self) { document.body.textContent = ''; return; }   // nada de meter esta página dentro de otra web
+  $('li').add(new Option('pdte clasificar', CLASIFICAR));
+  $('bBan').onclick = function () { guarda(BANDEJA); };
+  $('bRev').onclick = function () { guarda($('li').value); };
+  $('fo').onsubmit = function (e) { e.preventDefault(); if (F && F.a) guarda(F.a === 'bandeja' ? BANDEJA : $('li').value); };   // Enter en el título: el botón marcado
+  $('ti').oninput = $('no').oninput = recuerda;
+  var p = leeDireccion(), st = history.state && history.state.captura, volver = '', d;
+  try { volver = sessionStorage.getItem('mt_captura_volver') || ''; sessionStorage.removeItem('mt_captura_volver'); } catch (e) {}
+  if (p) d = propone(p);
+  else d = pendientes().filter(function (x) { return x.id === volver; })[0] || st || propone({});
+  var s = sesionLocal();
+  carga(d);
+  if (s) pintaPendientes();
+  if (navigator.onLine === false) return;
+  sesion().then(function (x) {
+    if (OCUPADA || !F) return;
+    if (!x) { aEntrar(actual()); return; }
+    if (!s) pintaPendientes();
+    traeListas();
+    return SBC.rpc('mt_soy_yo').then(function (r) {   // la familia tiene sesión en la app, pero esto no es para ella
+      if (r.error || r.data !== false || OCUPADA || !F) return;
+      try { history.replaceState(null, '', location.pathname); } catch (e) {} noEsMiCuenta();
+    });
+  }).catch(function () {});   // sin conexión: se puede escribir igual y, al guardar, queda apuntado aquí
+}
+empieza();
+</script>
+</body>
+</html>

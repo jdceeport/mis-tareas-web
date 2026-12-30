@@ -11647,6 +11647,16 @@ function ofrecerPin() {
   setTimeout(function () { if (confirm('🔒 ¿Quieres proteger Mis Tareas con un PIN en este ordenador?\n\nSe pedirá al abrir la app y tras ' + PIN_MIN + ' minutos sin usarla. En el móvil no se pide.\n(Luego lo puedes cambiar en Opciones › Cuenta.)')) gestionaPin(); }, 1200);
 }
 var ARRANCADA = false;
+/* 📥 capturar.html (guardar rápido desde fuera) manda aquí a entrar con Google cuando no hay sesión: al entrar, se vuelve a ella.
+   Solo una vez (la marca se quita): tener algo sin guardar no impide abrir la app. No pide el PIN porque no enseña ninguna tarea. */
+function vuelveACapturar_() {
+  try {
+    var v = localStorage.getItem('mt_captura_volver'); if (!v) return false;
+    localStorage.removeItem('mt_captura_volver'); sessionStorage.setItem('mt_captura_volver', v);
+  } catch (e) { return false; }
+  location.replace('capturar.html');
+  return true;
+}
 /* No se han podido traer los datos (sin red, Supabase caído…): se dice y se puede reintentar */
 function pantallaErrorCarga(e) {
   var el = $('entrada'); el.style.display = '';
@@ -11667,6 +11677,7 @@ function arrancar() {
   }, function (e) { if (local) entra(local); else pantallaErrorCarga(e); });
   function entra(s) {
     if (hecho) return; hecho = true;
+    if (vuelveACapturar_()) return;
     var em = String(s.user && s.user.email || '').toLowerCase();
     if (em !== EMAIL_OK) {
       SBC.rpc('mt_familia').then(function (x) {
