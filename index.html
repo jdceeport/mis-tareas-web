@@ -661,6 +661,8 @@ body.selon .quick{display:none}
 .nod .nac button:hover{background:#E6E8EF}
 .nod .nac button.sure{width:auto;padding:0 6px;background:var(--late);color:#fff}
 .nod.nesp{font-weight:600;margin-top:4px}
+.nod.narea{font-weight:700;font-size:15px;margin-top:8px;min-height:34px;border-left:3px solid var(--ac)}
+.nod.narea:not(.on):not(:hover){background:var(--bg)}
 .nod.fijo .nic{font-size:14px}
 /* «Todas las tareas» se queda pegada arriba del árbol al desplazarse */
 .arbfija{position:sticky;top:-4px;z-index:3;background:var(--card);margin:-4px -6px 0;padding:4px 6px 3px;border-bottom:1px solid var(--bd)}
@@ -858,8 +860,9 @@ div.vis-tooltip{font:13px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif!im
 .mmn:hover{filter:brightness(.97);box-shadow:0 2px 8px rgba(30,34,48,.12)}
 .mm-raiz{font-size:17px;font-weight:700;padding:10px 18px;border-radius:16px;background:#1E2230;color:#fff;box-shadow:0 6px 18px rgba(30,34,48,.22);cursor:default;max-width:320px}
 .mm-raiz .mmc{background:rgba(255,255,255,.18);color:#fff}
+.mm-area{font-size:16px;font-weight:700;color:#fff;padding:9px 16px;border-radius:15px;box-shadow:0 4px 14px rgba(30,34,48,.2)}
 .mm-espacio,.mm-sin{font-size:15px;font-weight:700;color:#fff;padding:7px 13px;border-radius:13px;box-shadow:0 3px 10px rgba(30,34,48,.15)}
-.mm-espacio .mmc,.mm-sin .mmc{background:rgba(255,255,255,.25);color:#fff}
+.mm-area .mmc,.mm-espacio .mmc,.mm-sin .mmc{background:rgba(255,255,255,.25);color:#fff}
 .mm-carpeta{font-weight:700;font-size:14px;border-width:2px;padding:5px 11px}
 .mm-lista{font-weight:600;background:#F8F9FC}
 .mm-tarea{font-size:12.5px;padding:2px 8px;border-radius:7px;max-width:260px;background:transparent}
@@ -1051,8 +1054,8 @@ var CalendarApp = {}, MailApp = {}, HtmlService = {};
  *   portada:   id del adjunto (imagen) o URL que se ve como miniatura de la ficha · elegido: ✓ la opción elegida de una comparativa
  *   num:       número corto para nombrarla: T-482 (tarea) · las subtareas, su número dentro de la madre: T-482.1, T-482.2…
  *
- * Hoja Listas — el árbol de la izquierda, como en ClickUp: Espacio › Carpeta › Lista
- *   id | nombre | tipo (espacio/carpeta/lista) | padre (id) | orden | color | clickup_id
+ * Hoja Listas — el árbol de la izquierda: Área › Espacio › Carpeta › Lista (el área es opcional: un espacio puede ir suelto arriba)
+ *   id | nombre | tipo (area/espacio/carpeta/lista) | padre (id) | orden | color | clickup_id
  *
  * Hoja NotasLargas — notas de más de 45.000 caracteres (Sheets admite 50.000 por celda), repartidas en trozos;
  *   en la celda de notas queda «§NL§» + el principio del texto.
@@ -1497,6 +1500,7 @@ function guardarTarea_(t) {
   else if (!n.tablero) n.tablero = tableroInicial_();
   if (t.lista !== undefined) n.lista = String(t.lista || '').trim();
   if (typeof CONF !== 'undefined' && CONF.familia && !prev && !n.padre && !n.lista) n.lista = famListaDef_();   // 👨‍👩‍👧 la familia solo puede escribir en lo compartido
+  if (n.lista !== String(base.lista || '')) sinTareasEnArea_(n.lista);
   if (t.tipo !== undefined) {
     const tv = String(t.tipo || ''), mf = n.padre ? filas.find(f => String(f.id) === String(n.padre)) : null;
     // 📇 una ficha puede ir suelta o como opción dentro de otra ficha (comparativa)
@@ -1670,6 +1674,7 @@ function cambiarVarias(ids, cambios) {
   cambios = cambios || {};
   const lock = tomaLock_(30000);
   try {
+    if (cambios.lista !== undefined) sinTareasEnArea_(cambios.lista);   // antes de empezar: o se mueven todas o ninguna
     let n = 0;
     const porIdF = {}; leer_('Tareas').forEach(x => porIdF[String(x.id)] = x);
     ids.forEach(id => {
@@ -2015,10 +2020,25 @@ function borrarEvento_(eventoId) {
   try { const ev = CalendarApp.getDefaultCalendar().getEventById(eventoId); if (ev) ev.deleteEvent(); } catch (e) { console.error('Calendar: ' + e); }
 }
 
-/* ---------------- Árbol de listas (Espacio › Carpeta › Lista) ---------------- */
+/* ---------------- Árbol de listas (Área › Espacio › Carpeta › Lista) ---------------- */
+/* 🧭 Qué puede ir dentro de qué. «padre» es la fila de destino (null = arriba del todo). Devuelve '' si vale o el motivo si no:
+ *   área: solo arriba · espacio: arriba o dentro de un área · carpeta: dentro de un espacio · lista: dentro de un espacio o de una carpeta */
+function noCabe_(tipo, padre) {
+  const p = padre ? String(padre.tipo) : '';
+  if (tipo === 'area') return padre ? 'Las áreas van siempre arriba del todo' : '';
+  if (tipo === 'espacio') return !padre || p === 'area' ? '' : 'Un espacio va arriba del todo o dentro de un área';
+  if (tipo === 'carpeta') return p === 'espacio' ? '' : 'Una carpeta solo puede ir dentro de un espacio';
+  return p === 'espacio' || p === 'carpeta' ? '' : 'Una lista va dentro de un espacio o de una carpeta';
+}
+/* 🧭 en un área no se guardan tareas: para que no queden colgadas donde no se ven como de ninguna lista */
+function sinTareasEnArea_(id) {
+  id = String(id || '').trim(); if (!id) return;
+  const f = leer_('Listas').find(x => String(x.id) === id);
+  if (f && String(f.tipo) === 'area') throw new Error('En un área no se guardan tareas: elige una lista de dentro');
+}
 function listas_() {
   const r = leer_('Listas').map(l => ({
-    id: normTexto_(l.id).trim(), nombre: normTexto_(l.nombre).trim(), tipo: ['espacio', 'carpeta', 'lista'].indexOf(String(l.tipo)) >= 0 ? String(l.tipo) : 'lista',
+    id: normTexto_(l.id).trim(), nombre: normTexto_(l.nombre).trim(), tipo: ['area', 'espacio', 'carpeta', 'lista'].indexOf(String(l.tipo)) >= 0 ? String(l.tipo) : 'lista',
     padre: normTexto_(l.padre).trim(), orden: Number(l.orden) || 0, color: normTexto_(l.color), clickup_id: normTexto_(l.clickup_id)
   })).filter(l => l.id && l.nombre).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
   // 👨‍👩‍👧 la familia solo recibe lo compartido: lo que cuelga de algo que no ve se pinta arriba del todo (solo en pantalla)
@@ -2029,8 +2049,8 @@ function listas_() {
 function famListaDef_() {
   const ls = listas_();
   const abierta = (typeof UI !== 'undefined' && UI && UI.nodo) ? ls.find(l => l.id === UI.nodo) : null;
-  if (abierta) return abierta.id;
-  const l = ls.find(x => x.tipo === 'lista') || ls[0];
+  if (abierta && abierta.tipo !== 'area') return abierta.id;
+  const l = ls.find(x => x.tipo === 'lista') || ls.find(x => x.tipo !== 'area');
   if (!l) throw new Error('Juan Diego aún no ha compartido ninguna lista contigo');
   return l.id;
 }
@@ -2047,9 +2067,12 @@ function guardarNodo(o) {
       const cab = cabDe_(sh);
       sh.getRange(f._fila, cab.indexOf('nombre') + 1).setValue(nombre);
     } else {
-      const tipo = ['espacio', 'carpeta', 'lista'].indexOf(o.tipo) >= 0 ? o.tipo : 'lista';
-      const padre = tipo === 'espacio' ? '' : String(o.padre || '');
-      if (tipo !== 'espacio' && !filas.some(x => String(x.id) === padre)) throw new Error('Elige dónde crearla');
+      const tipo = ['area', 'espacio', 'carpeta', 'lista'].indexOf(o.tipo) >= 0 ? o.tipo : 'lista';
+      const padre = tipo === 'area' ? '' : String(o.padre || '');
+      const p = padre ? filas.find(x => String(x.id) === padre) : null;
+      if (padre ? !p : tipo !== 'area' && tipo !== 'espacio') throw new Error('Elige dónde crearla');
+      const motivo = noCabe_(tipo, p);
+      if (motivo) throw new Error(motivo);
       const hermanos = filas.filter(x => String(x.padre || '') === padre);
       const cab = cabDe_(sh);
       const fila = { id: 'n' + nuevoId_().slice(1), nombre: nombre, tipo: tipo, padre: padre, orden: hermanos.length + 1, color: '', clickup_id: '' };
@@ -2058,11 +2081,14 @@ function guardarNodo(o) {
     return datosLibre_();
   } finally { if (lock.hasLock()) lock.releaseLock(); }
 }
-/* Borrar un espacio/carpeta/lista con todo lo que cuelga; sus tareas no se borran, se quedan «Sin lista» */
+/* Borrar un espacio/carpeta/lista con todo lo que cuelga; sus tareas no se borran, se quedan «Sin lista».
+ * Un área solo se borra vacía, para que no se pierda media app con dos toques */
 function borrarNodo(id) {
   const lock = tomaLock_(20000);
   try {
     const sh = hoja_('Listas'), filas = leer_('Listas');
+    const raiz = filas.find(f => String(f.id) === String(id));
+    if (raiz && String(raiz.tipo) === 'area' && filas.some(f => String(f.padre || '') === String(id))) throw new Error('Saca antes sus espacios: un área solo se puede borrar vacía');
     const fuera = {}; fuera[String(id)] = true;
     let mas = true;
     while (mas) { mas = false; filas.forEach(f => { if (fuera[String(f.padre)] && !fuera[String(f.id)]) { fuera[String(f.id)] = true; mas = true; } }); }
@@ -2081,6 +2107,7 @@ function duplicarNodo(id) {
     const sh = hoja_('Listas'), filas = leer_('Listas');
     const raiz = filas.find(f => String(f.id) === String(id));
     if (!raiz) throw new Error('No encuentro esa rama');
+    if (String(raiz.tipo) === 'area') throw new Error('Un área no se puede duplicar');
     const cab = cabDe_(sh);
     const ramas = [raiz], vistas = {}; vistas[String(raiz.id)] = 1;
     for (let i = 0; i < ramas.length; i++) {
@@ -2133,7 +2160,7 @@ function duplicarNodo(id) {
   } finally { if (lock.hasLock()) lock.releaseLock(); }
 }
 /* Mover y ordenar: pone el nodo dentro de «padre» ('' = arriba del todo) en la posición «indice» (0 = el primero).
- * Reglas: espacios solo arriba; carpetas dentro de un espacio; listas dentro de un espacio o de una carpeta */
+ * Reglas: las de noCabe_ (áreas arriba; espacios arriba o en un área; carpetas en un espacio; listas en un espacio o carpeta) */
 function moverNodo(id, padre, indice) {
   const lock = tomaLock_(20000);
   try {
@@ -2145,8 +2172,8 @@ function moverNodo(id, padre, indice) {
     if (!n) throw new Error('No encuentro esa rama');
     const p = padre ? filas.find(f => String(f.id) === padre) : null;
     if (padre && !p) throw new Error('No encuentro el destino');
-    const ok = n.tipo === 'espacio' ? !p : n.tipo === 'carpeta' ? (p && p.tipo === 'espacio') : (p && p.tipo !== 'lista');
-    if (!ok) throw new Error(n.tipo === 'espacio' ? 'Los espacios van siempre arriba del todo' : n.tipo === 'carpeta' ? 'Una carpeta solo puede ir dentro de un espacio' : 'Una lista va dentro de un espacio o de una carpeta');
+    const motivo = noCabe_(String(n.tipo), p);
+    if (motivo) throw new Error(motivo);
     const hermanos = filas.filter(f => String(f.padre || '') === padre && String(f.id) !== String(id))
       .sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0));
     const i = Math.max(0, Math.min(hermanos.length, parseInt(indice, 10) || 0));
@@ -5278,7 +5305,7 @@ function enlazaFF() {
 // «Ya no están» es la lista hermana: sus fichas se suman al elegir Ya no están, Por revisar, Con cosas pendientes o Todos.
 function euListasDe(lid) {
   var n = nodoDe(lid); if (!n) return null;
-  var pa = nodoDe(n.padre); if (!pa || norm(pa.nombre).indexOf('europea') < 0) return null;
+  var pa = nodoDe(n.padre); if (!pa || pa.tipo === 'area' || norm(pa.nombre).indexOf('europea') < 0) return null;
   var her = hijosNodo(pa.id), per = /personal$/.test(norm(n.nombre)) ? n : her.find(function (x) { return /personal$/.test(norm(x.nombre)); });
   var fu = her.find(function (x) { return /yanoestan/.test(norm(x.nombre)); });
   if (!per || (n !== per && n !== fu)) return null;
@@ -6077,8 +6104,10 @@ function colocaPopArriba(el) {
 $('bSel').onclick = function () { if (UI.modoSel) saleSel(); else entraSel(); };
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && UI.modoSel && !$('pop').classList.contains('on')) saleSel(); });
 
-// ===================== Árbol de listas (Espacio › Carpeta › Lista) =====================
-var ICO_NODO = { espacio: '🗂️', carpeta: '📁', lista: '📄' };
+// ===================== Árbol de listas (Área › Espacio › Carpeta › Lista) =====================
+// 🧭 el área es opcional: un espacio puede ir dentro de un área o suelto arriba. En un área no se guardan tareas
+var ICO_NODO = { area: '🧭', espacio: '🗂️', carpeta: '📁', lista: '📄' };
+function hayAreas_() { return (S.listas || []).some(function (n) { return n.tipo === 'area'; }); }
 /* ⚡ índice de listas (por id y por madre). Vale para una vuelta del navegador; se rehace si cambia la lista o se mueve una rama */
 var LX_ = null;
 function lx_() {
@@ -6143,7 +6172,7 @@ function setNodos() {
   (UI.nodos.length ? UI.nodos : [UI.nodo]).forEach(function (id) { var b = bajoNodo(id); Object.keys(b).forEach(function (k) { set[k] = 1; }); });
   return set;
 }
-// ☐ Varios (o Ctrl/⌘/Mayús + clic): añade o quita un espacio, carpeta o lista de la selección
+// ☐ Varios (o Ctrl/⌘/Mayús + clic): añade o quita un área, espacio, carpeta o lista de la selección
 function alternaNodo(id) {
   var a = UI.nodos.slice();
   if (!a.length && UI.nodo && UI.nodo !== '__sin') a = [UI.nodo];
@@ -6197,12 +6226,12 @@ function pintaArbol() { IX_ = null; LX_ = null;   // ⚡ el índice se rehace al
     var tn = UI.arbTar ? S.tareas.filter(function (t) { return !t.padre && !esNota(t) && !esFicha(t) && !esPlantilla(t) && t.lista === n.id; }).sort(function (a, b) { return (a.estado === 'hecha') - (b.estado === 'hecha') || (a.orden || 0) - (b.orden || 0); }) : [], tnH = tn.filter(function (t) { return t.estado === 'hecha'; }).length;
     var h = '';
     if (F && F.modo === 'renombrar' && F.id === n.id) h += formNodo(nivel, n.nombre);
-    else h += '<div class="nod' + (n.tipo === 'espacio' ? ' nesp' : '') + (UI.nodo === n.id || UI.nodos.indexOf(n.id) >= 0 ? ' on' : '') + (UI.arbEdit && UI.arbAct === n.id ? ' nact' : '') + '" data-nd="' + n.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="padding-left:' + (6 + nivel * 14) + 'px">' +
+    else h += '<div class="nod' + (n.tipo === 'area' ? ' narea' : n.tipo === 'espacio' ? ' nesp' : '') + (UI.nodo === n.id || UI.nodos.indexOf(n.id) >= 0 ? ' on' : '') + (UI.arbEdit && UI.arbAct === n.id ? ' nact' : '') + '" data-nd="' + n.id + '"' + (DND_OK ? ' draggable="true"' : '') + ' style="padding-left:' + (6 + nivel * 14) + 'px">' +
       '<span class="car" data-nca="' + n.id + '">' + (hs.length || tn.length ? (ab ? '▾' : '▸') : '') + '</span>' + (UI.arbMulti && !UI.arbEdit ? '<span class="nck">' + (UI.nodos.indexOf(n.id) >= 0 ? '☑' : '☐') + '</span>' : '') + '<span class="nic">' + ICO_NODO[n.tipo] + '</span><span class="nnm">' + esc(n.nombre) + (FAM_IDS[n.id] ? ' <span title="Compartida con la familia">👨‍👩‍👧</span>' : '') + '</span>' +
       (tn.length && !hs.length ? '<span class="ncn avn" title="' + tnH + ' de ' + tn.length + ' tareas hechas">' + tnH + '/' + tn.length + (c['n:' + n.id] ? ' · <span class="ncnn">📝' + c['n:' + n.id] + '</span>' : '') + '</span>' : '<span class="ncn" title="' + titCnt(c, n.id) + '">' + txtCnt(c, n.id) + '</span>') +
-      '<span class="nac">' + (n.tipo !== 'lista' ? '<button data-nadd="' + n.id + '" data-l="Añadir" title="' + (n.tipo === 'espacio' ? 'Añadir una carpeta o una lista' : 'Añadir una lista') + '">＋</button>' : '') +
-      '<button data-nup="' + n.id + '" data-l="Subir" title="Subir">↑</button><button data-ndn="' + n.id + '" data-l="Bajar" title="Bajar">↓</button>' + (n.tipo !== 'espacio' ? '<button data-nmv="' + n.id + '" data-l="Mover" title="Mover a otro sitio">⇄</button>' : '') +
-      '<button data-ndup="' + n.id + '" data-l="Duplicar" title="Duplicar con todo lo que tiene dentro"' + (arbSure('dup', n.id) ? ' class="sure">¿Duplicar?' : '>⧉') + '</button><button data-nren="' + n.id + '" data-l="Renombrar" title="Renombrar">✎</button><button data-ndel="' + n.id + '" data-l="Borrar" title="Borrar"' + (arbSure('del', n.id) ? ' class="sure">¿Borrar?' : '>🗑') + '</button></span></div>';
+      '<span class="nac">' + (n.tipo !== 'lista' ? '<button data-nadd="' + n.id + '" data-l="Añadir" title="' + (n.tipo === 'area' ? 'Añadir un espacio' : n.tipo === 'espacio' ? 'Añadir una carpeta o una lista' : 'Añadir una lista') + '">＋</button>' : '') +
+      '<button data-nup="' + n.id + '" data-l="Subir" title="Subir">↑</button><button data-ndn="' + n.id + '" data-l="Bajar" title="Bajar">↓</button>' + (sePuedeMover_(n) ? '<button data-nmv="' + n.id + '" data-l="Mover" title="Mover a otro sitio">⇄</button>' : '') +
+      (n.tipo === 'area' ? '' : '<button data-ndup="' + n.id + '" data-l="Duplicar" title="Duplicar con todo lo que tiene dentro"' + (arbSure('dup', n.id) ? ' class="sure">¿Duplicar?' : '>⧉') + '</button>') + '<button data-nren="' + n.id + '" data-l="Renombrar" title="Renombrar">✎</button><button data-ndel="' + n.id + '" data-l="Borrar" title="Borrar"' + (arbSure('del', n.id) ? ' class="sure">¿Borrar?' : '>🗑') + '</button></span></div>';
     if (F && F.modo === 'nuevo' && F.padre === n.id) h += formNodo(nivel + 1, '', F.tipo);
     if (ab && tn.length) h += tn.map(function (t) {
       var ic = t.estado === 'hecha' ? '✅' : t.estado === 'en_curso' ? '🔵' : t.estado === 'en_espera' ? '⏸️' : '⭕';
@@ -6220,9 +6249,9 @@ function pintaArbol() { IX_ = null; LX_ = null;   // ⚡ el índice se rehace al
     '<div class="nod fijo' + (UI.nodo === '__sin' && !UI.nodos.length ? ' on' : '') + '" data-nd="__sin"><span class="car"></span><span class="nic">📭</span><span class="nnm">Sin lista</span><span class="ncn" title="' + titCnt(c, '__sin') + '">' + txtCnt(c, '__sin') + '</span></div>' +
     '<div class="nodsep"></div>' +
     hijosVista('').map(function (n) { return fila(n, 0); }).join('') +
-    (F && F.modo === 'nuevo' && !F.padre ? formNodo(0, '', 'espacio') : '') +
+    (F && F.modo === 'nuevo' && !F.padre ? formNodo(0, '', F.tipo) : '') +
     '</div>' +
-    (UI.arbEdit ? '<div class="arbpie"><button class="mini" id="arbNE">＋ Espacio</button><button class="mini" id="arbAZfix" title="Pone tu orden alfabético en todos los niveles; después puedes recolocar a mano">🔤 Ordenar A-Z</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
+    (UI.arbEdit ? '<div class="arbpie">' + (FAMILIA ? '' : '<button class="mini" id="arbNA" title="Un área agrupa varios espacios">＋ Área</button>') + '<button class="mini" id="arbNE">＋ Espacio</button><button class="mini" id="arbAZfix" title="Pone tu orden alfabético en todos los niveles; después puedes recolocar a mano">🔤 Ordenar A-Z</button><span class="note" style="margin:0;flex:1">' + (DND_OK ? 'Arrastra las ramas para ordenarlas o meterlas en otro sitio. ' : '') + 'Clic derecho en una rama (o tócala) para ver sus opciones: ↑ ↓ ordena · ⇄ mueve · ＋ añade dentro · ⧉ duplica con sus tareas · ✎ renombra · 🗑 borra (las tareas pasan a «Sin lista»)</span></div>' : '');
   var fEl = document.activeElement, foco = fEl && (fEl.id === 'nfI' || fEl.id === 'arbQ') ? [fEl.id, fEl.selectionStart, fEl.selectionEnd] : null;
   // al repintar, el árbol se queda donde estaba (antes volvía a saltar al pulsar una rama)
   var cu0 = arb.querySelector('.arbcuerpo'), scr = cu0 ? cu0.scrollTop : 0, scrA = arb.scrollTop;
@@ -6257,8 +6286,8 @@ function pideSure(k, id) {
 }
 function formNodo(nivel, valor, tipo) {
   if (UI.arbForm && UI.arbForm.valor != null) valor = UI.arbForm.valor;   // lo que ya habías escrito no se pierde si el árbol se repinta
-  var ph = tipo === 'espacio' ? 'Nombre del espacio…' : tipo === 'carpeta' ? 'Nombre de la carpeta…' : 'Nombre de la lista…';
-  var tsel = UI.arbForm.modo === 'nuevo' && tipo !== 'espacio' && UI.arbForm.puedeCarpeta
+  var ph = tipo === 'area' ? 'Nombre del área…' : tipo === 'espacio' ? 'Nombre del espacio…' : tipo === 'carpeta' ? 'Nombre de la carpeta…' : 'Nombre de la lista…';
+  var tsel = UI.arbForm.modo === 'nuevo' && UI.arbForm.puedeCarpeta
     ? '<div class="nodtipo" style="padding-left:' + (6 + nivel * 14) + 'px"><button data-nft="lista" class="' + (tipo === 'lista' ? 'on' : '') + '">📄 Lista</button><button data-nft="carpeta" class="' + (tipo === 'carpeta' ? 'on' : '') + '">📁 Carpeta</button></div>' : '';
   return tsel + '<div class="nodin" style="padding-left:' + (6 + nivel * 14) + 'px"><input id="nfI" placeholder="' + ph + '" value="' + esc(valor || '') + '" autocomplete="off"><button class="mini pri" id="nfOk">OK</button></div>';
 }
@@ -6266,7 +6295,7 @@ function enlazaArbol() {
   var arb = $('arb');
   $('arbX').onclick = function () { if (!UI.arbMovil) UI.arbOculto = true; UI.arbMovil = false; guardaUI(); pintaArbol(); };
   if ($('arbAZfix')) $('arbAZfix').onclick = function () {
-    if (!confirm('🔤 ¿Ordenar todo el árbol de la A a la Z?\n\nTu orden actual se sustituye en todos los niveles (espacios, carpetas y listas). Después puedes recolocar a mano lo que quieras.')) return;
+    if (!confirm('🔤 ¿Ordenar todo el árbol de la A a la Z?\n\nTu orden actual se sustituye en todos los niveles (áreas, espacios, carpetas y listas). Después puedes recolocar a mano lo que quieras.')) return;
     run('ordenarNodosAZ').then(setData);
   };
   if ($('arbAZ')) $('arbAZ').onclick = function () { UI.arbAZ = !UI.arbAZ ? 'az' : UI.arbAZ === 'za' ? false : 'za'; guardaUI(); pintaArbol(); };   // Mi orden → A-Z → Z-A → Mi orden
@@ -6277,6 +6306,7 @@ function enlazaArbol() {
   $('arbDes').onclick = function () { UI.arbAb = {}; (S.listas || []).forEach(function (n) { UI.arbAb[n.id] = 1; }); guardaUI(); pintaArbol(); };
   $('arbPle').onclick = function () { UI.arbAb = {}; guardaUI(); pintaArbol(); };
   $('arbQ').oninput = function () { var p = this.selectionStart; UI.arbQ = this.value; pintaArbol(); var i = $('arbQ'); i.focus(); i.setSelectionRange(p, p); };
+  if ($('arbNA')) $('arbNA').onclick = function () { UI.arbForm = { modo: 'nuevo', padre: '', tipo: 'area' }; pintaArbol(); $('nfI').focus(); };
   if ($('arbNE')) $('arbNE').onclick = function () { UI.arbForm = { modo: 'nuevo', padre: '', tipo: 'espacio' }; pintaArbol(); $('nfI').focus(); };
   arb.querySelectorAll('[data-nd]').forEach(function (el) {
     el.oncontextmenu = function (e) {
@@ -6289,7 +6319,7 @@ function enlazaArbol() {
       var b = e.target.closest('button');
       if (/^tmp/.test(el.dataset.nd || '')) { e.stopPropagation(); toast('⏳ Un momento: «' + ((nodoDe(el.dataset.nd) || {}).nombre || '') + '» aún se está guardando'); return; }
       if (b && !b.dataset.ndup && !b.dataset.ndel && UI.arbSure) UI.arbSure = null;
-      if (b && b.dataset.nadd) { var p = nodoDe(b.dataset.nadd); UI.arbAb[p.id] = 1; UI.arbForm = { modo: 'nuevo', padre: p.id, tipo: 'lista', puedeCarpeta: p.tipo === 'espacio' }; pintaArbol(); $('nfI').focus(); return; }
+      if (b && b.dataset.nadd) { var p = nodoDe(b.dataset.nadd); UI.arbAb[p.id] = 1; UI.arbForm = { modo: 'nuevo', padre: p.id, tipo: p.tipo === 'area' ? 'espacio' : 'lista', puedeCarpeta: p.tipo === 'espacio' }; pintaArbol(); $('nfI').focus(); return; }
       if (b && (b.dataset.nup || b.dataset.ndn)) {
         var mid = b.dataset.nup || b.dataset.ndn, mn = nodoDe(mid), hs = hijosNodo(nodoDe(mn.padre) ? mn.padre : ''), pos = hs.indexOf(mn);
         var npos = pos + (b.dataset.nup ? -1 : 1); if (npos < 0 || npos >= hs.length) return;
@@ -6308,6 +6338,7 @@ function enlazaArbol() {
       }
       if (b && b.dataset.nren) { UI.arbForm = { modo: 'renombrar', id: b.dataset.nren }; pintaArbol(); var i = $('nfI'); i.focus(); i.select(); return; }
       if (b && b.dataset.ndel) {
+        if (areaConEspacios_(b.dataset.ndel)) { e.stopPropagation(); UI.arbSure = null; toast('🧭 Saca antes sus espacios: un área solo se puede borrar vacía'); return; }
         if (!arbSure('del', b.dataset.ndel)) { e.stopPropagation(); pideSure('del', b.dataset.ndel); return; }
         UI.arbSure = null;
         var id = b.dataset.ndel, fuera = bajoNodo(id), dnom = (nodoDe(id) || {}).nombre || '';
@@ -6347,12 +6378,17 @@ function enlazaArbol() {
   }
 }
 // ---- mover y ordenar ramas ----
+// área: solo arriba · espacio: arriba o en un área · carpeta: en un espacio · lista: en un espacio o carpeta (igual que noCabe_ en Code.gs)
 function puedeIr(n, padreId) {
   var p = nodoDe(padreId);
-  if (n.tipo === 'espacio') return !p;
+  if (n.tipo === 'area') return !p;
+  if (n.tipo === 'espacio') return !p || p.tipo === 'area';
   if (n.tipo === 'carpeta') return !!p && p.tipo === 'espacio';
-  return !!p && p.tipo !== 'lista';
+  return !!p && (p.tipo === 'espacio' || p.tipo === 'carpeta');
 }
+// ⇄ un espacio solo tiene otro sitio al que ir si hay áreas; un área, nunca
+function sePuedeMover_(n) { return n.tipo === 'espacio' ? hayAreas_() : n.tipo !== 'area'; }
+function areaConEspacios_(id) { var n = nodoDe(id); return !!n && n.tipo === 'area' && hijosNodo(id).length > 0; }
 function mueveNodo(id, padre, idx) {
   var n = nodoDe(id); if (!n || !puedeIr(n, padre)) { toast('No se puede poner ahí'); return; }
   var hs = hijosNodo(padre).filter(function (x) { return x.id !== id; });
@@ -6373,14 +6409,14 @@ function menuNodo(id, x, y) {
   var hs = hijosNodo(nodoDe(n.padre) ? n.padre : ''), pos = hs.indexOf(n);
   var dibuja = function () {
     var ops = [];
-    if (n.tipo !== 'lista') ops.push(['nadd', '＋', n.tipo === 'espacio' ? 'Añadir carpeta o lista' : 'Añadir lista']);
+    if (n.tipo !== 'lista') ops.push(['nadd', '＋', n.tipo === 'area' ? 'Añadir espacio' : n.tipo === 'espacio' ? 'Añadir carpeta o lista' : 'Añadir lista']);
     if (pos > 0) ops.push(['nup', '↑', 'Subir']);
     if (pos < hs.length - 1) ops.push(['ndn', '↓', 'Bajar']);
-    if (n.tipo !== 'espacio') ops.push(['nmv', '⇄', 'Mover a…']);
-    ops.push(['ndup', '⧉', sure === 'ndup' ? '¿Duplicar con sus tareas? Pulsa otra vez' : 'Duplicar']);
+    if (sePuedeMover_(n)) ops.push(['nmv', '⇄', 'Mover a…']);
+    if (n.tipo !== 'area') ops.push(['ndup', '⧉', sure === 'ndup' ? '¿Duplicar con sus tareas? Pulsa otra vez' : 'Duplicar']);
     ops.push(['nren', '✎', 'Renombrar']);
-    if (!FAMILIA) ops.push(['nfam', '👨‍👩‍👧', FAM_IDS[id] ? 'Dejar de compartir con la familia' : 'Compartir con la familia']);
-    ops.push(['ndel', '🗑', sure === 'ndel' ? '¿Borrar? Pulsa otra vez (las tareas pasan a «Sin lista»)' : 'Borrar']);
+    if (!FAMILIA && n.tipo !== 'area') ops.push(['nfam', '👨‍👩‍👧', FAM_IDS[id] ? 'Dejar de compartir con la familia' : 'Compartir con la familia']);
+    ops.push(['ndel', '🗑', sure === 'ndel' ? '¿Borrar? Pulsa otra vez' + (n.tipo === 'area' ? '' : ' (las tareas pasan a «Sin lista»)') : 'Borrar']);
     pop.innerHTML = '<div class="pform"><div class="pt">' + ICO_NODO[n.tipo] + ' ' + esc(n.nombre) + '</div>' +
       ops.map(function (o) { return '<button class="etop" data-mn="' + o[0] + '"' + (o[0] === 'ndel' ? ' style="color:var(--late)' + (sure === 'ndel' ? ';font-weight:700' : '') + '"' : sure === o[0] ? ' style="font-weight:700"' : '') + '><span>' + o[1] + '&nbsp; ' + o[2] + '</span></button>'; }).join('') + '</div>';
     colocaPop(punto);
@@ -6390,6 +6426,7 @@ function menuNodo(id, x, y) {
         var k = b.dataset.mn;
         if (k === 'nmv') { popMoverNodo(punto, id); return; }
         if (k === 'nfam') { cierraPop(); alternaFamilia(id); return; }
+        if (k === 'ndel' && areaConEspacios_(id)) { pulsa(k); return; }   // avisa de que antes hay que sacar sus espacios
         if (k === 'ndup' || k === 'ndel') {
           if (sure !== k) { sure = k; dibuja(); return; }
           UI.arbSure = { k: k === 'ndup' ? 'dup' : 'del', id: id, hasta: Date.now() + 4000 };
@@ -6401,13 +6438,14 @@ function menuNodo(id, x, y) {
   dibuja();
 }
 function popMoverNodo(el, id) {
-  var n = nodoDe(id), pop = $('pop');
+  var n = nodoDe(id), pop = $('pop'), padre = nodoDe(n.padre) ? n.padre : '';
+  var arriba = n.tipo === 'espacio' ? '<button class="etop" data-mvd=""' + (!padre ? ' style="opacity:.5"' : '') + '><span>⬆️ Arriba del todo<small>Suelto, sin área</small></span><b>' + (!padre ? 'aquí' : '') + '</b></button>' : '';
   var dest = S.listas.filter(function (p) { return p.id !== id && puedeIr(n, p.id); });
-  pop.innerHTML = '<div class="pform lpop"><div class="pt">⇄ Mover «' + esc(n.nombre) + '» a…</div><div class="pel" style="max-height:320px;overflow-y:auto">' +
+  pop.innerHTML = '<div class="pform lpop"><div class="pt">⇄ Mover «' + esc(n.nombre) + '» a…</div><div class="pel" style="max-height:320px;overflow-y:auto">' + arriba +
     dest.map(function (p) { return '<button class="etop" data-mvd="' + p.id + '"' + (p.id === n.padre ? ' style="opacity:.5"' : '') + '><span>' + ICO_NODO[p.tipo] + ' ' + esc(p.nombre) + (nodoDe(p.padre) ? '<small>' + esc(rutaNodo(p.padre)) + '</small>' : '') + '</span><b>' + (p.id === n.padre ? 'aquí' : '') + '</b></button>'; }).join('') +
     '</div></div>';
   colocaPop(el, true);
-  pop.querySelectorAll('[data-mvd]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); cierraPop(); var d = b.dataset.mvd; if (d === n.padre) return; mueveNodo(id, d, 999); toast(ICO_NODO[n.tipo] + ' ' + n.nombre + ' → ' + nodoDe(d).nombre); }; });
+  pop.querySelectorAll('[data-mvd]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); cierraPop(); var d = b.dataset.mvd; if (d === padre) return; mueveNodo(id, d, 999); toast(ICO_NODO[n.tipo] + ' ' + n.nombre + ' → ' + (d ? nodoDe(d).nombre : 'arriba del todo')); }; });
 }
 // arrastrar con ratón: ramas del árbol (siempre, sin entrar en ✏️ Editar) y tareas de la lista hacia una lista del árbol
 var DND_OK = !!(window.matchMedia && matchMedia('(pointer:fine)').matches), DD = null, DD_FIN = 0;
@@ -6419,7 +6457,7 @@ function destinoDD(el, ev) {
   if (DD.tipo === 'tarea') {
     if (DD.sub) return null;                                  // una subtarea no va a una lista: va con su madre
     if (tid === '__sin') return { lista: '', cls: 'dd-dentro' };
-    var tl = nodoDe(tid); return tl ? { lista: tid, cls: 'dd-dentro' } : null;
+    var tl = nodoDe(tid); return tl && tl.tipo !== 'area' ? { lista: tid, cls: 'dd-dentro' } : null;
   }
   var n = nodoDe(DD.id), t = nodoDe(tid); if (!n || !t || t.id === n.id) return null;
   var r = el.getBoundingClientRect(), y = (ev.clientY - r.top) / r.height;
@@ -6563,7 +6601,7 @@ function popLista(el, ids) {
   var lista = function () {
     var f = norm(filtro);
     var h = '<button class="etop" data-pl=""><span>📭 Sin lista</span></button>';
-    var ls = S.listas.map(function (n) { return { n: n, r: rutaNodo(n.padre), k: rutaNodo(n.id) }; })
+    var ls = S.listas.filter(function (n) { return n.tipo !== 'area'; }).map(function (n) { return { n: n, r: rutaNodo(n.padre), k: rutaNodo(n.id) }; })
       .filter(function (x) { return !f || norm(x.k).indexOf(f) >= 0; })
       .sort(function (a, b) { return a.k.localeCompare(b.k); });
     h += ls.slice(0, 120).map(function (x) { return '<button class="etop" data-pl="' + x.n.id + '"><span>' + ICO_NODO[x.n.tipo] + ' ' + esc(x.n.nombre) + (x.r ? '<small>' + esc(x.r) + '</small>' : '') + '</span></button>'; }).join('');
@@ -7186,16 +7224,18 @@ function caretXY(ta, pos) {
 }
 
 // ===================== 🧭 Mapa mental: el árbol dibujado con ramas que salen del centro =====================
-// En medio «Mis Tareas» (o la rama elegida en el árbol); a los lados los espacios, y de ellos carpetas, listas y tareas.
+// En medio «Mis Tareas» (o la rama elegida en el árbol); a los lados las áreas y los espacios sueltos, y de ellos espacios, carpetas, listas y tareas.
 // Pulsar una rama la despliega o la pliega; doble clic la abre en la lista; pulsar una tarea abre su ficha.
-var MM = { z: 1, x: 0, y: 0, ab: {}, todas: {}, nivel: 2, tareas: true, hechas: false, vacias: false, ajusta: true, raiz: '', q: '', qi: 0, marca: '' };
-(function () { try { var o = JSON.parse(localStorage.getItem('tareasMM') || '{}'); if (o.nivel >= 1 && o.nivel <= 4) MM.nivel = o.nivel; if (o.ab && typeof o.ab === 'object') MM.ab = o.ab; MM.tareas = o.tareas !== false; MM.hechas = !!o.hechas; MM.vacias = !!o.vacias; } catch (e) { } })();
-function guardaMM() { try { localStorage.setItem('tareasMM', JSON.stringify({ nivel: MM.nivel, ab: MM.ab, tareas: MM.tareas, hechas: MM.hechas, vacias: MM.vacias })); } catch (e) { } }
+var MM = { z: 1, x: 0, y: 0, ab: {}, todas: {}, nivel: 3, tareas: true, hechas: false, vacias: false, ajusta: true, raiz: '', q: '', qi: 0, marca: '' };
+(function () { try { var o = JSON.parse(localStorage.getItem('tareasMM') || '{}'); if (o.v !== 2 && o.nivel >= 1 && o.nivel <= 4) o.nivel++;   /* guardado antes de que hubiera áreas: 1 era «Espacios» */ if (o.nivel >= 1 && o.nivel <= 5) MM.nivel = o.nivel; if (o.ab && typeof o.ab === 'object') MM.ab = o.ab; MM.tareas = o.tareas !== false; MM.hechas = !!o.hechas; MM.vacias = !!o.vacias; } catch (e) { } })();
+function guardaMM() { try { localStorage.setItem('tareasMM', JSON.stringify({ v: 2, nivel: MM.nivel, ab: MM.ab, tareas: MM.tareas, hechas: MM.hechas, vacias: MM.vacias })); } catch (e) { } }
 var MM_COL = ['#4F46E5', '#E5484D', '#16A34A', '#F59E0B', '#0EA5E9', '#DB2777', '#7C3AED', '#0D9488', '#EA580C', '#65A30D', '#2563EB', '#C026D3'];
+var AREA_COL = '#1E293B';   // 🧭 las áreas, en un tono neutro: el color es de cada espacio
 var MM_MAX = 12;   // tareas que se ven por lista antes del «+N más»
-var MM_NIV = [{ v: 1, n: '🗂️ Espacios' }, { v: 2, n: '📁 Carpetas' }, { v: 3, n: '📄 Listas' }, { v: 4, n: '✔️ Tareas' }];
+var MM_NIV = [{ v: 1, n: '🧭 Áreas' }, { v: 2, n: '🗂️ Espacios' }, { v: 3, n: '📁 Carpetas' }, { v: 4, n: '📄 Listas' }, { v: 5, n: '✔️ Tareas' }];
+function mmNivel() { return hayAreas_() ? MM.nivel : Math.max(2, MM.nivel); }   // sin áreas, el primer nivel son los espacios
 // qué tipo se abre solo con cada nivel: con «Carpetas» se ven las carpetas (se abren los espacios), etc.
-function mmNivelAbre(tipo) { return { raiz: 1, espacio: 2, carpeta: 3, lista: 4, sin: 4 }[tipo] <= MM.nivel; }
+function mmNivelAbre(tipo) { return { raiz: 1, area: 2, espacio: 3, carpeta: 4, lista: 5, sin: 5 }[tipo] <= mmNivel(); }
 function mmAbierto(n) { if (!n.hijos.length) return false; if (n.tipo === 'raiz') return true; var v = MM.ab[n.id]; return v === undefined ? mmNivelAbre(n.tipo) : !!v; }
 function mmDatos() {
   var pasa = function (t) {
@@ -7215,9 +7255,10 @@ function mmDatos() {
     if (ver.length < l.length) r.push({ id: 'm' + padreId, tipo: 'mas', mas: padreId, nombre: '+ ' + (l.length - ver.length) + ' más…', hijos: [], n: 0, col: col });
     return r;
   };
+  var iCol = 0, sigCol = function (ln) { return ln.tipo === 'area' ? AREA_COL : MM_COL[iCol++ % MM_COL.length]; };   // 🎨 un color por espacio, esté suelto o dentro de un área
   var hazNodo = function (ln, col, prof) {
-    var c = ln.tipo === 'espacio' ? (ln.color || col) : col;
-    var hijos = hijosVista(ln.id).map(function (h) { return hazNodo(h, c, prof + 1); }).filter(Boolean);
+    var c = ln.tipo === 'espacio' || ln.tipo === 'area' ? (ln.color || col) : col;
+    var hijos = hijosVista(ln.id).map(function (h) { return hazNodo(h, ln.tipo === 'area' ? sigCol(h) : c, prof + 1); }).filter(Boolean);
     var tl = porLista[ln.id] || [];
     var n = hijos.reduce(function (s, h) { return s + h.n; }, 0) + tl.length;
     if (!n && !MM.vacias && prof > 0) return null;                    // espacios, carpetas y listas sin nada: fuera (botón «Vacías»)
@@ -7227,11 +7268,11 @@ function mmDatos() {
   var raiz, sin = UI.nodo === '__sin' && !UI.nodos.length;
   var elegidos = sin ? [] : UI.nodos.length ? UI.nodos.filter(nodoDe) : UI.nodo ? [UI.nodo].filter(nodoDe) : [];
   if (elegidos.length === 1) {
-    raiz = hazNodo(nodoDe(elegidos[0]), nodoDe(elegidos[0]).color || MM_COL[0], 0);
+    raiz = hazNodo(nodoDe(elegidos[0]), nodoDe(elegidos[0]).color || (nodoDe(elegidos[0]).tipo === 'area' ? AREA_COL : MM_COL[0]), 0);
     raiz.tipoReal = raiz.tipo; raiz.tipo = 'raiz';
   } else {
     var tops = elegidos.length ? elegidos.map(nodoDe) : sin ? [] : hijosVista('');
-    var hijos = tops.map(function (ln, i) { return hazNodo(ln, MM_COL[i % MM_COL.length], 1); }).filter(Boolean);
+    var hijos = tops.map(function (ln) { return hazNodo(ln, sigCol(ln), 1); }).filter(Boolean);
     if (!elegidos.length && sinL.length) {
       var col = '#94A3B8';
       hijos.push({ id: '__sin', tipo: 'sin', nombre: '📭 Sin lista', hijos: hazTareas('__sin', sinL, col), n: sinL.length, col: col });
@@ -7248,7 +7289,7 @@ function mmIco(n) {
 }
 function mmHtml(n) {
   var ab = mmAbierto(n), cls = 'mmn mm-' + n.tipo + (n.hijos.length ? ' rama' : '') + (MM.marca && MM.marca === n.id ? ' marca' : '');
-  var sty = n.tipo === 'espacio' || n.tipo === 'sin' ? 'background:' + n.col + ';border-color:' + n.col
+  var sty = n.tipo === 'area' || n.tipo === 'espacio' || n.tipo === 'sin' ? 'background:' + n.col + ';border-color:' + n.col
     : n.tipo === 'carpeta' ? 'border-color:' + n.col + ';color:' + n.col
     : n.tipo === 'lista' ? 'border-color:' + n.col : '';
   var dot = n.tipo === 'tarea' && !esNota(n.t) ? '<i class="mmdot" style="background:' + (n.t.estado === 'hecha' ? '#A8B3C4' : prioDe(n.t.prioridad).h) + '"></i>' : '';
@@ -7293,7 +7334,7 @@ function mmRamas(todos) {
     (n.vis || []).forEach(function (h) {
       var x1 = h.lado > 0 ? n.x + n.w : n.x, y1 = n.cy;
       var x2 = h.lado > 0 ? h.x : h.x + h.w, y2 = h.cy, mx = (x1 + x2) / 2;
-      var gr = n.tipo === 'raiz' ? 5 : n.tipo === 'espacio' || n.tipo === 'sin' ? 3.2 : n.tipo === 'carpeta' ? 2.2 : 1.4;
+      var gr = n.tipo === 'raiz' ? 5 : n.tipo === 'area' ? 4.2 : n.tipo === 'espacio' || n.tipo === 'sin' ? 3.2 : n.tipo === 'carpeta' ? 2.2 : 1.4;
       p.push('<path d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'C' + mx.toFixed(1) + ' ' + y1.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '" stroke="' + h.col + '" stroke-width="' + gr + '"' + (h.tipo === 'tarea' || h.tipo === 'mas' ? ' stroke-opacity=".45"' : ' stroke-opacity=".8"') + '/>');
     });
   });
@@ -7315,7 +7356,7 @@ function pintaMental() {
   var rama = !hayNodo() ? '' : UI.nodos.length ? UI.nodos.map(function (id) { return (nodoDe(id) || {}).nombre || ''; }).filter(Boolean).join(' + ') : UI.nodo === '__sin' ? '📭 Sin lista' : (nodoDe(UI.nodo) || {}).nombre || '';
   var h = '<div class="calbar grbar mmbar"><span class="ctit">🧭 Mapa mental</span>' +
     (rama ? '<span class="grrama on" title="Lo eliges en el árbol de la izquierda">🌳 ' + esc(rama) + '<button id="mmX" title="Ver todo el árbol">✕ Ver todo</button></span>' : '') +
-    '<span class="mmniv" title="Hasta dónde se despliega">' + MM_NIV.map(function (x) { return '<button class="mini' + (MM.nivel === x.v ? ' on' : '') + '" data-mmniv="' + x.v + '">' + x.n + '</button>'; }).join('') + '</span>' +
+    '<span class="mmniv" title="Hasta dónde se despliega">' + MM_NIV.filter(function (x) { return x.v > 1 || hayAreas_(); }).map(function (x) { return '<button class="mini' + (mmNivel() === x.v ? ' on' : '') + '" data-mmniv="' + x.v + '">' + x.n + '</button>'; }).join('') + '</span>' +
     '<button class="mini' + (MM.tareas ? ' on' : '') + '" id="mmT" title="Colgar las tareas de cada lista">✔️ Con tareas</button>' +
     '<button class="mini' + (MM.hechas ? ' on' : '') + '" id="mmH" title="Enseñar también las tareas hechas">✅ Hechas</button>' +
     '<button class="mini' + (MM.vacias ? ' on' : '') + '" id="mmV" title="Enseñar también los espacios, carpetas y listas sin tareas">▫️ Vacías</button>' +
@@ -7506,10 +7547,10 @@ function datosGrafo() {
     (S.listas || []).forEach(function (n) {
       if (set && !set[n.id]) return;
       if (!usadas[n.id]) return;                                    // espacios, carpetas y listas vacíos: fuera, para que no estorben
-      var c = n.color || (n.tipo === 'espacio' ? '#334155' : '#64748B');
+      var c = n.color || (n.tipo === 'area' ? AREA_COL : n.tipo === 'espacio' ? '#334155' : '#64748B');
       hay['L' + n.id] = 1;
       nodos.push({ id: 'L' + n.id, k: 'l', lid: n.id, label: ICO_NODO[n.tipo] + ' ' + n.nombre, title: rutaNodo(n.id) + '\nPulsa para ver solo esta rama (pulsa otra vez para verlo todo)',
-        value: n.tipo === 'espacio' ? 34 : n.tipo === 'carpeta' ? 20 : 11, shape: 'dot', color: { background: c, border: c, highlight: { background: c, border: '#1E2230' }, hover: { background: c, border: '#1E2230' } },
+        value: n.tipo === 'area' ? 48 : n.tipo === 'espacio' ? 34 : n.tipo === 'carpeta' ? 20 : 11, shape: 'dot', color: { background: c, border: c, highlight: { background: c, border: '#1E2230' }, hover: { background: c, border: '#1E2230' } },
         font: { color: '#1E2230', bold: n.tipo !== 'lista' } });
     });
     (S.listas || []).forEach(function (n) { if (hay['L' + n.id] && hay['L' + n.padre]) aristas.push({ from: 'L' + n.padre, to: 'L' + n.id, k: 'arbol' }); });
@@ -7613,7 +7654,7 @@ function pintaGrafo() {
   if (cen) { pintaGrafoLocal(cen); return; }
   var rama = !hayNodo() ? '' : UI.nodos.length ? UI.nodos.map(function (id) { return (nodoDe(id) || {}).nombre || ''; }).filter(Boolean).join(' + ') : UI.nodo === '__sin' ? '📭 Sin lista' : (nodoDe(UI.nodo) || {}).nombre || '';
   var ops = rama ? '<span class="grrama on" title="Lo eliges en el árbol de la izquierda">🌳 ' + esc(rama) + '<button id="grX" title="Quitar el filtro de rama">✕ Ver todo</button></span>'
-    : '<span class="grrama" title="Elige un espacio, carpeta o lista en el árbol (o pulsa una bola gris) para ver solo esa rama">🌳 Todas las ramas</span>';
+    : '<span class="grrama" title="Elige un área, espacio, carpeta o lista en el árbol (o pulsa una bola gris) para ver solo esa rama">🌳 Todas las ramas</span>';
   var d = window.vis && window.vis.Network ? datosGrafo() : null;
   var h = '<div class="calbar grbar"><span class="ctit">🧠 Grafo</span>' +
     ops +
@@ -8011,7 +8052,7 @@ function pintaResumen() {
   $('rsH').onclick = function () { UI.resIni = lunesDe(S.hoy); pintaResumen(); };
   $('lista').querySelectorAll('a[data-red]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); e.stopPropagation(); editar(a.dataset.red); }; });
 }
-// ===================== ⏳ Línea de tiempo: tareas con fecha o con sello sobre un eje de meses, una fila por rama ==============// Filas: sin nada elegido en el árbol, los espacios de arriba (y «Sin lista»); con una rama elegida, sus ramas hijas (y lo que cuelga directamente de ella).
+// ===================== ⏳ Línea de tiempo: tareas con fecha o con sello sobre un eje de meses, una fila por rama ==============// Filas: sin nada elegido en el árbol, las áreas y espacios de arriba (y «Sin lista»); con una rama elegida, sus ramas hijas (y lo que cuelga directamente de ella).
 // Fecha: la de la tarea (📅) y, si no tiene, la de su sello AAAAMMDD (🕐). Se puede elegir solo una de las dos.
 function tlFechaSello(t) {
   var m = String(t.titulo || '').trim().match(SELLO_RE); if (!m) return '';
@@ -8167,17 +8208,18 @@ function mapaCuentas() {
   });
   return C;
 }
-/* tono de cada espacio de arriba (o el color que tenga la rama) */
+/* 🎨 tono de cada espacio, esté suelto arriba o dentro de un área (las áreas no dan color: casi todo saldría igual) */
 function mapaTono(id) {
-  var n = nodoDe(id), k = 0; while (n && nodoDe(n.padre) && k++ < 6) n = nodoDe(n.padre);
+  var n = nodoDe(id), k = 0, p; while (n && (p = nodoDe(n.padre)) && p.tipo !== 'area' && k++ < 6) n = p;
   if (!n) return 215;
-  var i = hijosNodo('').indexOf(n); return MAPA_TONOS[(i < 0 ? 0 : i) % MAPA_TONOS.length];
+  var esp = []; hijosNodo('').forEach(function (x) { if (x.tipo === 'area') esp = esp.concat(hijosNodo(x.id)); else esp.push(x); });
+  var i = esp.indexOf(n); return MAPA_TONOS[(i < 0 ? 0 : i) % MAPA_TONOS.length];
 }
 /* lo que hay dentro de una rama: sus ramas con pendientes y, si además tiene tareas sueltas, un trozo «📌 Sueltas» */
 function mapaHijos(raiz, C) {
   var r = hijosNodo(raiz).filter(function (n) { return C[n.id] && C[n.id].tot; }).map(function (n) {
     var c = C[n.id], conH = hijosNodo(n.id).some(function (x) { return C[x.id] && C[x.id].tot; });
-    return { id: n.id, nom: n.nombre, tipo: n.tipo, v: c.tot, atr: c.atr, urg: c.urg, dentro: conH, tono: mapaTono(n.id) };
+    return { id: n.id, nom: n.nombre, tipo: n.tipo, v: c.tot, atr: c.atr, urg: c.urg, dentro: conH, tono: mapaTono(n.id), gris: n.tipo === 'area' ? 1 : 0 };
   });
   if (!raiz) { if (C.__sin && C.__sin.tot) r.push({ id: '__sin', nom: 'Sin lista', ico: '📭', v: C.__sin.tot, atr: C.__sin.atr, urg: C.__sin.urg, tono: 215, gris: 1 }); }
   else if (r.length && C[raiz] && C[raiz].pro) r.push({ id: raiz, nom: 'Sueltas en ' + nodoDe(raiz).nombre, ico: '📌', v: C[raiz].pro, atr: C[raiz].patr, urg: 0, suelta: 1, tono: mapaTono(raiz) });
@@ -8246,8 +8288,8 @@ function pintaMapa() {
   hojas.sort(function (a, b) { return b.v - a.v || b.atr - a.atr; });
   var top = hojas.slice(0, 12), mx = top.length ? top[0].v : 1;
   h += '<div class="rsbox mptop"><h4>🔝 Dónde se te acumula más</h4>' + top.map(function (it) {
-    var ruta = it.suelta ? rutaNodo(it.id) + ' (sueltas)' : it.gris ? '📭 Sin lista' : rutaNodo(it.id);
-    if (raiz && !it.gris) { var pre = rutaNodo(raiz) + ' › '; if (ruta.indexOf(pre) === 0) ruta = ruta.slice(pre.length); }
+    var ruta = it.suelta ? rutaNodo(it.id) + ' (sueltas)' : it.id === '__sin' ? '📭 Sin lista' : rutaNodo(it.id);
+    if (raiz && it.id !== '__sin') { var pre = rutaNodo(raiz) + ' › '; if (ruta.indexOf(pre) === 0) ruta = ruta.slice(pre.length); }
     return '<div class="rsrow mpfila" data-mpi="' + esc(it.id) + '" data-mps="' + (it.suelta ? 1 : '') + '" title="' + esc(mapaTitulo(it)) + '"><span class="nm"><i class="mpsw" style="background:' + mapaBorde(it) + '"></i>' + esc(ruta) + '</span><span class="bar"><i style="width:' + Math.max(2, Math.round(it.v / mx * 100)) + '%;background:' + mapaBorde(it) + '"></i></span><span class="n">' + it.v + '</span><span class="m">' + (it.atr ? '⚠️ ' + it.atr : '') + '</span></div>';
   }).join('') + '</div>';
   $('lista').innerHTML = h;
@@ -9257,14 +9299,14 @@ function proximoDia(nombre) {
 function lineasQuick() {
   return $('qt').value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).map(parsea).filter(function (t) { return t.titulo; });
 }
-// 📄 lo que se está viendo en el árbol: espacio, carpeta o lista (también si se eligió con «Varios» o Ctrl/Mayús + clic y es uno solo).
-// La tarea nueva se crea ahí mismo
-function listaActual() {
-  var n = nodoDe(UI.nodo); if (n) return n.id;
+// 📄 lo que se está viendo en el árbol: área, espacio, carpeta o lista (también si se eligió con «Varios» o Ctrl/Mayús + clic y es uno solo).
+function nodoActual_() {
+  var n = nodoDe(UI.nodo); if (n) return n;
   var ns = (UI.nodos || []).map(nodoDe).filter(Boolean);
-  if (ns.length === 1 && ns.length === (UI.nodos || []).length) return ns[0].id;
-  return '';
+  return ns.length === 1 && ns.length === (UI.nodos || []).length ? ns[0] : null;
 }
+// La tarea nueva se crea ahí mismo; en un área no se guardan tareas, así que queda «Sin lista»
+function listaActual() { var n = nodoActual_(); return n && n.tipo !== 'area' ? n.id : ''; }
 /* 🕐 Sello de fecha y hora al principio del título (AAAAMMDD-HHMM): lo llevan todas las tareas nuevas y se puede cambiar o quitar */
 var SELLO_RE = /^(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?(?=\s|$)\s*/;
 function dos(n) { return (n < 10 ? '0' : '') + n; }
@@ -9557,7 +9599,7 @@ function anadir() {
   var l = lineasQuick();
   if (!l.length) { $('qt').focus(); return; }
   var lista = l.map(function (x) { return Object.assign({ id: nuevoIdCli() }, conDefectos(x)); });
-  var escrito = $('qt').value;
+  var escrito = $('qt').value, enArea = (nodoActual_() || {}).tipo === 'area';   // 🧭 aquí no se ve la tarea nueva: el aviso dice dónde está
   $('qt').value = ''; autoAlto(); previa();
   // se ven al momento, aunque el servidor tarde
   lista.forEach(function (t, i) { var n = Object.assign({ padre: '', notas: '', enlace: '', estado: t.estado || 'pendiente', orden: Date.now() + i, completada: '' }, t); S.tareas.push(n); try { abreGrupoDe(n); } catch (e) { } });
@@ -9570,7 +9612,7 @@ function anadir() {
   run('anadirVarias', lista).then(function (d) {
     setData(d); irANueva(ids, false);
     if (fichaNueva) { toast('📇 Ficha creada'); if (porId(fichaNueva) && !(ED && $('ed').classList.contains('on'))) editar(fichaNueva); return; }
-    toast(lista.length > 1 ? lista.length + ' tareas añadidas' : 'Tarea añadida');
+    toast((lista.length > 1 ? lista.length + ' tareas añadidas' : 'Tarea añadida') + (enArea && !lista[0].lista ? ' en 📭 Sin lista' : ''));
   }, function () { if (!$('qt').value) { $('qt').value = escrito; autoAlto(); previa(); } });   // no se ha guardado: lo escrito vuelve a su sitio
 }
 // ⤵ al crear una tarea, la lista baja sola hasta ella y la resalta un momento (si hay varias, va a la última)
@@ -11378,6 +11420,7 @@ function cargaFamIds() {
 }
 function alternaFamilia(id) {
   var on = !FAM_IDS[id], n = nodoDe(id) || {};
+  if (on && n.tipo === 'area') { toast('Un área no se comparte: comparte los espacios o listas que quieras'); return; }   // compartiría todo lo de dentro
   SBC.from('listas').update({ familia: on }).eq('id', id).then(function (r) {
     if (r.error) { toast('⚠️ No se ha podido cambiar: ' + r.error.message); return; }
     if (on) FAM_IDS[id] = 1; else delete FAM_IDS[id];
