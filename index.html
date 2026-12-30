@@ -701,6 +701,8 @@ body.selon .quick{display:none}
 .migas{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);margin:2px 0 4px;flex-wrap:wrap}
 .migas b{color:var(--tx);font-weight:700}
 .migas button{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--card)}
+.pop .pform .etop.copl{background:var(--acs);color:var(--ac);font-weight:600;margin-bottom:4px}
+@media (max-width:640px){.migas .cptx{display:none}.migas #migC{min-width:38px}}
 .lchip{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:6px;background:#EEF0F5;color:#4B5468;white-space:nowrap;max-width:min(420px,100%);overflow:hidden;text-overflow:ellipsis}
 .lchip:hover{background:#E2E5EE}
 .rchip{cursor:default;white-space:normal;max-width:100%;overflow:visible}.rchip .rseg{white-space:nowrap}.rchip:hover{background:#EEF0F5}
@@ -6739,6 +6741,8 @@ function revelaRama(id) {
     else el.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 }
+var LISTA_COPIADA = '';   // 📋 id de la última lista copiada en la barra de la ruta: popLista() la ofrece la primera
+function copiaLista_(id) { LISTA_COPIADA = id; var r = rutaNodo(id); copiaTxt(r, '📋 Lista copiada: ' + r); }
 function pintaMigas() {
   var m = $('migas'); if (!m) return;
   if (!hayNodo() || !S.listas) { m.style.display = 'none'; return; }
@@ -6749,7 +6753,9 @@ function pintaMigas() {
     return;
   }
   var txt = UI.nodo === '__sin' ? '📭 <b>Sin lista</b>' : ICO_NODO[(nodoDe(UI.nodo) || {}).tipo || 'lista'] + ' ' + esc(rutaNodo(UI.nodo)).replace(/([^›]+)$/, '<b>$1</b>');
-  m.innerHTML = '<span>' + txt + '</span><button id="migX" title="Ver todas las tareas">✕ Quitar</button>';
+  var nd = nodoDe(UI.nodo), cop = nd && nd.tipo !== 'area' && !/^tmp/.test(nd.id);   // ni «Sin lista» ni un área: ahí no se ponen tareas
+  m.innerHTML = '<span>' + txt + '</span>' + (cop ? '<button id="migC" title="Copiar la ruta de esta lista" aria-label="Copiar la ruta de esta lista">📋<span class="cptx"> Copiar</span></button>' : '') + '<button id="migX" title="Ver todas las tareas">✕ Quitar</button>';
+  if (cop) $('migC').onclick = function () { copiaLista_(nd.id); };
   $('migX').onclick = function () { eligeNodo(''); };
 }
 $('bArb').onclick = function () { if (window.innerWidth >= 1050 && UI.arbOculto) { UI.arbOculto = false; guardaUI(); } else UI.arbMovil = true; pintaArbol(); };
@@ -6766,16 +6772,26 @@ function popLista(el, ids) {
   // 📌 si lo que se mueve se está viendo por una lista extra, se mueve solo esa aparición
   var porEx = dest === 'ED' || extra ? 0 : dest.filter(function (id) { return porExtra(porId(id)).length; }).length;
   var yaEsta = {}; if (ids === 'EDX') [ED.lista].concat(ED.listas_extra || []).forEach(function (k) { yaEsta[k] = 1; });
+  // 📋 la lista copiada, la primera (solo con el buscador vacío). Va sin data-pl: así Intro sigue contando igual
+  var filaCopiada = function () {
+    var n = nodoDe(LISTA_COPIADA); if (!n || n.tipo === 'area') return '';
+    var ts = dest === 'ED' || dest === 'EDX' ? [ED] : (dest === 'SELX' ? idsSel() : dest).map(porId).filter(Boolean);
+    if (ts.length && ts.every(function (t) { return t.lista === n.id || (t.listas_extra || []).indexOf(n.id) >= 0; })) return '';
+    var m = nodoDe(n.padre);
+    return '<button class="etop copl" data-plc title="' + esc(rutaNodo(n.id)) + '"><span>📋 Poner la copiada: ' + esc((m ? m.nombre + ' › ' : '') + n.nombre) + '</span></button>';
+  };
   var lista = function () {
     var f = norm(filtro);
-    var h = extra ? '' : '<button class="etop" data-pl=""><span>' + (porEx && porEx === dest.length ? '✕ Quitar de aquí' : '📭 Sin lista') + '</span></button>';
+    var h = (f ? '' : filaCopiada()) + (extra ? '' : '<button class="etop" data-pl=""><span>' + (porEx && porEx === dest.length ? '✕ Quitar de aquí' : '📭 Sin lista') + '</span></button>');
+    var va = function (x) { return !f || norm(x.k) !== f ? 2 : x.n.id === LISTA_COPIADA ? 0 : 1; };   // la ruta entera pegada: esa, la primera
     var ls = S.listas.filter(function (n) { return n.tipo !== 'area' && !yaEsta[n.id] && !/^tmp/.test(n.id); }).map(function (n) { return { n: n, r: rutaNodo(n.padre), k: rutaNodo(n.id) }; })
       .filter(function (x) { return !f || norm(x.k).indexOf(f) >= 0; })
-      .sort(function (a, b) { return a.k.localeCompare(b.k); });
+      .sort(function (a, b) { return va(a) - va(b) || a.k.localeCompare(b.k); });
     h += ls.slice(0, 120).map(function (x) { return '<button class="etop" data-pl="' + x.n.id + '"><span>' + ICO_NODO[x.n.tipo] + ' ' + esc(x.n.nombre) + (x.r ? '<small>' + esc(x.r) + '</small>' : '') + '</span></button>'; }).join('');
     if (!ls.length && f) h += '<div class="note" style="margin:6px 4px">No hay ninguna lista así. Créala en el árbol (☰ › ✏️ Editar).</div>';
     $('plL').innerHTML = h;
     $('plL').querySelectorAll('[data-pl]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); pon(b.dataset.pl); }; });
+    var c = $('plL').querySelector('[data-plc]'); if (c) c.onclick = function (e) { e.stopPropagation(); pon(LISTA_COPIADA); };
   };
   var pon = function (lid) {
     cierraPop();
