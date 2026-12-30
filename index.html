@@ -2647,7 +2647,7 @@ function buscarArchivo(f) {
     total: lista.length,
     lista: lista.slice(0, 300).map(t => ({
       id: t.id, num: t.num, titulo: t.titulo, notas: t.notas, etiquetas: t.etiquetas, prioridad: t.prioridad, fecha: t.fecha,
-      completada: t.completada, archivada: t.archivada, estado: t.estado,
+      completada: t.completada, archivada: t.archivada, estado: t.estado, lista: t.lista, listas_extra: t.listas_extra,
       subtareas: (hijas[t.id] || []).map(s => ({ titulo: s.titulo, estado: s.estado })), adjuntos: adj[t.id] || []
     }))
   };
@@ -6250,11 +6250,11 @@ function hijosVista(id) {
   var sg = UI.arbAZ === 'za' ? -1 : 1;
   return h.slice().sort(function (a, b) { return sg * String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }); });
 }
-/* 📄 ruta de la lista de una tarea: el 📄 cambia de lista y cada trozo de la ruta enseña todas las tareas de esa rama */
-function chipRuta(t, ln) {
+/* 📄 ruta de la lista de una tarea: el 📄 cambia de lista (menos en Archivadas: fija) y cada trozo de la ruta enseña todas las tareas de esa rama */
+function chipRuta(t, ln, fija) {
   var segs = [], n = ln, k = 0;
   while (n && k++ < 5) { segs.unshift(n); n = nodoDe(n.padre); }
-  return '<span class="lchip rchip" title="' + esc(rutaNodo(ln.id)) + '"><span class="rmov" data-lst="' + t.id + '" role="button" title="Cambiar de lista">📄</span> ' +
+  return '<span class="lchip rchip" title="' + esc(rutaNodo(ln.id)) + '">' + (fija ? '📄 ' : '<span class="rmov" data-lst="' + t.id + '" role="button" title="Cambiar de lista">📄</span> ') +
     segs.map(function (x, i) { return (i ? ' <i class="rsep">›</i> ' : '') + '<span class="rseg" data-rama="' + esc(x.id) + '" role="button" title="Ver todas las tareas de «' + esc(x.nombre) + '»">' + esc(x.nombre) + '</span>'; }).join('') + '</span>';
 }
 /* al pinchar un trozo de la ruta: se quita la búsqueda y se abre esa rama del árbol con todas sus tareas */
@@ -7317,16 +7317,35 @@ function mapaCodigos() {
   S.tareas.forEach(function (t) { var c = codigo(t); if (c) m[c.toUpperCase()] = t; });
   return m;
 }
+/* ⚡ enlaces sin código: se buscan en un índice de títulos, no recorriendo todas las tareas. Vive en ix_(), así que caduca con él.
+   tit: título normalizado → tareas (en el orden de S.tareas, sin plantillas) · ord: esos títulos ordenados · pre: «empieza por» ya buscados */
+function indiceTit_() {
+  var x = ix_(); if (x.tit) return x;
+  x.tit = new Map(); x.pre = new Map();
+  S.tareas.forEach(function (t) {
+    if (esPlantilla(t)) return;
+    var n = normTit_(t), l = x.tit.get(n);
+    if (l) l.push(t); else x.tit.set(n, [t]);
+  });
+  x.ord = Array.from(x.tit.keys()).sort();
+  return x;
+}
+// la única tarea cuyo título empieza por n (null si no hay ninguna o hay más de una); conSubs: también valen las subtareas
+function empiezaPor_(n, conSubs) {
+  var x = indiceTit_(), k = (conSubs ? '+' : '-') + n, v = x.pre.get(k); if (v !== undefined) return v;
+  var a = 0, b = x.ord.length, r = [];
+  while (a < b) { var m = (a + b) >> 1; if (x.ord[m] < n) a = m + 1; else b = m; }
+  for (; a < x.ord.length && r.length < 2 && x.ord[a].indexOf(n) === 0; a++) x.tit.get(x.ord[a]).forEach(function (t) { if (conSubs || !t.padre) r.push(t); });
+  v = r.length === 1 ? r[0] : null; x.pre.set(k, v); return v;
+}
 function resuelveEnl(txt, mc) {
   txt = String(txt || '').trim(); if (!txt) return null;
   var c = /^T-(\d+)(?:\.(\d+))?(?=$|[\s·\-–—:|,])/i.exec(txt);
   if (c) { var t = (mc || mapaCodigos())[('T-' + c[1] + (c[2] ? '.' + c[2] : '')).toUpperCase()]; if (t) return t; txt = txt.slice(c[0].length).replace(/^[\s·\-–—:|,]+/, ''); if (!txt) return null; }   // el código ya no existe (p. ej. pasó a ser subtarea): se busca por el título
   var corto = /…$/.test(txt); if (corto) txt = txt.slice(0, -1);   // títulos largos: en el enlace van recortados
-  var n = norm(txt), cand = corto ? [] : S.tareas.filter(function (t) { return !esPlantilla(t) && normTit_(t) === n; });
-  if (cand.length) return cand.find(function (t) { return t.estado !== 'hecha'; }) || cand[0];
-  if (n.length < 5) return null;
-  cand = S.tareas.filter(function (t) { return !esPlantilla(t) && (!t.padre || corto || c) && normTit_(t).indexOf(n) === 0; });
-  return cand.length === 1 ? cand[0] : null;
+  var n = norm(txt), cand = corto ? null : indiceTit_().tit.get(n);
+  if (cand) return cand.find(function (t) { return t.estado !== 'hecha'; }) || cand[0];
+  return n.length < 5 ? null : empiezaPor_(n, !!(corto || c));
 }
 // enlaces que salen de un texto: [{txt, t}] (t = null si no se encuentra)
 function enlacesTexto(texto, mc) {
@@ -9758,7 +9777,7 @@ function pintaArchR() {
     h += grupos[k].map(filaArch).join('') + '</div>';
   });
   box.innerHTML = h;
-  box.querySelectorAll('[data-at]').forEach(function (el) { el.onclick = function () { var id = el.dataset.at; UI.arch.abierta[id] = !UI.arch.abierta[id]; pintaArchR(); }; });
+  box.querySelectorAll('[data-at]').forEach(function (el) { el.onclick = function (ev) { if (ev.target.closest('[data-rama]')) return; var id = el.dataset.at; UI.arch.abierta[id] = !UI.arch.abierta[id]; pintaArchR(); }; });
   box.querySelectorAll('[data-aa]').forEach(function (b) {
     b.onclick = function () {
       var id = b.dataset.id, acc = b.dataset.aa;
@@ -9769,6 +9788,14 @@ function pintaArchR() {
     };
   });
 }
+/* 📄 en Archivadas, la lista a la que vuelve al reabrirla (la ruta se puede pinchar, como en la lista normal) */
+function chipArch_(t) {
+  if (!(S.listas || []).length) return '';
+  var ln = nodoDe(t.lista); if (ln) return chipRuta(t, ln, true);
+  if (!t.lista) return '<span class="lchip">📭 Sin lista</span>';
+  var ex = (t.listas_extra || []).filter(function (k) { return nodoDe(k); })[0];   // al reabrir, la primera extra ocupa su sitio
+  return '<span class="lchip" title="' + (ex ? 'Si la reabres, irá a ' + esc(rutaNodo(ex)) : 'Si la reabres, quedará en «Sin lista»') + '">⚠️ Su lista ya no existe</span>';
+}
 function filaArch(t) {
   var ab = UI.arch.abierta[t.id], meta = [];
   if (t.num) meta.push('<span class="idchip">' + PREF_NUM + t.num + '</span>');
@@ -9777,6 +9804,7 @@ function filaArch(t) {
   if (t.adjuntos.length) meta.push('<span>📎 ' + t.adjuntos.length + '</span>');
   if (t.notas) meta.push('<span>📝</span>');
   t.etiquetas.forEach(function (e) { var x = etq(e); meta.push('<span class="tg" style="background:' + x.color + '">' + esc(x.nombre) + '</span>'); });
+  meta.push(chipArch_(t));
   var h = '<div class="row done' + (ab ? ' abierta' : '') + '" data-arq="' + t.id + '"><span class="chk hecha">✓</span><div class="main" data-at="' + t.id + '"><div class="tit">' + titHtml(t.titulo, String((UI.af && UI.af.q) || '').trim()) + '</div><div class="meta">' + meta.join('') + '</div></div><span class="flecha" data-at="' + t.id + '">' + (ab ? '▾' : '▸') + '</span></div>';
   if (ab) {
     h += '<div class="adet">';
