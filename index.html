@@ -6352,6 +6352,7 @@ function enlazaArbol() {
       if (Date.now() - DD_FIN < 300) return;   // el clic que llega al soltar un arrastre
       if (UI.arbEdit) { if (el.dataset.nd && el.dataset.nd !== '__sin') { UI.arbAct = UI.arbAct === el.dataset.nd ? '' : el.dataset.nd; UI.arbSure = null; pintaArbol(); } return; }
       if (el.dataset.nd && el.dataset.nd !== '__sin' && (UI.arbMulti || e.ctrlKey || e.metaKey || e.shiftKey)) { alternaNodo(el.dataset.nd); return; }
+      if (otroClicPliega_(el.dataset.nd)) { delete UI.arbAb[el.dataset.nd]; guardaUI(); pintaArbol(); return; }
       eligeNodo(el.dataset.nd, true);
     };
   });
@@ -6541,6 +6542,13 @@ document.addEventListener('drop', function (ev) {
 });
 document.addEventListener('dragend', function () { limpiaDD(); DD = null; DD_FIN = Date.now(); document.querySelectorAll('#lista .row.dragging').forEach(function (x) { x.classList.remove('dragging'); }); });
 
+/* 🌳 otro clic en la rama que ya está elegida y desplegada la pliega (sigue elegida y sus tareas, a la vista); el siguiente la vuelve a abrir.
+   Buscando en el árbol no: ahí las ramas salen siempre abiertas */
+function otroClicPliega_(id) {
+  var n = nodoDe(id); if (!n || n.tipo === 'lista' || !UI.arbAb[id] || UI.nodos.length || String(UI.arbQ || '').trim()) return false;
+  if (!hijosNodo(id).length && !(UI.arbTar && S.tareas.some(function (t) { return !t.padre && t.lista === id; }))) return false;   // no tiene nada que plegar
+  return UI.nodo === id || (UI.vista === 'mapa' && !UI.nodo && mapaEstado().raiz === id);
+}
 function eligeNodo(id, sigueAbierto) {
   UI.nodo = id || ''; UI.nodos = []; if (!sigueAbierto) UI.arbMovil = false;
   // 🗺️ en el Mapa, pinchar una rama del árbol (o «Todas las tareas») hace zoom en ella sin salir del mapa
