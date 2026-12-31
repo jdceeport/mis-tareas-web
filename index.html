@@ -785,7 +785,8 @@ body.vmidia .chips{display:none}
 .mdgrid{overflow:visible}   /* los tiradores de medianoche sobresalen */
 .mdbar .mini.on,.mdsal .mini.on{background:var(--acs);border-color:var(--ac);color:var(--ac);font-weight:600}
 .mdbar input{width:auto;padding:4px 8px;font-size:13px}.mdnav{display:flex;gap:8px}
-@media (max-width:700px){.mdbar .ctit{flex:1 1 100%}}   /* el título, en su línea: así los botones caben y queda más sitio para la rejilla */
+.mdbar.fija{position:sticky;top:var(--hdr,0px);z-index:10;background:var(--bg);margin:-4px 0 4px;padding:4px 0 6px}   /* en «Día» baja la página: los botones se quedan a la vista */
+@media (max-width:700px){.mdbar .ctit{flex:1 1 100%;line-height:22px}.mdbar.fija{top:calc(var(--hdr,0px) - 30px)}}   /* el título, en su línea: así los botones caben y queda más sitio para la rejilla. Al bajar en «Día», el título se mete bajo la cabecera y quedan los botones */
 .mdsal{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px;font-size:14px}
 .mdb{position:absolute;box-sizing:border-box;border-radius:6px;color:#fff;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-size:12.5px;line-height:15px;outline:none}
 .mdin{position:absolute;inset:0;overflow:hidden;border-radius:6px;padding:0 8px}
@@ -8965,7 +8966,7 @@ function pintaMiDia() {
   if (MD.sel && !mdFila(MD.sel)) MD.sel = 0;
   var F = MD.f, H = MD.hoy, sem = MD.modo !== 'dia', dias = MD_VISTAS[MD.modo], todo = sem && MD.todo, lun = sumaDias(F, 1 - mdDow(F)), paso = sem ? 7 : 1, enHoy = sem ? H >= lun && H <= sumaDias(lun, 6) : F === H;
   var tit = sem ? 'Semana del ' + calorFecha(lun) : (F === H ? 'Hoy, ' : F === sumaDias(H, 1) ? 'Mañana, ' : F === sumaDias(H, -1) ? 'Ayer, ' : '') + calorFecha(F);
-  var h = '<div class="calbar mdbar"><span class="ctit">🕐 ' + esc(tit) + '</span>' +
+  var h = '<div class="calbar mdbar' + (sem ? '' : ' fija') + '"><span class="ctit">🕐 ' + esc(tit) + '</span>' +
     '<button class="mini' + (sem ? '' : ' on') + '" data-mdm="dia">Día</button><button class="mini' + (dias === 5 ? ' on' : '') + '" data-mdm="cinco">5 días</button><button class="mini' + (dias === 7 ? ' on' : '') + '" data-mdm="semana">7 días</button>' +
     (sem ? '<button class="mini' + (todo ? ' on' : '') + '" id="mdT" aria-pressed="' + todo + '" title="' + (todo ? 'Volver al tamaño normal' : 'Encoger las 24 horas para verlas sin bajar') + '">↕️ Ver todo</button>' : '') +
     '<span class="mdnav"><button class="mini" id="mdP" title="' + (sem ? 'Semana' : 'Día') + ' anterior">‹</button><button class="mini' + (enHoy ? ' on' : '') + '" id="mdH">Hoy</button><button class="mini" id="mdN" title="' + (sem ? 'Semana' : 'Día') + ' siguiente">›</button></span>' +
@@ -9039,9 +9040,11 @@ function mdFino(col, e) {
 // si cambia el tamaño de la ventana o se gira el móvil, «Ver todo» se vuelve a ajustar
 var MD_RT = 0;
 window.addEventListener('resize', function () { clearTimeout(MD_RT); MD_RT = setTimeout(function () { var a = document.activeElement; if (MD.dentro && MD.todo && MD.modo !== 'dia' && !(a && a.id === 'mdD')) mdPinta(); }, 150); });
+// en «Día», hasta dónde tapan la cabecera y los botones fijos
+function mdTapa() { var b = document.querySelector('.mdbar.fija'); return b ? parseFloat(getComputedStyle(b).top) + b.offsetHeight : document.querySelector('header').offsetHeight; }
 // al abrir: hoy, cerca de la hora actual; otro día, a las 6:00
 function mdBaja() {
-  var g = $('mdGrid'), s = $('mdSem'), hd = document.querySelector('header').offsetHeight, m = (s ? s.querySelector('.hoy') : MD.f === mdHoy()) ? mdAhora() : null, y = (m === null ? 6 : m / 60) * MD.px;
+  var g = $('mdGrid'), s = $('mdSem'), hd = mdTapa(), m = (s ? s.querySelector('.hoy') : MD.f === mdHoy()) ? mdAhora() : null, y = (m === null ? 6 : m / 60) * MD.px;
   if (g) window.scrollTo(0, Math.max(0, g.getBoundingClientRect().top + window.scrollY + y - hd - (m === null ? 8 : Math.min(240, (window.innerHeight - hd) / 3))));
   if (s) {
     s.scrollTop = Math.max(0, y - (m === null ? 8 : s.clientHeight / 3)); var c = s.querySelectorAll('.mdcol'); c = c[mdDow(MD.f) - 1] || c[0];   // en 5 días, el sábado y el domingo no tienen columna
@@ -9093,7 +9096,7 @@ function mdCoge(ev, el, id) {
   };
   // cerca del borde de la pantalla, la página acompaña
   var acompana = function () {
-    var arr = document.querySelector('header').getBoundingClientRect().bottom + 30, aba = window.innerHeight - 110, v = y < arr ? y - arr : y > aba ? y - aba : 0;
+    var arr = mdTapa() + 30, aba = window.innerHeight - 110, v = y < arr ? y - arr : y > aba ? y - aba : 0;
     if (v) { window.scrollBy(0, Math.max(-14, Math.min(14, v / 4))); pon(); }
     raf = requestAnimationFrame(acompana);
   };
