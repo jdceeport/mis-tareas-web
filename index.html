@@ -5074,6 +5074,10 @@ function portadaAdj(t) {
 function portadaHtml(t, cls) {
   if (t.portada && esPortadaUrl(t.portada)) return '<img class="' + cls + '" src="' + esc(t.portada) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>📇</span>\'">';
   var a = portadaAdj(t);
+  if (!a && esFicha(t) && !t.padre) {   // ⚖️ comparativa sin foto propia: la de la opción elegida o, si no hay, la de la primera que tenga
+    var con = hijas(t.id).filter(function (s) { return esOpcion(s) && (esPortadaUrl(s.portada) || portadaAdj(s)); });
+    if (con.length) return portadaHtml(con.filter(function (s) { return s.elegido; })[0] || con[0], cls);
+  }
   return a ? '<img class="' + cls + '" src="' + miniSrc(a) + '" loading="lazy" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + ' fvac&quot;>🖼️</span>\'">' : '<span class="' + cls + ' fvac">' + (esOpcion(t) ? '🔹' : '📇') + '</span>';
 }
 // 🔎 Filtros y 🗺️ mapa de fichas (restaurantes…): usan las líneas «Zona: …», «Tipo: …» y «Precio: …» de las notas,
