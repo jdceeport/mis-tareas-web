@@ -72,7 +72,7 @@ function primerEnlace(t) {
   var c = m[0].replace(/[.,;:!?…'\]}]+$/, ''); if (c.indexOf('(') < 0) c = c.replace(/[).,;:!?…'\]}]+$/, '');
   var u = enlaceOk(c); return u ? { crudo: c, u: u } : null;
 }
-function fotoOk(u) { u = enlaceOk(u); return /^https:\/\/[a-z0-9.-]+\.(media-amazon|ssl-images-amazon)\.com\//i.test(u) ? u : ''; }   // solo fotos de Amazon
+function fotoOk(u) { u = enlaceOk(u).replace(/\/images\/W\/[^/]+\/images\/I\//, '/images/I/'); return /^https:\/\/[a-z0-9.-]+\.(media-amazon|ssl-images-amazon)\.com\//i.test(u) ? u : ''; }   // solo fotos de Amazon
 /* el nombre de Amazon es larguísimo: el título, hasta la primera coma, guion largo o paréntesis (como en los pedidos). El entero va a la ficha */
 function corto(n) {
   var t = n.split(/\s*[,|–—(]\s*/)[0].trim(); if (t.length < 12) t = n;
