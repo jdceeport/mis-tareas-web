@@ -9,7 +9,7 @@
 <title>Guardar en Mis Tareas</title>
 <link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png">
 <!-- 📥 Guardar rápido desde fuera. La fuente es mis-tareas/nivel2/capturar.html: la copia de la web la pone build.js (no editarla a mano).
-     Se abre desde Compartir (móvil) y desde la extensión de Chrome (PC). Recibe titulo, texto, url y a (bandeja | revisar).
+     Se abre desde Compartir (móvil) y desde la extensión de Chrome (PC). Recibe titulo, texto, url y a (bandeja | revisar | compras); con «compras», también precio, foto y tienda.
      · NUNCA guarda sola: siempre hay que pulsar un botón.
      · Lo que llega de fuera se pinta como texto (textContent / value), nunca como HTML.
      · No carga las tareas: solo las listas de la carpeta de «Pendiente de revisar», para el desplegable. -->
@@ -33,6 +33,7 @@ button:disabled{opacity:.55;cursor:default}
 #av{border-radius:12px;padding:11px 14px;background:var(--acs)}#av.mal{background:#FFF6DD;color:#7A5200}#av .sec{margin-top:8px;display:block}
 #fin{text-align:center;padding:34px 8px;display:flex;flex-direction:column;align-items:center;gap:14px}#fin b{font-size:18px}
 a{color:var(--ac)}
+#fc{display:flex;gap:12px;align-items:center}#fo2{width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--bd);border-radius:12px;flex:none}#fc div{flex:1}
 .pe{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px;word-break:break-word}.pe div{display:flex;gap:8px;margin-top:8px}
 </style>
 </head>
@@ -43,7 +44,13 @@ a{color:var(--ac)}
   <form id="fo" autocomplete="off">
     <div><label for="ti">Título</label><input id="ti" maxlength="500" enterkeyhint="done"></div>
     <div id="enl" hidden></div>
+    <div id="cmp" hidden>
+      <div id="fc"><div><label for="pr">Precio de hoy</label><input id="pr" maxlength="40" placeholder="No lo he encontrado: escríbelo"></div></div>
+      <div style="margin-top:12px"><label for="co">Comparativa</label><select id="co"><option value="">Ninguna: artículo suelto</option><option value="+">➕ Nueva comparativa…</option></select></div>
+      <div id="cn" style="margin-top:8px" hidden><label for="nc">Nombre de la comparativa</label><input id="nc" maxlength="200" placeholder="Guantes bici, casco nuevo…"></div>
+    </div>
     <div><label for="no">Notas (si quieres)</label><textarea id="no"></textarea></div>
+    <button type="button" class="gr" id="bCom" hidden>🛒 Compras, en estudio<small>Algo que estoy mirando para comprar</small></button>
     <button type="button" class="gr" id="bBan">📥 Bandeja de entrada<small>Algo que tengo que hacer</small></button>
     <button type="button" class="gr" id="bRev">🔖 Pendiente de revisar<small>Algo que me interesa ver luego</small></button>
     <div class="en"><label for="li" style="margin:0">en la lista</label><select id="li"></select></div>
@@ -54,6 +61,7 @@ a{color:var(--ac)}
 <script>
 var SB_URL = 'https://dpfmkwdoyoqyiiuvbubk.supabase.co', SB_KEY = 'sb_publishable_PXryF7wUWI9ppgXf6J8GCA_9AecWnkW', SUPA_SRI = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';   // los pone build.js (los mismos que la app)
 var BANDEJA = 'n08bdde4d822f', CARPETA = 'nmx7ev9mymi', CLASIFICAR = 'n1f66fb5b959e';   // los mismos que mt_capturar: Supabase no deja guardar en otro sitio
+var COMPRAS = 'nca1a2658bf214d5a';   // 🏠 CASA › 🛒 Compras: el mismo que mt_capturar_compra
 
 // ---------- lo que llega de fuera → título, enlace y notas ----------
 function limpio(s) { return String(s || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\uFEFF]/g, '').replace(/\r\n?/g, '\n').trim(); }
@@ -64,8 +72,20 @@ function primerEnlace(t) {
   var c = m[0].replace(/[.,;:!?…'\]}]+$/, ''); if (c.indexOf('(') < 0) c = c.replace(/[).,;:!?…'\]}]+$/, '');
   var u = enlaceOk(c); return u ? { crudo: c, u: u } : null;
 }
+function fotoOk(u) { u = enlaceOk(u); return /^https:\/\/[a-z0-9.-]+\.(media-amazon|ssl-images-amazon)\.com\//i.test(u) ? u : ''; }   // solo fotos de Amazon
+/* el nombre de Amazon es larguísimo: el título, hasta la primera coma, guion largo o paréntesis (como en los pedidos). El entero va a la ficha */
+function corto(n) {
+  var t = n.split(/\s*[,|–—(]\s*/)[0].trim(); if (t.length < 12) t = n;
+  return t.length > 80 ? t.slice(0, 79).replace(/\s+\S*$/, '') + '…' : t;
+}
+function proponeCompra(p) {
+  var n = limpio(p.titulo).replace(/\s+/g, ' ').replace(/^Amazon\.[a-z.]+\s*:\s*/i, ''), t = corto(n);
+  return { titulo: t, enlace: enlaceOk(limpio(p.url)), notas: limpio(p.texto), a: 'compras', cerrar: p.cerrar ? 1 : 0, compra: {
+    precio: limpio(p.precio).replace(/\s+/g, ' ').slice(0, 40), foto: fotoOk(limpio(p.foto)), tienda: limpio(p.tienda).slice(0, 60) || 'Amazon', detalle: n === t ? '' : n, comp: '', nueva: '' } };
+}
 function plano(s) { return s.toLowerCase().replace(/\s+/g, ' ').trim(); }
 function propone(p) {
+  if (p.a === 'compras') return proponeCompra(p);
   var titulo = limpio(p.titulo).replace(/\s+/g, ' '), texto = limpio(p.texto), enlace = enlaceOk(limpio(p.url)), e, notas = '';
   if (!enlace && (e = primerEnlace(texto))) { enlace = e.u; texto = texto.replace(e.crudo, ' '); }   // Android: muchas apps mandan el enlace dentro del texto
   else if (enlace) texto = texto.split(/(\s+)/).filter(function (x) { return enlaceOk(x) !== enlace; }).join('');
@@ -84,7 +104,7 @@ function propone(p) {
 function leeDireccion() {
   var p = {}, hay = false;
   [location.search, location.hash].forEach(function (s) {
-    new URLSearchParams(s.slice(1)).forEach(function (v, k) { if (/^(titulo|texto|url|a|cerrar)$/.test(k) && v) { p[k] = v; hay = true; } });
+    new URLSearchParams(s.slice(1)).forEach(function (v, k) { if (/^(titulo|texto|url|a|cerrar|precio|foto|tienda)$/.test(k) && v) { p[k] = v; hay = true; } });
   });
   return hay ? p : null;
 }
@@ -100,15 +120,31 @@ function $(i) { return document.getElementById(i); }
 function nuevoId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 var F = null, OCUPADA = false, SBC = null;   // F: lo que hay en el formulario
 function carga(d) {
-  F = { id: d.id || nuevoId(), enlace: enlaceOk(d.enlace), a: d.a, cerrar: d.cerrar, enviado: d.enviado || 0 };
+  var c = d.compra || null;
+  F = { id: d.id || nuevoId(), enlace: enlaceOk(d.enlace), a: d.a, cerrar: d.cerrar, enviado: d.enviado || 0, compra: c ? { foto: fotoOk(c.foto), tienda: c.tienda || 'Amazon', detalle: c.detalle || '' } : null };
+  $('cmp').hidden = $('bCom').hidden = !c; $('bCom').classList.toggle('def', F.a === 'compras');
+  if (c) {
+    $('pr').value = c.precio || ''; $('nc').value = c.nueva || ''; eligeComp(c.nueva ? '+' : c.comp || '');
+    if ($('fo2')) $('fo2').remove();
+    if (F.compra.foto) { var im = document.createElement('img'); im.id = 'fo2'; im.alt = 'Foto del producto'; im.referrerPolicy = 'no-referrer'; im.onerror = function () { im.remove(); }; im.src = F.compra.foto; $('fc').insertBefore(im, $('fc').firstChild); }
+  }
   $('ti').value = d.titulo || ''; $('no').value = d.notas || '';
   $('enl').textContent = F.enlace ? '🔗 ' + F.enlace : ''; $('enl').hidden = !F.enlace;
   $('bBan').classList.toggle('def', F.a === 'bandeja'); $('bRev').classList.toggle('def', F.a === 'revisar');
   if (d.lista && d.lista !== BANDEJA) eligeLista(d.lista);
   recuerda();
-  if (!d.titulo) $('ti').focus(); else if (F.a && window.matchMedia && matchMedia('(pointer:fine)').matches) $(F.a === 'bandeja' ? 'bBan' : 'bRev').focus();
+  if (!d.titulo) $('ti').focus(); else if (F.a && window.matchMedia && matchMedia('(pointer:fine)').matches) $(BOTON[F.a]).focus();
 }
-function actual() { return { id: F.id, titulo: limpio($('ti').value).replace(/\s+/g, ' '), enlace: F.enlace, notas: limpio($('no').value), a: F.a, cerrar: F.cerrar, enviado: F.enviado }; }
+var BOTON = { bandeja: 'bBan', revisar: 'bRev', compras: 'bCom' };
+function eligeComp(id) {
+  var s = $('co'); if (![].some.call(s.options, function (o) { return o.value === id; })) s.add(new Option('la que habías elegido', id));
+  s.value = id; $('cn').hidden = id !== '+';
+}
+function compraActual() {
+  if (!F.compra) return undefined; var v = $('co').value;
+  return { foto: F.compra.foto, tienda: F.compra.tienda, detalle: F.compra.detalle, precio: limpio($('pr').value).replace(/\s+/g, ' '), comp: v === '+' ? '' : v, nueva: v === '+' ? limpio($('nc').value).replace(/\s+/g, ' ') : '' };
+}
+function actual() { return { compra: compraActual(), id: F.id, titulo: limpio($('ti').value).replace(/\s+/g, ' '), enlace: F.enlace, notas: limpio($('no').value), a: F.a, cerrar: F.cerrar, enviado: F.enviado }; }
 function recuerda() { try { history.replaceState({ captura: actual() }, '', location.pathname); } catch (e) {} }   // si se recarga la página, lo escrito sigue ahí
 function avisa(t, mal, boton, f) {
   var a = $('av'); a.textContent = t || ''; a.className = mal ? 'mal' : ''; a.hidden = !t;
@@ -126,7 +162,7 @@ function pintaPendientes() {
   var h = document.createElement('label'); h.textContent = '⏳ Sin guardar todavía (' + L.length + ')'; s.appendChild(h);
   L.forEach(function (it) {
     var c = document.createElement('div'), z = document.createElement('div'), si = document.createElement('button'), no = document.createElement('button');
-    c.className = 'pe'; c.textContent = (it.lista ? (it.lista === BANDEJA ? '📥 ' : '🔖 ') : '') + it.titulo;
+    c.className = 'pe'; c.textContent = (it.lista ? (it.lista === BANDEJA ? '📥 ' : it.lista === COMPRAS ? '🛒 ' : '🔖 ') : '') + it.titulo;
     si.type = no.type = 'button'; si.className = no.className = 'sec'; no.textContent = '🗑 Descartar';
     si.textContent = it.lista ? '🔄 Reintentar' : '✏️ Abrir';
     si.onclick = function () { if (it.lista) manda(it); else { $('fin').hidden = true; $('fo').hidden = false; carga(it); pintaPendientes(); } };
@@ -171,22 +207,30 @@ function aEntrar(it) {
 function yaEsta(it) {
   if (!it.enviado) return Promise.resolve(null);
   var desde = new Date(it.enviado - 10 * 60000).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).replace(' ', 'T');
-  return SBC.from('tareas').select('id,enlace').eq('origen', 'compartido').eq('titulo', it.titulo).eq('lista', it.lista).gte('creada', desde).then(function (r) {
+  var q = SBC.from('tareas').select('id,enlace').eq('origen', 'compartido').gte('creada', desde);
+  q = it.lista === COMPRAS ? q.eq('tipo', 'ficha').like('titulo', it.titulo.replace(/[\\%_]/g, '\\$&') + '%') : q.eq('titulo', it.titulo).eq('lista', it.lista);   // en una comparativa, el título lleva detrás la tienda y el precio
+  return q.then(function (r) {
     if (r.error) throw r.error;
     return r.data.some(function (t) { return (t.enlace || '') === (it.enlace || ''); });
   });
+}
+function llama(it) {
+  var c = it.compra, n = { p_titulo: it.titulo, p_enlace: it.enlace || null, p_notas: it.notas || null };
+  if (it.lista !== COMPRAS) { n.p_lista = it.lista; return SBC.rpc('mt_capturar', n); }
+  n.p_precio = c.precio || null; n.p_foto = c.foto || null; n.p_tienda = c.tienda || null; n.p_detalle = c.detalle || null; n.p_comparativa = c.comp || null; n.p_comparativa_nueva = c.nueva || null;
+  return SBC.rpc('mt_capturar_compra', n);
 }
 function envia(it) {
   if (navigator.onLine === false) return Promise.reject(new Error('No hay conexión'));
   return sesion().then(function (s) {
     if (!s) return 'entrar';
     return conLimite(yaEsta(it), 20000).then(function (ya) {
-      if (ya) return it.lista === BANDEJA ? 'Bandeja de entrada' : 'Pendiente de revisar';
+      if (ya) return it.lista === BANDEJA ? 'Bandeja de entrada' : it.lista === COMPRAS ? 'Compras' : 'Pendiente de revisar';
       it.enviado = it.enviado || Date.now(); apunta(it);
-      return conLimite(SBC.rpc('mt_capturar', { p_titulo: it.titulo, p_enlace: it.enlace || null, p_notas: it.notas || null, p_lista: it.lista }), 20000).then(function (r) {
+      return conLimite(llama(it), 20000).then(function (r) {
         if (r.error && /^Sin acceso/.test(r.error.message || '')) return 'otro';   // de la familia: lo decide Supabase (mt_soy_yo)
         if (r.error) { if (r.error.code) { it.enviado = 0; apunta(it); } throw r.error; }   // con código: Supabase ha dicho que no, seguro que no se ha guardado
-        return (r.data && r.data[0] && r.data[0].lista) || 'Mis Tareas';
+        var x = r.data && r.data[0]; return x && x.comparativa ? 'Compras › ' + x.comparativa : (x && x.lista) || 'Mis Tareas';
       });
     });
   }).then(function (q) { return q === 'entrar' || q === 'otro' ? { que: q } : { que: 'ok', lista: q }; });
@@ -214,8 +258,9 @@ function manda(it) {
 }
 function guarda(lista) {
   if (OCUPADA || !F) return;
-  var it = actual(); it.lista = lista; it.a = lista === BANDEJA ? 'bandeja' : 'revisar'; it.cuando = Date.now();
+  var it = actual(); it.lista = lista; it.a = lista === BANDEJA ? 'bandeja' : lista === COMPRAS ? 'compras' : 'revisar'; it.cuando = Date.now();
   if (!it.titulo) { avisa('Falta el título', true); $('ti').focus(); return; }
+  if (lista === COMPRAS && $('co').value === '+' && !it.compra.nueva) { avisa('Ponle nombre a la comparativa', true); $('nc').focus(); return; }
   manda(it);
 }
 function traeListas() {
@@ -227,14 +272,37 @@ function traeListas() {
   });
 }
 
+/* Las comparativas abiertas: fichas de Compras en estudio que ya tienen opciones, o que aún no son un artículo (sin enlace). Y avisa si ese producto ya está guardado */
+function traeComparativas() {
+  if (!F || !F.compra) return;
+  var enlace = F.enlace, id = F.id;
+  Promise.all([SBC.from('tareas').select('id,titulo,enlace').eq('lista', COMPRAS).eq('tipo', 'ficha').ilike('notas', '%Estado: En estudio%').order('creada', { ascending: false }),
+    enlace ? SBC.from('tareas').select('titulo').eq('tipo', 'ficha').eq('enlace', enlace).limit(1) : { data: [] }]).then(function (r) {
+    if (!F || F.id !== id) return;
+    var L = (r[0].data || []), ids = L.map(function (t) { return t.id; });
+    if (r[1].data && r[1].data.length && $('av').hidden) avisa('Ojo: ya lo tienes en Compras como «' + r[1].data[0].titulo + '»');
+    if (!ids.length) return;
+    return SBC.from('tareas').select('padre').eq('tipo', 'ficha').in('padre', ids).then(function (h) {
+      if (!F || F.id !== id) return;
+      var con = {}, s = $('co'), v = s.value; (h.data || []).forEach(function (x) { con[x.padre] = (con[x.padre] || 0) + 1; });
+      while (s.options.length > 2) s.remove(2);
+      L.filter(function (t) { return con[t.id] || !t.enlace; }).sort(function (a, b) { return !!con[b.id] - !!con[a.id]; }).forEach(function (t) { s.add(new Option('⚖️ ' + t.titulo + (con[t.id] ? ' (' + con[t.id] + ')' : ''), t.id)); });
+      eligeComp(v);
+    });
+  }).catch(function () {});   // sin la lista se puede guardar suelto o en una nueva
+}
+
 // ---------- arranque ----------
 function empieza() {
   if (window.top !== window.self) { document.body.textContent = ''; return; }   // nada de meter esta página dentro de otra web
   $('li').add(new Option('Sin clasificar', CLASIFICAR));
   $('bBan').onclick = function () { guarda(BANDEJA); };
+  $('bCom').onclick = function () { guarda(COMPRAS); };
+  $('co').onchange = function () { $('cn').hidden = this.value !== '+'; if (this.value === '+') $('nc').focus(); recuerda(); };
   $('bRev').onclick = function () { guarda($('li').value); };
-  $('fo').onsubmit = function (e) { e.preventDefault(); if (F && F.a) guarda(F.a === 'bandeja' ? BANDEJA : $('li').value); };   // Enter en el título: el botón marcado
-  $('ti').oninput = $('no').oninput = recuerda;
+  $('fo').onsubmit = function (e) { e.preventDefault(); };
+  $('fo').onkeydown = function (e) { if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return; e.preventDefault(); if (F && F.a) guarda(F.a === 'bandeja' ? BANDEJA : F.a === 'compras' ? COMPRAS : $('li').value); };   // Enter en el título: el botón marcado
+  $('ti').oninput = $('no').oninput = $('pr').oninput = $('nc').oninput = recuerda;
   var p = leeDireccion(), st = history.state && history.state.captura, volver = '', d;
   try { volver = sessionStorage.getItem('mt_captura_volver') || ''; sessionStorage.removeItem('mt_captura_volver'); } catch (e) {}
   if (p) d = propone(p);
@@ -247,7 +315,7 @@ function empieza() {
     if (OCUPADA || !F) return;
     if (!x) { aEntrar(actual()); return; }
     if (!s) pintaPendientes();
-    traeListas();
+    traeListas(); traeComparativas();
     return SBC.rpc('mt_soy_yo').then(function (r) {   // la familia tiene sesión en la app, pero esto no es para ella
       if (r.error || r.data !== false || OCUPADA || !F) return;
       try { history.replaceState(null, '', location.pathname); } catch (e) {} noEsMiCuenta();
