@@ -5171,7 +5171,8 @@ var DP_EXTRA = ['Quién va', 'Con quién', 'Restaurante', 'Evento', 'Fecha', 'Lu
 var DP_LINK = { 'Restaurante': 1, 'Evento': 1 };
 function enlacesDe(v) { var r = [], m, re = /\[\[(.*?)\]\]/g; while ((m = re.exec(String(v || '')))) r.push(m[1]); return r; }
 // la lista y sus hermanas de la misma carpeta (Agenda › Próximos, Ideas, Hechos); en un espacio, cada lista va por su cuenta
-function familiaLista(lid) { var n = nodoDe(lid), ids = {}; if (!n) return ids; ids[lid] = 1; var p = nodoDe(n.padre); if (p && p.tipo === 'carpeta') hijosNodo(n.padre).forEach(function (x) { ids[x.id] = 1; }); return ids; }
+var ESP_FAMILIA = { nca1a2658bf207371: 1 };   // 🛡️ SEGUROS: era una carpeta de CASA y ahora es un espacio; sus listas siguen compartiendo estados y datos
+function familiaLista(lid) { var n = nodoDe(lid), ids = {}; if (!n) return ids; ids[lid] = 1; var p = nodoDe(n.padre); if (p && (p.tipo === 'carpeta' || ESP_FAMILIA[p.id])) hijosNodo(n.padre).forEach(function (x) { ids[x.id] = 1; }); return ids; }
 // candidatos para un dato enlazado: Evento → planes y eventos de la Agenda; otro (Restaurante…) → las fichas de las listas a las que ya apuntan sus enlaces
 function candidatosEnlace(k, ed) {
   var mia = familiaLista(ed.lista);
